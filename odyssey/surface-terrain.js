@@ -34,7 +34,7 @@ export function landform(seed, ice, desert, seaLevel, id) {
       if (d < 1.5) h += radius * (0.11 * Math.exp(-((d - 0.84) ** 2) * 12) - 0.22 * Math.max(0, 1 - d))
     }
     h *= 0.2 + 0.8 * smooth(Math.abs(x) + Math.max(0, z, -z - 23), 2, 17)
-    if (seaLevel > -999) {
+    if (seaLevel > -999 && r < 125) {
       const bay = smooth(-x + 0.72 * -z + n(14) * 3, 3, 10)
       const coast = n(6) * 2.3 + n(3) * 0.73 + Math.sin(z * 0.52) * 1.3
       const bank = id === 'io' ? 1.6 * Math.cos(z * 0.28) : id === 'earth' ? 3.4 * Math.sin(z * 0.32) : 1.05
@@ -46,8 +46,8 @@ export function landform(seed, ice, desert, seaLevel, id) {
           6.4,
         )
       h += 0.8 - 5.9 * bay * (1 - cape) * (1 - smooth(r, 78, 125))
-      h -= smooth(r, 90, 163) * (id === 'earth' ? 10 : 16)
     }
+    if (seaLevel > -999) h -= smooth(r, 90, 163) * (id === 'earth' ? 10 : 16)
     if (id === 'mars' || id === 'titania') {
       const cut = Math.abs(x * 0.89 + n(63) * 36 + Math.sin(z * 0.021) * 21)
       h += smooth(cut, 31, 46) * (19 + n(16) * 7 + Math.cos(z * 0.23) * 1.6)
@@ -68,32 +68,67 @@ export function landform(seed, ice, desert, seaLevel, id) {
 // including their one-vertex border for matching normals across equal levels.
 // The duplicate outer edge drops below coarser neighbors to close LOD cracks.
 const cells = 24
+// Immutable index arrays are shared, but each mesh keeps its own GPU
+// BufferAttribute so releasing one chunk cannot invalidate another.
+function topology(width) {
+  const idx = new Uint16Array((width - 1) ** 2 * 6)
+  let p = 0
+  for (let j = 1; j < width; j++)
+    for (let i = 1; i < width; i++) {
+      const k = j * width + i
+      idx[p++] = k - width - 1
+      idx[p++] = k - 1
+      idx[p++] = k - width
+      idx[p++] = k - width
+      idx[p++] = k - 1
+      idx[p++] = k
+    }
+  return idx
+}
+const closeGrid = topology(27),
+  farGrid = topology(19)
 function tile(x, z, step, height, mat) {
-  const width = cells + 3
+  const count = step < 4 ? cells : 16
+  const width = count + 3
+  const stride = (cells * step) / count
   const geo = new THREE.BufferGeometry()
-  const pos = new Float32Array(width * width * 3),
-    idx = []
+  const pos = new Float32Array(width * width * 3)
+  const normals = new Float32Array(width * width * 3)
   for (let j = 0; j < width; j++)
     for (let i = 0; i < width; i++) {
       const k = j * width + i
-      const u = x + step * (i - 1),
-        v = z + step * (j - 1)
+      const u = x + stride * (i - 1),
+        v = z + stride * (j - 1)
       pos[3 * k] = u
       pos[3 * k + 1] = height(u, v)
       pos[3 * k + 2] = v
-      if (i && j) idx.push(k - width - 1, k - 1, k - width, k - width, k - 1, k)
     }
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3))
-  geo.setIndex(idx)
-  geo.computeVertexNormals()
+  geo.setIndex(new THREE.BufferAttribute(step < 4 ? closeGrid : farGrid, 1))
+  // A centred height gradient uses the border samples once on each side.
+  for (let j = 1; j < width - 1; j++)
+    for (let i = 1; i < width - 1; i++) {
+      const k = (j * width + i) * 3
+      const nx = pos[k - 2] - pos[k + 4],
+        nz = pos[k + 1 - 3 * width] - pos[k + 1 + 3 * width],
+        ny = stride * 2
+      const inv = 1 / Math.sqrt(nx * nx + ny * ny + nz * nz)
+      normals[k] = nx * inv
+      normals[k + 1] = ny * inv
+      normals[k + 2] = nz * inv
+    }
+  geo.setAttribute('normal', new THREE.BufferAttribute(normals, 3))
   for (let j = 0; j < width; j++)
     for (let i = 0; i < width; i++) {
       if (i && j && i < width - 1 && j < width - 1) continue
       const k = (j * width + i) * 3
       const base =
-        (THREE.MathUtils.clamp(j, 1, cells + 1) * width + THREE.MathUtils.clamp(i, 1, cells + 1)) * 3
+        (THREE.MathUtils.clamp(j, 1, count + 1) * width + THREE.MathUtils.clamp(i, 1, count + 1)) * 3
       pos[k] = pos[base]
-      pos[k + 1] = pos[base + 1] - step * 2.5
+      normals[k] = normals[base]
+      normals[k + 1] = normals[base + 1]
+      normals[k + 2] = normals[base + 2]
+      pos[k + 1] = pos[base + 1] - stride * 2.5
       pos[k + 2] = pos[base + 2]
     }
   return new THREE.Mesh(geo, mat)
@@ -113,7 +148,7 @@ export function landscape(scene, height, mat) {
       active = new Set()
     function visit(i, j, step) {
       const size = cells * step
-      if (step > 1 && Math.max(Math.abs(px / size - i - 0.5), Math.abs(pz / size - j - 0.5)) < 1.32) {
+      if (step > 1 && Math.max(Math.abs(px / size - i - 0.5), Math.abs(pz / size - j - 0.5)) < 1.16) {
         visit(2 * i, 2 * j, step / 2)
         visit(2 * i + 1, 2 * j, step / 2)
         visit(2 * i, 2 * j + 1, step / 2)

@@ -138,5 +138,5 @@ export function approach(passage, player, velocity) {
   const miss = speed > 2 ? Math.abs(dx * velocity.z - dz * velocity.x) / speed : Math.abs(along)
   const angle = speed > 2 ? Math.abs(velocity.x * cy + velocity.z * sy) / speed : 0
   const smooth = THREE.MathUtils.smoothstep
-  return (1 - smooth(distance, 7, 39)) * (1 - smooth(miss / r, 0.32, 0.58)) * (1 - smooth(angle, 0.62, 0.9))
+  return (1 - smooth(distance, 7, 39)) * (1 - smooth(miss / r, 0.32, 0.58)) * (1 - smooth(angle, 0.79, 0.94))
 }
