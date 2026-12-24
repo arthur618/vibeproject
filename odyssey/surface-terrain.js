@@ -17,14 +17,14 @@ export function noise(x, z) {
   return mix(mix(hash(i, j), hash(i + 1, j), x), mix(hash(i, j + 1), hash(i + 1, j + 1), x), z)
 }
 
-export function landform(seed, ice, desert) {
+export function landform(seed, ice, desert, seaLevel, id) {
   return function height(x, z) {
     const n = (s) => noise(x / s + seed, z / s - seed) - 0.5
     const r = Math.sqrt(x * x + z * z)
     let h = n(30) * 7 + n(11) * 2 + n(4) * 0.54 + n(1.5) * 0.19
     if (desert) h += Math.sin(x * 0.55 + z * 0.22 + n(9) * 1.8) * 0.18
     if (ice) h += Math.abs(n(14)) * 2.7
-    if (!ice && !desert) {
+    if (!ice && !desert && id !== 'earth') {
       const i = Math.round(x / 60),
         j = Math.round(z / 60)
       const u = x - 60 * i + 16 * (hash(i, j) - 0.5),
@@ -34,6 +34,12 @@ export function landform(seed, ice, desert) {
       if (d < 1.5) h += radius * (0.11 * Math.exp(-((d - 0.84) ** 2) * 12) - 0.22 * Math.max(0, 1 - d))
     }
     h *= 0.2 + 0.8 * smooth(Math.abs(x) + Math.max(0, z, -z - 23), 2, 17)
+    if (seaLevel > -999) {
+      const bay = smooth(-x + 0.72 * -z + n(14) * 3, 3, 10)
+      const cape = 1 - smooth(Math.abs(x) + Math.max(0, -z - 22) * 0.6, 2, 7)
+      h += 0.8 - 5.9 * bay * (1 - cape) * (1 - smooth(r, 78, 125))
+      h -= smooth(r, 90, 163) * (id === 'earth' ? 10 : 16)
+    }
     const ridge = 1 - 2 * Math.abs(n(74))
     h += smooth(r, 72, 173) * (ridge * ridge * 31 + 15 * n(23) + 7 * n(10) + 3 * n(4))
     return h + smooth(r, 180, 400) * (45 * (1 - 2 * Math.abs(n(146))) ** 2 + 33 * n(219))

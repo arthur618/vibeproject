@@ -1,3 +1,4 @@
+import { addSea } from './surface-sea.js'
 import { landscape, landform, noise } from './surface-terrain.js'
 import { weatherCycle } from './surface-weather.js'
 import * as THREE from 'three'
@@ -130,7 +131,7 @@ function groundMaterial(shared, rock) {
       varying float tone;
       uniform sampler2D grit,shadows;
       uniform vec3 sun,low,high,haze,scanOrigin;
-      uniform float air,ice,scanRadius,earth,volcanic,time;
+      uniform float air,ice,scanRadius,earth,volcanic,time,seaLevel;
       uniform vec4 relics[3];
       void main(){
         vec3 N=normalize(n);
@@ -157,6 +158,9 @@ function groundMaterial(shared, rock) {
         #endif
         vec3 light=vec3(.22,.26,.35)*(.7+.3*N.y)+vec3(1.,.89,.74)*diffuse*1.89*shadow;
         vec3 color=albedo*light*(.44+.56*shadow);
+        float wet=1.-smoothstep(.06,.85,wp.y-seaLevel+detail.r*.16);
+        color*=1.-wet*.44;
+        color+=wet*volcanic*vec3(1.3,.11,.005);
         #ifndef BOULDER
           if(volcanic>.5){
             float fissure=abs(field+.21*rock.r+.046*detail.g-.53);
@@ -167,7 +171,7 @@ function groundMaterial(shared, rock) {
         vec3 delta=wp-cameraPosition;
         float dist=length(delta);
         vec3 halfDir=normalize(sun-normalize(delta));
-        color+=pow(max(0.,dot(N,halfDir)),48.)*(.046+ice*.39)*shadow;
+        color+=pow(max(0.,dot(N,halfDir)),48.)*(.046+ice*.39+wet*.93)*shadow;
         for(int i=0;i<3;i++){
           vec3 d=wp-relics[i].xyz;
           color+=relics[i].w*vec3(.91,.44,.065)*exp(-dot(d,d)*.27);
@@ -403,7 +407,9 @@ export function createSurface(body, collected, sky, parentMesh) {
     parent.scale.setScalar(body.parent === 'saturn' ? 50 : 60)
     scene.add(parent)
   }
-  const height = landform(seed % 253, ice, desert)
+  const seaLevel = ['titan', 'earth', 'io'].includes(body.id) ? -1.2 : -999
+  const relief = landform(seed % 253, ice, desert, seaLevel, body.id)
+  const height = (x, z) => Math.max(seaLevel, relief(x, z))
   const cycle = weatherCycle(body.id)
   const sites = [
     [0, -21],
@@ -411,6 +417,7 @@ export function createSurface(body, collected, sky, parentMesh) {
     [-49 - rng() * 16, 22 + rng() * 31],
   ].map(([x, z]) => vec(x, height(x, z), z))
   const shared = {
+    seaLevel: { value: seaLevel },
     sun: { value: sun },
     haze: { value: haze },
     air: { value: air },
@@ -426,8 +433,9 @@ export function createSurface(body, collected, sky, parentMesh) {
     scanRadius: { value: 128 },
     relics: { value: sites.map((s) => new THREE.Vector4(s.x, s.y, s.z, 1)) },
   }
-  const stream = landscape(scene, height, groundMaterial(shared, false))
-  const obstacles = scatter(scene, rng, height, shared, sites, ice, earth)
+  if (seaLevel > -999) addSea(scene, shared)
+  const stream = landscape(scene, relief, groundMaterial(shared, false))
+  const obstacles = scatter(scene, rng, relief, shared, sites, ice, earth)
   const map = radiance()
   const beacons = sites.map((s) => beacon(s, map, rng))
   beacons.forEach((b) => scene.add(b.root))
