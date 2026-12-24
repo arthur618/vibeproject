@@ -25,6 +25,7 @@ export function outcrops(scene, id, height, mat, obstacles) {
   const points = [],
     faces = []
   const tau = Math.PI * 2
+  let passage = null
   // Sweep a deformed cross section along a bent spine, with a shared
   // seam for the same faceted fracture line down each monolith.
   function sweep(rows, cols, at) {
@@ -67,6 +68,7 @@ export function outcrops(scene, id, height, mat, obstacles) {
     const cy = Math.cos(yaw),
       sy = Math.sin(yaw)
     const base = height(x, z)
+    passage = { x, z, r, cy, sy }
     sweep(70, 22, (t, c, s) => {
       const theta = Math.PI * (t * 1.25 - 0.125)
       const w =
@@ -119,4 +121,22 @@ export function outcrops(scene, id, height, mat, obstacles) {
   geo.computeVertexNormals()
   mat.side = THREE.DoubleSide
   scene.add(new THREE.Mesh(geo, mat))
+  return passage
+}
+
+// Guide the unboosted skimmer through a gate when its projected track
+// goes between the pillars. Boost always chooses the overflight.
+export function approach(passage, player, velocity) {
+  if (!passage) return 0
+  const { x, z, r, cy, sy } = passage
+  const dx = x - player.x,
+    dz = z - player.z
+  const distance = Math.hypot(dx, dz)
+  if (distance >= 39) return 0
+  const along = dx * cy + dz * sy
+  const speed = Math.hypot(velocity.x, velocity.z)
+  const miss = speed > 2 ? Math.abs(dx * velocity.z - dz * velocity.x) / speed : Math.abs(along)
+  const angle = speed > 2 ? Math.abs(velocity.x * cy + velocity.z * sy) / speed : 0
+  const smooth = THREE.MathUtils.smoothstep
+  return (1 - smooth(distance, 7, 39)) * (1 - smooth(miss / r, 0.32, 0.58)) * (1 - smooth(angle, 0.62, 0.9))
 }

@@ -1,5 +1,5 @@
 import { scatter } from './surface-scatter.js'
-import { outcrops } from './surface-outcrops.js'
+import { outcrops, approach } from './surface-outcrops.js'
 import { addSea } from './surface-sea.js'
 import { landscape, landform, noise } from './surface-terrain.js'
 import { weatherCycle } from './surface-weather.js'
@@ -416,7 +416,7 @@ export function createSurface(body, collected, sky, parentMesh) {
   const decorate = scatter(scene, groundMaterial(shared, true), relief, shared, sites, ice, earth, texture)
   const cliffMat = groundMaterial(shared, false)
   cliffMat.defines.OUTCROP = 1
-  outcrops(scene, body.id, height, cliffMat, cliffs)
+  const passage = outcrops(scene, body.id, height, cliffMat, cliffs)
   const map = radiance()
   const beacons = sites.map((s) => beacon(s, map, rng))
   beacons.forEach((b) => scene.add(b.root))
@@ -467,7 +467,9 @@ export function createSurface(body, collected, sky, parentMesh) {
     if (hover || landing) {
       const clearance = hover ? (boost ? 30 : 17) + 0.6 * Math.sin(time * 1.4) : 0
       const ahead = hover ? height(player.x + v.x * 0.3, player.z + v.z * 0.3) : floor
-      player.y = Math.max(floor, mix(player.y, Math.max(floor, ahead) + clearance, 1 - Math.exp(-dt * 3.2)))
+      const dive = hover && !boost ? approach(passage, player, v) : 0
+      const targetHeight = mix(Math.max(floor, ahead) + clearance, floor + 2.1, dive)
+      player.y = Math.max(floor, mix(player.y, targetHeight, 1 - Math.exp(-dt * (3.2 + dive * 6))))
       v.y = 0
       landing = hover || player.y - floor > 0.07
       onGround = !landing

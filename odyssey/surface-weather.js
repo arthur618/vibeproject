@@ -51,6 +51,7 @@ export function weatherCycle(id, scene, shared, sky, height) {
     index = 0,
     manual = false
   if ((air && id !== 'venus') || vent) particles(scene, shared, id, height, vent)
+  if (id === 'io') particles(scene, shared, 'ash', height, false)
   return (dt, advance) => {
     elapsed += dt
     if (advance || elapsed > 24) {
@@ -77,7 +78,8 @@ export function weatherCycle(id, scene, shared, sky, height) {
 // ballistic arc instead, with one fixed source below the horizon line.
 function particles(scene, shared, id, height, vent) {
   const rain = id === 'titan',
-    dust = id === 'mars'
+    dust = id === 'mars',
+    ash = id === 'ash'
   const geo = new THREE.BufferGeometry()
   const pos = new Float32Array((vent ? 2300 : 3100) * 3)
   for (let i = 0; i < pos.length; i++) pos[i] = hash(i, 437)
@@ -85,7 +87,7 @@ function particles(scene, shared, id, height, vent) {
   const source = new THREE.Vector3(-16, height(-16, -34), -34)
   const mat = new THREE.ShaderMaterial({
     uniforms: { ...shared, source: { value: source } },
-    defines: vent ? { PLUME: 1 } : rain ? { RAIN: 1 } : dust ? { SAND: 1 } : {},
+    defines: vent ? { PLUME: 1 } : rain ? { RAIN: 1 } : dust ? { SAND: 1 } : ash ? { ASH: 1 } : {},
     transparent: true,
     depthWrite: false,
     blending: vent ? THREE.AdditiveBlending : THREE.NormalBlending,
@@ -115,6 +117,11 @@ function particles(scene, shared, id, height, vent) {
          wind=vec3(13.,-.3,1.5);
          size=21.+q.x*42.;
        #endif
+       #ifdef ASH
+         wind=vec3(1.7,-1.4,.24);
+         size=34.+q.x*19.;
+         storm=smoothstep(.51,.99,storm);
+       #endif
        p=mod(q*32.+wind*time*(.76+q.y*.6)-cameraPosition+16.,32.)-16.;
        alpha=storm*(1.-smoothstep(8.,16.,length(p)))*smoothstep(.44,2.,length(p));
        p+=cameraPosition;
@@ -135,6 +142,9 @@ function particles(scene, shared, id, height, vent) {
       #ifdef SAND
         color=vec3(1.,.53,.27);
         p.y*=2.8;
+      #endif
+      #ifdef ASH
+        color=vec3(.092,.052,.065);
       #endif
       gl_FragColor=vec4(color,alpha*(1.-smoothstep(.04,.49,length(p)))*.81);
    }`,
