@@ -347,6 +347,34 @@ function beacon(site, map, rng) {
   }
 }
 
+// Only the surface copy gets this translucent limb. Keep live references
+// to the orbit texture so finishing an asynchronous load updates both views.
+function phobosInHaze(globe) {
+  const source = globe.material
+  globe.material = new THREE.ShaderMaterial({
+    uniforms: source.uniforms,
+    vertexShader: source.vertexShader,
+    transparent: true,
+    depthWrite: false,
+    fragmentShader: `
+      uniform sampler2D albedo;
+      uniform vec3 tint;
+      uniform bool ready;
+      varying vec3 n,p;
+      varying vec2 v;
+      void main(){
+        vec3 N=normalize(n);
+        float rim=max(0.,dot(N,-normalize(p)));
+        float sun=max(0.,dot(N,normalize(vec3(-.93,.52,.38))));
+        vec3 rock=ready?texture2D(albedo,v).rgb:tint;
+        vec3 lit=rock*(.38+.82*sqrt(sun))+vec3(.12,.074,.052);
+        gl_FragColor=vec4(lit,.73*smoothstep(.0,.42,rim));
+      }`,
+  })
+  globe.renderOrder = -4
+  return globe.material
+}
+
 export function createSurface(body, collected, sky, parentMesh) {
   const [dark, light, hazeHex, topHex, air, gravity] = worlds[body.id] || worlds.moon
   const ice = ['europa', 'enceladus', 'titania', 'triton', 'pluto'].includes(body.id)
@@ -377,9 +405,11 @@ export function createSurface(body, collected, sky, parentMesh) {
   upperFog.renderOrder = 2
   scene.add(upperFog)
   const parent = new THREE.Group()
+  const mars = body.id === 'mars'
+  const phobos = mars && parentMesh?.children[0]?.isMesh ? phobosInHaze(parentMesh.children[0]) : null
   if (parentMesh) {
     parent.add(parentMesh)
-    parent.scale.setScalar(body.parent === 'saturn' ? 50 : 60)
+    parent.scale.setScalar(mars ? 16.5 : body.parent === 'saturn' ? 50 : 60)
     scene.add(parent)
   }
   const seaLevel = ['titan', 'earth', 'io'].includes(body.id) ? -1.2 : -999
@@ -499,7 +529,7 @@ export function createSurface(body, collected, sky, parentMesh) {
     upperFog.material.opacity = (0.029 + 0.94 * Math.pow(shared.weather.value.x, 1.6)) * air
     upperFog.visible = upperFog.material.opacity > 0.01
     parent.position
-      .set(Math.min(0.46, aspect * 0.32), 0.36, -1)
+      .set(Math.min(mars ? 0.19 : 0.46, aspect * 0.32), mars ? 0.276 : 0.36, -1)
       .multiplyScalar(355)
       .add(camera.position)
     if (scan && (!scanning || shared.scanRadius.value >= 120)) {
@@ -541,6 +571,7 @@ export function createSurface(body, collected, sky, parentMesh) {
   }
   function dispose() {
     scene.remove(parent)
+    phobos?.dispose()
     const owned = new Set([grit, shared.shadows.value, map])
     scene.traverse((obj) => {
       if (obj.isInstancedMesh) owned.add(obj)
