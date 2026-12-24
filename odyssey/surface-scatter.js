@@ -1,0 +1,197 @@
+import * as THREE from 'three'
+import { hash, noise } from './surface-terrain.js'
+const smooth = THREE.MathUtils.smoothstep
+// Static shadows share one map. Project each rock opposite the sun and add
+// a compact contact shadow at the base. No per-frame shadow pass is needed.
+export function scatter(scene, mat, height, shared, sites, ice, earth, texture) {
+  const size = 768,
+    density = size / 264,
+    shade = new Uint8Array(size * size).fill(255)
+  const sun = shared.sun.value,
+    length = Math.hypot(sun.x, sun.z)
+  const dx = -sun.x / length,
+    dz = -sun.z / length
+
+  function mark(x, z, w, h) {
+    const reach = ((h * length) / sun.y) * 0.78
+    const extent = Math.ceil((w + reach) * density + 1)
+    const a = (x - center.x + 132) * density,
+      b = (z - center.y + 132) * density
+    for (let j = Math.max(0, Math.floor(b - w * density) - 1); j <= Math.min(size - 1, b + extent); j++) {
+      for (let i = Math.max(0, Math.floor(a - w * density) - 1); i <= Math.min(size - 1, a + extent); i++) {
+        const u = (i + 0.5 - a) / density,
+          v = (j + 0.5 - b) / density
+        const axial = (u * dx + v * dz - reach * 0.5) / (w + reach * 0.5)
+        const radial = (v * dx - u * dz) / w
+        const f = axial ** 2 + radial ** 2
+        if (f < 1.4) shade[i + j * size] = Math.min(shade[i + j * size], 27 + 228 * smooth(f, 0.62, 1.4))
+      }
+    }
+  }
+  const obj = new THREE.Object3D(),
+    tint = new THREE.Color()
+  const families = []
+  const tiles = new Map()
+  const center = new THREE.Vector2()
+  shared.shadowCenter = { value: center }
+  shared.shadows.value = texture(shade, size, THREE.RedFormat)
+  for (let family = 0; family < (earth ? 5 : 4); family++) {
+    const shards = ice && family < 2,
+      grass = family === 4
+    const geometry = grass
+      ? blades()
+      : shards
+        ? new THREE.CylinderGeometry(0.4, 1, 2, 5, 1).toNonIndexed()
+        : new THREE.IcosahedronGeometry(1, family === 0 ? 1 : 0)
+    const p = geometry.attributes.position
+    if (!grass)
+      for (let i = 0; i < p.count; i++) {
+        const x = p.getX(i),
+          y = p.getY(i),
+          z = p.getZ(i)
+        const scale = 0.69 + 0.53 * noise(8 * x + 3 * y, 6 * z + family)
+        p.setXYZ(i, x * scale, (y + 0.09 * x) * scale, z * scale)
+      }
+    if (!grass) geometry.computeVertexNormals()
+    families.push({
+      family,
+      shards,
+      grass,
+      geometry,
+      material: grass ? meadow(shared) : mat,
+      radius: [3, 2, 1, 1, 1][family],
+      count: [5, 36, 145, 258, 660][family],
+    })
+  }
+  // World-seeded chunks only allocate on entry. Each family has its own
+  // streaming radius so pebbles don't cost draw calls on distant ridges.
+  function build(i, j, type) {
+    const { family, geometry, material, count, grass, shards } = type
+    let seed = Math.floor(hash(i + family * 114, j - 437) * 4294967296)
+    const rng = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296
+    const mesh = new THREE.InstancedMesh(geometry, material, count)
+    const rocks = []
+    let used = 0
+    for (let k = 0; k < count; k++) {
+      const x = (i + rng() - 0.5) * 32,
+        z = (j + rng() - 0.5) * 32
+      const y = height(x, z)
+      if (y < shared.seaLevel.value - 0.32) continue
+      if (grass && (y > 13 || noise(x * 0.29, z * 0.29) < 0.37)) continue
+      const w =
+        family === 0
+          ? 0.54 + rng() ** 3 * 2.68
+          : family === 1
+            ? 0.17 + rng() * 0.48
+            : family === 2
+              ? 0.06 + rng() * 0.185
+              : grass
+                ? 0.4 + rng() * 0.69
+                : 0.024 + rng() * 0.096
+      if (
+        !grass &&
+        w > 0.21 &&
+        ((Math.abs(x) < w + 2.8 && z < 3 && z > -27) ||
+          sites.some((s) => (x - s.x) ** 2 + (z - s.z) ** 2 < (w + 3.4) ** 2))
+      )
+        continue
+      const h = w * (0.41 + rng() * 0.74) * (shards ? 2.1 : 1)
+      obj.position.set(x, y - w * (grass ? 0.03 : 0.11), z)
+      obj.scale.set(w, h, w * (0.58 + rng() * 0.74))
+      obj.rotation.set((rng() - 0.5) * 0.62, rng() * Math.PI * 2, (rng() - 0.5) * 0.56)
+      obj.updateMatrix()
+      mesh.setMatrixAt(used, obj.matrix)
+      mesh.setColorAt(used, tint.setScalar(0.49 + rng() * 0.74))
+      used++
+      if (!grass && w > 0.118) rocks.push({ x, z, r: w * 0.93, h })
+    }
+    mesh.count = used
+    scene.add(mesh)
+    return { mesh, rocks }
+  }
+  let prevX, prevZ
+  return (x, z, obstacles, cliffs) => {
+    const cx = Math.round(x / 32),
+      cz = Math.round(z / 32)
+    if (cx === prevX && cz === prevZ) return
+    prevX = cx
+    prevZ = cz
+    const active = new Set()
+    center.set(cx * 32, cz * 32)
+    shade.fill(255)
+    obstacles.length = 0
+    for (const o of cliffs) {
+      obstacles.push(o)
+      mark(o.x, o.z, o.r, Math.min(o.h, 12))
+    }
+    for (const type of families) {
+      const r = type.radius
+      for (let i = cx - r; i <= cx + r; i++)
+        for (let j = cz - r; j <= cz + r; j++) {
+          const key = [type.family, i, j].join(':')
+          active.add(key)
+          if (!tiles.has(key)) tiles.set(key, build(i, j, type))
+          const { rocks } = tiles.get(key)
+          for (const o of rocks) {
+            mark(o.x, o.z, o.r, o.h)
+            if (o.h > 0.93) obstacles.push(o)
+          }
+        }
+    }
+    for (const [key, { mesh }] of tiles) {
+      if (active.has(key)) continue
+      scene.remove(mesh)
+      mesh.dispose()
+      tiles.delete(key)
+    }
+    shared.shadows.value.needsUpdate = true
+  }
+}
+
+function blades() {
+  const geo = new THREE.BufferGeometry(),
+    pos = []
+  for (let i = 0; i < 9; i++) {
+    const a = i * 2.4
+    const c = Math.cos(a),
+      s = Math.sin(a)
+    const u = c * i * 0.018,
+      v = s * i * 0.018
+    pos.push(
+      u - s * 0.021,
+      -0.08,
+      v + c * 0.021,
+      u + s * 0.021,
+      -0.08,
+      v - c * 0.021,
+      u + c * 0.14,
+      0.29 + hash(i, 3) * 0.26,
+      v + s * 0.14,
+    )
+  }
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+  return geo
+}
+function meadow(shared) {
+  return new THREE.ShaderMaterial({
+    uniforms: shared,
+    side: THREE.DoubleSide,
+    vertexShader: `
+    uniform float time;
+    uniform vec3 weather;
+    varying vec3 color;
+    void main(){
+      vec3 wp=(instanceMatrix*vec4(position,1.)).xyz;
+      float wind=sin(1.8*time+wp.x*.9+wp.z*.42);
+      wp.x+=max(0.,position.y)*(.34+weather.x*.27)*wind;
+      color=mix(vec3(.008,.022,.014),vec3(.21,.255,.065),position.y*1.92+.17)*instanceColor*(1.-.6*weather.x);
+      gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);
+    }`,
+    fragmentShader: `
+    varying vec3 color;
+    void main(){
+      gl_FragColor=vec4(color,1.);
+      #include <colorspace_fragment>
+    }`,
+  })
+}

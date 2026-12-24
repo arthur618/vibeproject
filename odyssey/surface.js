@@ -1,3 +1,4 @@
+import { scatter } from './surface-scatter.js'
 import { outcrops } from './surface-outcrops.js'
 import { addSea } from './surface-sea.js'
 import { landscape, landform, noise } from './surface-terrain.js'
@@ -24,7 +25,7 @@ const worlds = {
 
 const clamp = THREE.MathUtils.clamp
 const mix = THREE.MathUtils.lerp
-const smooth = THREE.MathUtils.smoothstep
+
 const TAU = Math.PI * 2
 const vec = (x, y, z) => new THREE.Vector3(x, y, z)
 
@@ -150,6 +151,7 @@ function groundMaterial(shared, rock) {
       varying vec3 wp,n;
       varying float tone;
       uniform sampler2D grit,shadows;
+      uniform vec2 shadowCenter;
       uniform vec3 sun,low,high,haze,scanOrigin,weather;
       uniform float air,ice,scanRadius,earth,volcanic,time,seaLevel;
       uniform vec4 relics[3];
@@ -196,8 +198,8 @@ function groundMaterial(shared, rock) {
         float diffuse=max(0.,dot(N,sun));
         float shadow=1.;
         #if !defined(BOULDER) && !defined(OUTCROP)
-          shadow=texture2D(shadows,wp.xz/264.+.5).r;
-          shadow=mix(shadow,1.,smoothstep(115.,128.,length(wp.xz)));
+          shadow=texture2D(shadows,(wp.xz-shadowCenter)/264.+.5).r;
+          shadow=mix(shadow,1.,smoothstep(84.,118.,length(wp.xz-shadowCenter)));
         #endif
         vec3 light=vec3(.16,.22,.34)*(.65+.35*N.y)+vec3(1.,.87,.71)*diffuse*2.23*shadow;
         light+=vec3(.3,.19,.09)*max(0.,dot(N,-sun))*.37;
@@ -243,103 +245,6 @@ function groundMaterial(shared, rock) {
         #include <colorspace_fragment>
       }`,
   })
-}
-
-// Static shadows share one map. Project each rock opposite the sun and add
-// a compact contact shadow at the base. No per-frame shadow pass is needed.
-function scatter(scene, rng, height, shared, sites, ice, earth) {
-  const size = 1024,
-    density = size / 264,
-    shade = new Uint8Array(size * size).fill(255)
-  const sun = shared.sun.value,
-    length = Math.hypot(sun.x, sun.z)
-  const dx = -sun.x / length,
-    dz = -sun.z / length
-  const colliders = []
-  function mark(x, z, w, h) {
-    const reach = ((h * length) / sun.y) * 0.78
-    const extent = Math.ceil((w + reach) * density + 1)
-    const a = (x + 132) * density,
-      b = (z + 132) * density
-    for (let j = Math.max(0, Math.floor(b) - extent); j <= Math.min(size - 1, b + extent); j++) {
-      for (let i = Math.max(0, Math.floor(a) - extent); i <= Math.min(size - 1, a + extent); i++) {
-        const u = (i + 0.5 - a) / density,
-          v = (j + 0.5 - b) / density
-        const axial = (u * dx + v * dz - reach * 0.5) / (w + reach * 0.5)
-        const radial = (v * dx - u * dz) / w
-        const f = axial ** 2 + radial ** 2
-        if (f < 1.4) shade[i + j * size] = Math.min(shade[i + j * size], 27 + 228 * smooth(f, 0.62, 1.4))
-      }
-    }
-  }
-  const mat = groundMaterial(shared, true)
-  const obj = new THREE.Object3D()
-  for (let family = 0; family < 4; family++) {
-    const count = family === 0 ? 240 : family === 1 ? 900 : 2180
-    const shards = ice && family < 2
-    const geometry = shards
-      ? new THREE.ConeGeometry(1, 2, 5, 1).toNonIndexed()
-      : family >= 2
-        ? new THREE.OctahedronGeometry(1)
-        : new THREE.IcosahedronGeometry(1, family === 0 ? 1 : 0)
-    const p = geometry.attributes.position
-    for (let i = 0; i < p.count; i++) {
-      const x = p.getX(i),
-        y = p.getY(i),
-        z = p.getZ(i)
-      const scale = 0.69 + 0.53 * noise(8 * x + 3 * y, 6 * z + family)
-      p.setXYZ(i, x * scale, (y + 0.09 * x) * scale, z * scale)
-    }
-    geometry.computeVertexNormals()
-    const stones = new THREE.InstancedMesh(geometry, mat, count)
-    const tint = new THREE.Color()
-    for (let i = 0; i < count; i++) {
-      const d = Math.sqrt(rng()) * (family === 3 ? 48 : 124)
-      const angle = rng() * TAU,
-        x = Math.cos(angle) * d,
-        z = Math.sin(angle) * d
-      let w = [0.64 + rng() ** 3 * 3, 0.23 + rng() * 0.49, 0.085 + rng() * 0.22, 0.035 + rng() * 0.099][
-        family
-      ]
-      if (
-        (Math.abs(x) < w + 3.6 && z < 3 && z > -27) ||
-        sites.some((s) => Math.hypot(x - s.x, z - s.z) < w + 3.6)
-      )
-        w *= 0.085
-      const h = w * (0.52 + rng() * 0.72) * (shards ? 2.1 : 1)
-      obj.position.set(x, height(x, z) - w * 0.078, z)
-      obj.scale.set(w, h, w * (0.68 + rng() * 0.64))
-      obj.rotation.set((rng() - 0.5) * 0.7, rng() * TAU, (rng() - 0.5) * 0.56)
-      obj.updateMatrix()
-      stones.setMatrixAt(i, obj.matrix)
-      stones.setColorAt(i, tint.setScalar(0.51 + rng() * 0.81))
-      if (w > 0.15) mark(x, z, w * 0.93, h)
-      if (h > 0.93) colliders.push({ x, z, r: w * 0.87 })
-    }
-    scene.add(stones)
-  }
-  shared.shadows.value = texture(shade, size, THREE.RedFormat)
-  if (earth) {
-    const tufts = new THREE.InstancedMesh(
-      new THREE.ConeGeometry(0.045, 0.65, 3, 1, true),
-      new THREE.MeshBasicMaterial({ color: 0x878e45 }),
-      14000,
-    )
-    for (let i = 0; i < tufts.count; i++) {
-      const a = rng() * TAU,
-        d = Math.sqrt(rng()) * 72
-      const x = Math.cos(a) * d,
-        z = Math.sin(a) * d
-      obj.position.set(x, height(x, z), z)
-      obj.rotation.set(0.45 - rng(), a, rng() - 0.5)
-      tufts.setColorAt(i, new THREE.Color().setScalar(0.36 + rng() * 0.7))
-      obj.scale.setScalar(0.45 + rng() * 1.22)
-      obj.updateMatrix()
-      tufts.setMatrixAt(i, obj.matrix)
-    }
-    scene.add(tufts)
-  }
-  return colliders
 }
 
 function radiance() {
@@ -492,10 +397,12 @@ export function createSurface(body, collected, sky, parentMesh) {
   const cycle = weatherCycle(body.id, scene, shared, dome.material, height)
   if (seaLevel > -999) addSea(scene, shared)
   const stream = landscape(scene, relief, groundMaterial(shared, false))
-  const obstacles = scatter(scene, rng, relief, shared, sites, ice, earth)
+  const obstacles = [],
+    cliffs = []
+  const decorate = scatter(scene, groundMaterial(shared, true), relief, shared, sites, ice, earth, texture)
   const cliffMat = groundMaterial(shared, false)
   cliffMat.defines.OUTCROP = 1
-  outcrops(scene, body.id, height, cliffMat, obstacles)
+  outcrops(scene, body.id, height, cliffMat, cliffs)
   const map = radiance()
   const beacons = sites.map((s) => beacon(s, map, rng))
   beacons.forEach((b) => scene.add(b.root))
@@ -531,6 +438,7 @@ export function createSurface(body, collected, sky, parentMesh) {
       onGround = false
     }
     jumping = jump
+    decorate(player.x, player.z, obstacles, cliffs)
     for (const o of obstacles) {
       const x = player.x - o.x,
         z = player.z - o.z,
