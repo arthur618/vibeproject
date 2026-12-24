@@ -126,3 +126,8 @@
     display: none;
   }
 }
+@media (max-width: 355px) and (min-height: 551px) {
+  .ground #conditions {
+    top: calc(12% + 92px);
+  }
+}
