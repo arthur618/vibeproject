@@ -117,7 +117,8 @@ function groundMaterial(shared, rock) {
       void main(){
         #ifdef BOULDER
           wp=(instanceMatrix*vec4(position,1.)).xyz;
-          n=mat3(instanceMatrix)*normal;
+          mat3 m=mat3(instanceMatrix);
+          n=m*(normal/vec3(dot(m[0],m[0]),dot(m[1],m[1]),dot(m[2],m[2])));
           tone=instanceColor.r;
         #else
           wp=position;
@@ -133,30 +134,51 @@ function groundMaterial(shared, rock) {
       uniform vec3 sun,low,high,haze,scanOrigin;
       uniform float air,ice,scanRadius,earth,volcanic,time,seaLevel;
       uniform vec4 relics[3];
+      // Blend orthogonal projections. On cliffs the vertical faces keep
+      // their physical texture scale even when the ground slope approaches 90°.
+      vec3 sampleStone(vec3 q,vec3 weight){
+        return texture2D(grit,q.zy).rgb*weight.x+
+               texture2D(grit,q.xz).rgb*weight.y+
+               texture2D(grit,q.xy).rgb*weight.z;
+      }
       void main(){
         vec3 N=normalize(n);
-        vec2 p=wp.xz+wp.y*vec2(.52,.31);
-        vec3 grain=texture2D(grit,p*.28).rgb;
-        vec3 detail=texture2D(grit,p*.042).rgb;
-        vec3 rock=texture2D(grit,p*.007).rgb;
-        float field=texture2D(grit,p*.00072).r;
+        vec3 W=N*N;
+        W=W*W;
+        W/=max(dot(W,vec3(1.)),.001);
+        vec3 grain=sampleStone(wp*.19,W);
+        vec3 detail=sampleStone(wp*.036,W);
+        vec3 rock=sampleStone(wp*.005,W);
+        float field=sampleStone(wp*.00063,W).r;
+        float cliff=smoothstep(.08,.85,1.-N.y);
+        float strata=wp.y+.083*wp.z-.035*wp.x+field*.7+rock.b*.18+detail.r*.08;
+        float ribbon=abs(fract(strata*.28)-.5);
+        float seam=1.-smoothstep(.02,.12,ribbon);
+        float ripples=sin(wp.x*15.+wp.z*6.+field*9.+rock.x*1.4);
+        float near=1.-smoothstep(4.,33.,length(wp-cameraPosition));
         float veins=mix(rock.b,abs(field-.47)*2.6,.57);
         float blend=.59+(field-.5)*.81+(rock.r-.5)*.28+(detail.r-.5)*.2;
-        blend-=smoothstep(.08,.55,1.-N.y)*.33;
+        blend+=cliff*(.095*sin(strata*4.)+.23*seam-.27);
+        blend+=near*(ripples*.048+.22*(detail.z-.5));
         blend+=ice*(smoothstep(.05,.19,veins)-.7)*.7;
         blend+=earth*(smoothstep(4.,21.,wp.y)-.5);
         vec3 albedo=mix(low,high,clamp(blend,0.,1.));
         albedo=mix(albedo,vec3(.93,.95,1.),earth*smoothstep(15.,26.,wp.y+field*9.));
         albedo*=tone*(.45+.33*detail.r+.39*grain.r+.31*rock.r+.11*grain.b);
         vec3 bump=grain.xyz+detail.yzx*.55+rock.zxy*.52-1.035;
-        N=normalize(N+bump*(.47-.24*ice));
+        N=normalize(N+bump*(.72-.27*ice)+vec3(1.,0.,.37)*ripples*.12*near);
+        vec3 cold=vec3(.02,.16,.28)*(.45+field);
+        albedo=mix(albedo,cold,ice*cliff*.57);
+        albedo*=.54+smoothstep(.12,.88,rock.z*.22+detail.z*.19+field*.43+grain.x*.16);
         float diffuse=max(0.,dot(N,sun));
         float shadow=1.;
         #ifndef BOULDER
           shadow=texture2D(shadows,wp.xz/264.+.5).r;
           shadow=mix(shadow,1.,smoothstep(115.,128.,length(wp.xz)));
         #endif
-        vec3 light=vec3(.22,.26,.35)*(.7+.3*N.y)+vec3(1.,.89,.74)*diffuse*1.89*shadow;
+        vec3 light=vec3(.16,.22,.34)*(.65+.35*N.y)+vec3(1.,.87,.71)*diffuse*2.23*shadow;
+        light+=vec3(.3,.19,.09)*max(0.,dot(N,-sun))*.37;
+        light+=vec3(.09,.55,.85)*ice*max(0.,dot(N,-sun))*.7;
         vec3 color=albedo*light*(.44+.56*shadow);
         float wet=1.-smoothstep(.06,.85,wp.y-seaLevel+detail.r*.16);
         color*=1.-wet*.44;
@@ -181,8 +203,10 @@ function groundMaterial(shared, rock) {
         }
         float scan=abs(length(wp.xz-scanOrigin.xz)-scanRadius);
         color+=vec3(.15,.82,1.)*exp(-scan*1.2)*(1.-smoothstep(56.,117.,scanRadius));
-        float fog=1.-exp(-dist*(.002+air*.0047));
+        float fog=1.-exp(-dist*(.0015+air*.0025));
+        fog=max(fog,smoothstep(355.,565.,dist));
         color=mix(color,haze,fog*smoothstep(0.,42.,dist));
+        color*=1.-.14*cliff*seam*(1.-fog);
         gl_FragColor=vec4(color,1.);
         #include <colorspace_fragment>
       }`,
@@ -532,7 +556,7 @@ export function createSurface(body, collected, sky, parentMesh) {
       b.animate(time + i, scan)
       const x = s.x - player.x,
         z = s.z - player.z
-      const d = Math.hypot(x, z)
+      const d = Math.hypot(x, z, s.y - player.y)
       if (d < distance) {
         index = i
         distance = d
