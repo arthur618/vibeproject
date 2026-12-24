@@ -1,0 +1,67 @@
+// Exercise the same geometry and movement code as the game, without a GPU.
+// Node >=22.15 resolves the browser import map with a synchronous hook.
+import assert from 'node:assert/strict'
+import { registerHooks } from 'node:module'
+
+registerHooks({
+  resolve(specifier, context, next) {
+    if (specifier === 'three')
+      return { url: new URL('../three.module.js', import.meta.url).href, shortCircuit: true }
+    return next(specifier, context)
+  },
+})
+const { createSurface } = await import('../surface.js')
+const { Texture } = await import('three')
+const sky = new Texture()
+const ids = [
+  'mercury',
+  'venus',
+  'earth',
+  'moon',
+  'mars',
+  'phobos',
+  'ceres',
+  'io',
+  'europa',
+  'titan',
+  'enceladus',
+  'titania',
+  'triton',
+  'pluto',
+]
+for (const id of ids) {
+  const found = new Set()
+  const site = createSurface({ id }, found, sky)
+  try {
+    const cycle = Array.from({ length: 4 }, () => site.update(1 / 30, { weatherCycle: true }).weather)
+    assert.equal(new Set(cycle).size, 3, id)
+    assert.equal(cycle[0], cycle[3], id)
+    let yaw = 0
+    for (let i = 0; i < 3; i++) {
+      let signal = site.update(0, { yaw })
+      for (let n = 0; n < 400 && signal.distance >= 4.9; n++) {
+        yaw += signal.bearing
+        for (let f = 0; f < 2; f++)
+          signal = site.update(1 / 30, { forward: 1, yaw, boost: true, jump: n % 52 === 0 })
+      }
+      assert.ok(signal.distance < 4.9, id + ' relic ' + i)
+      found.add(signal.index)
+    }
+    assert.equal(site.update(0, {}).index, -1, id)
+    if (id === 'mars' || id === 'titan') {
+      let status
+      for (let step = 0; step < 100; step++) {
+        status = site.update(0.08, { hover: true, boost: true, forward: 1 })
+        assert.ok(Number.isFinite(status.altitude) && status.altitude >= 0, id + ' terrain clearance')
+      }
+      assert.ok(status.z < -650, id + ' world traversal')
+      for (let step = 0; step < 48; step++) status = site.update(0.08, {})
+      assert.equal(status.altitude, 0, id + ' landing')
+    }
+    console.log('PASS', id, found.size, 'relics', cycle.slice(0, 3).join(' / '))
+  } finally {
+    site.dispose()
+    assert.equal(site.scene.children.length, 0, id + ' scene cleanup')
+  }
+}
+sky.dispose()

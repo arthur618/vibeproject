@@ -6,7 +6,10 @@ const { chromium } = require('playwright'),
     args: ['--enable-unsafe-swiftshader', '--disable-dev-shm-usage'],
   })
   try {
-    const page = await browser.newPage({ viewport: { width: 760, height: 480 } })
+    const page = await browser.newPage({
+      viewport: { width: 760, height: 480 },
+      deviceScaleFactor: process.env.ODYSSEY_SOFTWARE ? 0.4 : 1,
+    })
     const errors = []
     page.on('pageerror', (e) => errors.push(String(e)))
     page.on('console', (m) => {
@@ -22,8 +25,14 @@ const { chromium } = require('playwright'),
       })
       console.log('PASS', v)
     }
+    await require('./software.cjs')(page)
     await page.goto(process.env.GAME_URL || 'http://127.0.0.1:8765/odyssey/', { waitUntil: 'networkidle' })
-    await press('f')
+    await wait('飞入太阳')
+    await press('p')
+    assert.equal(await page.locator('#hud').isVisible(), false)
+    await press('p')
+    await press('m')
+    await page.locator('.world').nth(10).click()
     await wait('飞入大气')
     await press('h')
     await wait('着陆探索')
@@ -46,14 +55,26 @@ const { chromium } = require('playwright'),
     await press('j')
     await page.waitForTimeout(500)
     await press('m')
-    assert.equal(await page.locator('button.world').count(), 18)
+    assert.equal(await page.locator('button.world').count(), 19)
     await page.locator('.world').nth(2).click()
     await wait('着陆探索')
     await press('f')
     await wait('扫描遗物')
+    await press('v')
+    await page.waitForSelector('body.hovering')
+    const sky = await page.locator('#weatherText').textContent()
+    await press('t')
+    await page.waitForFunction((t) => document.querySelector('#weatherText').textContent !== t, sky)
+    await page.waitForFunction(() => parseInt(document.querySelector('#height').textContent.slice(3)) > 10)
+    await press('v')
+    await page.waitForSelector('body:not(.hovering)')
+    await press('ArrowLeft')
+    await press('b')
+    await page.waitForFunction(() => document.querySelector('#kind').textContent === '正前方')
+    console.log('PASS surface flight, weather, landing and heading')
     await page.click('#settings')
     await page.click('#home')
-    await wait('自动巡航')
+    await wait('飞入太阳')
     await page.keyboard.down('w')
     await page.waitForFunction(() => parseInt(document.querySelector('#speed').innerText) > 0)
     await page.keyboard.up('w')
