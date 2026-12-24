@@ -24,8 +24,8 @@ const { chromium } = require('playwright'),
     }
     await page.goto(process.env.GAME_URL || 'http://127.0.0.1:8765/odyssey/', { waitUntil: 'networkidle' })
     await press('f')
-    await wait('前往土卫六')
-    await press('f')
+    await wait('飞入大气')
+    await press('h')
     await wait('着陆探索')
     await press('f')
     await wait('扫描遗物')

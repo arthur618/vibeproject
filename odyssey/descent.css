@@ -1,0 +1,440 @@
+#entry,
+#pulse {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+}
+#entry {
+  transition: opacity 0.52s;
+}
+#pulse {
+  background: radial-gradient(
+    circle at center,
+    transparent 44%,
+    #75e5ff22 50%,
+    #c6fbffba 50.5%,
+    transparent 51%
+  );
+}
+#pulse.active {
+  animation: ping 1.35s linear infinite;
+}
+@keyframes ping {
+  from {
+    transform: scale(0.08);
+    opacity: 0;
+  }
+  20%,
+  60% {
+    opacity: 0.7;
+  }
+  to {
+    transform: scale(2.6);
+    opacity: 0;
+  }
+}
+#direct,
+#satellite {
+  margin-top: 10px;
+  font-size: 14px;
+  color: #d6e7ee;
+  min-width: 164px;
+  justify-content: start;
+}
+#direct kbd,
+#satellite kbd {
+  margin-left: auto;
+}
+#depthPanel,
+#stratum,
+#level,
+.deep #radar,
+.deep #direct,
+.deep #satellite {
+  display: none;
+}
+#chartMode {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+#chartMode button.selected {
+  color: var(--cyan);
+  background: #15485e88;
+  border-color: #74deff94;
+}
+#mapHelp {
+  margin-top: 8px;
+}
+.deep #target {
+  top: 21%;
+  transform: none;
+}
+.deep #leave {
+  display: flex;
+}
+.deep #action {
+  margin-top: 15px;
+}
+.deep h1 {
+  font-size: clamp(24px, 2.23vw, 36px);
+  letter-spacing: 1px;
+  max-width: 32vw;
+}
+.deep #shade {
+  background:
+    linear-gradient(90deg, #000919b8, transparent 40%, transparent 68%, #030c1e85),
+    linear-gradient(#010617ad, transparent 20%, transparent 70%, #030716b5);
+}
+.deep #stratum {
+  display: block;
+  margin-top: 20px;
+  border-left: 2px solid #7ae4ff;
+  padding-left: 14px;
+  width: min(293px, 28vw);
+  font-size: 14px;
+}
+#matter {
+  color: #bdf6ff;
+  font-weight: 500;
+  letter-spacing: 0.8px;
+}
+#reading {
+  font-size: 13px;
+  color: #eef5fe;
+  line-height: 1.75;
+  margin: 5px 0 0;
+}
+.deep #depthPanel {
+  display: flex;
+  flex-direction: column;
+  position: absolute;
+  right: var(--inset);
+  top: 50%;
+  transform: translateY(-50%);
+  align-items: end;
+  gap: 12px;
+}
+#depthPanel small {
+  letter-spacing: 2px;
+  font-size: 12px;
+}
+#column {
+  display: flex;
+  flex-direction: row-reverse;
+  gap: 12px;
+}
+#strata {
+  display: grid;
+  gap: 5px;
+}
+#strata button {
+  height: clamp(34px, 5.4vh, 50px);
+  gap: 10px;
+  justify-content: end;
+  padding: 0 13px;
+  font-size: 13px;
+  letter-spacing: 1px;
+  border: 1px solid #d7e6ff1c;
+  background: #07142791;
+}
+#strata i {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--rock, white);
+  box-shadow: 0 0 10px var(--rock, white);
+  order: 1;
+}
+#strata .sampled i {
+  background: transparent;
+  box-shadow: none;
+  border: 2px solid var(--cyan);
+  width: 8px;
+  height: 12px;
+  transform: rotate(45deg);
+  border-radius: 0;
+  border-top: none;
+  border-left: none;
+}
+#strata button.here,
+#strata button:hover {
+  border-color: #83ecffa1;
+  background: #114159cd;
+  color: var(--cyan);
+}
+#strata .chosen {
+  border-color: #fbd496;
+  color: #ffdeae;
+}
+#plumb {
+  width: 2px;
+  background: linear-gradient(var(--cyan) var(--d), #ffffff52 var(--d));
+  position: relative;
+  margin-block: 17px;
+}
+#plumb:after {
+  content: '';
+  position: absolute;
+  left: -3px;
+  top: var(--d);
+  width: 8px;
+  height: 8px;
+  transform: translateY(-50%) rotate(45deg);
+  background: white;
+  box-shadow: 0 0 10px #6df3ff;
+}
+#count {
+  letter-spacing: 1.5px;
+  font-size: 13px;
+}
+.deep #notice {
+  bottom: 16%;
+}
+@media (max-width: 1270px) {
+  nav kbd {
+    display: none;
+  }
+  #compass {
+    left: 43%;
+    width: 21vw;
+  }
+}
+@media (max-height: 770px) {
+  .deep #target {
+    top: 18%;
+  }
+  .deep h1 {
+    margin: 8px 0;
+  }
+  .deep #stratum {
+    margin-top: 12px;
+  }
+  #reading {
+    font-size: 12px;
+  }
+}
+@media (max-height: 640px), (max-width: 970px) {
+  #reading {
+    display: none;
+  }
+  .deep #target {
+    top: 22%;
+  }
+  .deep #stratum {
+    font-size: 12px;
+    padding-left: 7px;
+    width: 29vw;
+  }
+  #strata button {
+    font-size: 12px;
+    padding: 0 10px;
+  }
+  #direct,
+  #satellite {
+    font-size: 13px;
+    min-width: 0;
+    height: 38px;
+    padding: 0 11px;
+    gap: 6px;
+  }
+  .deep #leave {
+    position: absolute;
+    top: 100%;
+  }
+}
+@media (pointer: coarse), (max-width: 680px) {
+  .deep #level {
+    display: grid;
+    position: absolute;
+    place-items: center;
+    bottom: max(24px, env(safe-area-inset-bottom));
+    right: 95px;
+    width: 54px;
+    height: 54px;
+    font-size: 13px;
+    pointer-events: auto;
+    touch-action: none;
+    border-radius: 50%;
+    padding: 0;
+    background: #06152899;
+  }
+  .deep #speedometer {
+    display: none;
+  }
+}
+@media (max-width: 680px) {
+  nav {
+    gap: 4px;
+  }
+  nav button,
+  #sound,
+  #settings {
+    min-width: 34px;
+    padding: 0 6px;
+  }
+  #chartMode {
+    gap: 4px;
+  }
+  #chartMode button {
+    font-size: 12px;
+    padding: 0 8px;
+    height: 36px;
+    flex: 1;
+    white-space: nowrap;
+  }
+  .deep #target {
+    top: 11%;
+  }
+  .deep h1 {
+    max-width: 54vw;
+    font-size: 21px;
+  }
+  .deep #leave {
+    position: fixed;
+    top: 11%;
+    right: var(--inset);
+    margin: 0;
+  }
+  .deep #stratum {
+    width: 55vw;
+  }
+  .deep #depthPanel {
+    right: 10px;
+    gap: 6px;
+    top: 47%;
+  }
+  #column {
+    gap: 6px;
+  }
+  #strata {
+    gap: 3px;
+  }
+  #strata button {
+    font-size: 11px;
+    letter-spacing: 0;
+    height: 33px;
+    padding: 0 6px;
+    gap: 6px;
+  }
+  #strata i {
+    width: 6px;
+    height: 6px;
+  }
+  #count,
+  #depthPanel small {
+    font-size: 10px;
+    letter-spacing: 0.5px;
+  }
+  .deep #notice {
+    bottom: 20%;
+  }
+  #direct,
+  #satellite {
+    margin-top: 6px;
+  }
+}
+@media (max-width: 420px) {
+  .brand {
+    gap: 4px;
+    font-size: 15px;
+    letter-spacing: 1px;
+  }
+  .brand img {
+    width: 31px;
+  }
+  .brand small {
+    font-size: 8px;
+    letter-spacing: 2.5px;
+  }
+}
+@media (max-width: 354px) {
+  .brand img {
+    display: none;
+  }
+}
+@media (max-height: 550px) {
+  .deep #depthPanel {
+    right: 14px;
+    top: 48%;
+    gap: 5px;
+  }
+  #strata {
+    gap: 2px;
+  }
+  #strata button {
+    font-size: 11px;
+    letter-spacing: 0;
+    height: clamp(22px, 6.6vh, 32px);
+  }
+  .deep #target {
+    top: 19%;
+  }
+  .deep h1 {
+    font-size: 20px;
+    margin: 3px 0;
+  }
+  #depthCaption {
+    display: none;
+  }
+  #count {
+    font-size: 11px;
+  }
+  .deep #leave {
+    position: static;
+    margin-top: 4px;
+    height: 32px;
+  }
+  .deep #action,
+  .deep #stratum {
+    margin-top: 5px;
+  }
+  .deep #level {
+    bottom: 14px;
+  }
+  .deep #notice {
+    bottom: 9%;
+    font-size: 11px;
+    max-width: 46%;
+  }
+  #direct,
+  #satellite,
+  #action {
+    height: 32px;
+    margin-top: 6px;
+  }
+}
+@media (max-height: 375px) {
+  .deep #stratum {
+    display: none;
+  }
+  .deep #leave {
+    position: fixed;
+    top: 60px;
+    right: calc(50% - 44px);
+  }
+}
+#scienceLog {
+  border-block: 1px solid var(--line);
+  padding-bottom: 10px;
+  margin-bottom: 16px;
+}
+#scienceLog > button {
+  justify-content: start;
+  width: 100%;
+  margin: 6px 0;
+  text-align: left;
+  padding: 12px;
+  min-height: 44px;
+  height: auto;
+}
+#scienceLog b {
+  color: var(--cyan);
+  white-space: nowrap;
+}
+#scienceLog span {
+  font-size: 12px;
+  line-height: 1.6;
+  color: #c7dcec;
+}

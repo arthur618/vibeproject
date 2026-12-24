@@ -11,6 +11,9 @@ import {
   driveTrails,
 } from './universe.js'
 import { createSurface } from './surface.js'
+import { createDescent } from './descent.js'
+import { profiles } from './strata.js'
+import { showAtlas } from './atlas.js'
 import { createShip } from './ship.js'
 import {
   $,
@@ -74,6 +77,7 @@ try {
   saved = JSON.parse(localStorage.getItem(saveKey)) || {}
 } catch {}
 const sets = Object.fromEntries(worlds.map((w) => [w.id, new Set(saved.collect?.[w.id] || [])]))
+const samples = Object.fromEntries(worlds.map((w) => [w.id, new Set(saved.samples?.[w.id] || [])]))
 let paint = paints[saved.paint] ? saved.paint : 0
 ship.repaint(paints[paint])
 let music = saved.music ?? true,
@@ -86,7 +90,17 @@ function save() {
   )
   const collect = Object.fromEntries(worlds.map((w) => [w.id, [...sets[w.id]]]))
   try {
-    localStorage.setItem(saveKey, JSON.stringify({ collect, quality, music, volume, paint }))
+    localStorage.setItem(
+      saveKey,
+      JSON.stringify({
+        collect,
+        quality,
+        music,
+        volume,
+        paint,
+        samples: Object.fromEntries(worlds.map((w) => [w.id, [...samples[w.id]]])),
+      }),
+    )
   } catch {
     notice('浏览器未允许存档，进度仅在本次航行有效')
   }
@@ -118,6 +132,7 @@ document.addEventListener('visibilitychange', () => {
 
 let target = byId.saturn,
   surface = null,
+  descent = null,
   nearby = null,
   warp = null,
   busy = false
@@ -152,7 +167,7 @@ function resize() {
 resize()
 addEventListener('resize', resize)
 function home() {
-  camera.position.set(-Math.min(aspect * 66, 116), -43, aspect < 0.85 ? 510 : 397)
+  camera.position.set(-Math.min(aspect * 66, 84), -40, aspect < 0.85 ? 510 : 397)
   yaw = pitch = velocity = bank = 0
   warp = null
   target = byId.saturn
@@ -168,21 +183,92 @@ function transitions(change) {
   $('fade').style.opacity = 1
   setTimeout(() => {
     change()
-    document.body.classList.toggle('ground', !!surface)
-    tips(!!surface)
-    $('tags').hidden = !!surface
+    syncScene()
     $('fade').style.opacity = 0
     busy = false
   }, 375)
 }
-function depart() {
-  surface.dispose()
-  surface = nearby = null
-  velocity = 0
-  yaw = orbitHeading.yaw
-  pitch = orbitHeading.pitch
+
+function syncScene() {
+  document.body.classList.toggle('ground', !!surface)
+  document.body.classList.toggle('deep', !!descent)
+  tips(!!surface, !!descent)
+  $('tags').hidden = !!surface || !!descent
+  $('entry').style.opacity = 0
+  lastHud = -1000
+  if (descent) descent.hud()
+  else if (surface) groundHUD()
+  else flightHUD()
 }
 let orbitHeading
+function depart() {
+  if (descent) {
+    descent.dispose()
+    descent = null
+  }
+  if (surface) {
+    surface.dispose()
+    surface = nearby = null
+  }
+  velocity = bank = scan = 0
+  yaw = orbitHeading.yaw
+  pitch = orbitHeading.pitch
+  // Reappear safely outside the cloud tops after a manual fly-through.
+  if (camera.position.distanceTo(target.pos) < 1.65 * target.r) {
+    camera.position.copy(orbitPosition(target))
+    yaw = pitch = 0
+  }
+}
+function dive() {
+  if (surface) depart()
+  orbitHeading = { yaw, pitch }
+  warp = null
+  yaw = pitch = bank = velocity = scan = 0
+  descent = createDescent(target, profiles[target.id], samples[target.id], save)
+  syncScene()
+  notice(
+    target.region
+      ? '地层探针已启动 · 内部为模拟成像'
+      : '穿入' + target.name + '云层 · W 下潜，S 上浮，按 F 采样',
+  )
+}
+function requestDive(w = target) {
+  if (busy || warp) return
+  if (descent && w === target) return
+  if (surface && target === w) {
+    transitions(dive)
+    return
+  }
+  if (w !== target || !inOrbit() || descent || surface) {
+    navigate(w, true)
+    return
+  }
+  approach()
+}
+function approach() {
+  if (target.region) {
+    transitions(dive)
+    return
+  }
+  const from = camera.position.clone()
+  const outward = from.clone().sub(target.pos).normalize()
+  const angle = Math.atan2(-outward.x, outward.z)
+  const delta = Math.atan2(Math.sin(angle - yaw), Math.cos(angle - yaw))
+  warp = {
+    from,
+    end: target.pos.clone().addScaledVector(outward, target.r * 1.015),
+    yaw,
+    pitch,
+    endYaw: yaw + delta,
+    endPitch: -Math.asin(outward.y),
+    elapsed: 0,
+    duration: 2.15,
+    entry: true,
+  }
+}
+function returnToOrbit() {
+  if (descent || surface) transitions(depart)
+}
 function land() {
   transitions(() => {
     orbitHeading = { yaw, pitch }
@@ -199,24 +285,28 @@ function land() {
     notice('已着陆 · ' + target.region + '　靠近金色信标寻找遗物')
   })
 }
-function navigate(w) {
+function navigate(w, explore = false) {
   if (busy) return
-  if (surface) {
+  if (surface || descent) {
     transitions(() => {
       depart()
-      startWarp(w)
+      startWarp(w, explore)
     })
     return
   }
-  startWarp(w)
+  startWarp(w, explore)
 }
-function startWarp(w) {
-  target = w
-  const distance = camera.position.distanceTo(w.pos)
-  const end = w.pos
+function orbitPosition(w) {
+  return w.pos
     .clone()
     .addScaledVector(V(-Math.min(0.22, aspect * 0.16), -0.113, 1), w.r * (w.region ? 2.88 : 3.14))
+}
+function startWarp(w, explore) {
+  target = w
+  const distance = camera.position.distanceTo(w.pos)
+  const end = orbitPosition(w)
   warp = {
+    explore,
     from: camera.position.clone(),
     end,
     elapsed: 0,
@@ -243,6 +333,10 @@ function action() {
     notice('已取消巡航')
     return
   }
+  if (descent) {
+    if (descent.interact() === 'exit') returnToOrbit()
+    return
+  }
   if (surface) {
     if (nearby.index === -1) {
       transitions(depart)
@@ -267,7 +361,7 @@ function action() {
     }
   } else if (!inOrbit()) navigate(target)
   else if (target.region) land()
-  else navigate(moonOf(target))
+  else requestDive()
 }
 function directionText() {
   const a = nearby.bearing
@@ -276,15 +370,36 @@ function directionText() {
     : (a < 0 ? '← 左转 ' : '右转 → ') + Math.round((Math.abs(a) * 180) / PI) + '°'
 }
 $('action').onclick = action
-$('leave').onclick = () => {
-  if (surface) transitions(depart)
+$('leave').onclick = returnToOrbit
+$('direct').onclick = () => requestDive()
+$('satellite').onclick = () => navigate(moonOf(target))
+$('atlas').onclick = () => panel('atlas')
+let releaseAtlas
+function openAtlas(w) {
+  label('panelCode', 'PLANETARY ATLAS')
+  document.querySelector('h2').textContent = w.name + ' · 星体剖面'
+  const travel =
+    warp || (descent && w === target)
+      ? null
+      : () => {
+          dialog.close()
+          requestDive(w)
+        }
+  const index = w === target && descent ? descent.index : -1
+  releaseAtlas = showAtlas($('content'), w, profiles[w.id], index, samples[w.id], travel)
+  dialog.scrollTop = 0
 }
+dialog.addEventListener('close', () => {
+  releaseAtlas?.()
+  releaseAtlas = null
+})
 
 function panel(type) {
   if (busy) return
   keys.clear()
   const [code, title] = {
     map: ['SOLAR SYSTEM', '太阳系星图'],
+    atlas: ['PLANETARY ATLAS', '星体剖面'],
     journal: ['RELICS · ' + $('total').textContent + ' / 42', '遗物收藏'],
     settings: ['SYSTEM', '设置与操作'],
   }[type]
@@ -292,27 +407,92 @@ function panel(type) {
   document.querySelector('h2').textContent = title
   const content = $('content')
   content.innerHTML = ''
-  if (type === 'map') {
+  if (type === 'atlas') {
+    openAtlas(target)
+  } else if (type === 'map') {
     content.innerHTML =
-      '<p>选择目的地自动飞往近轨。' + (surface ? '将先返回飞船。' : '') + '巨行星可转往卫星着陆。</p>'
-    starChart(target, sets, (w) => {
-      dialog.close()
-      navigate(w)
+      '<div id="chartMode"><button class="selected">飞往近轨</button><button>深入星体</button><button>查看剖面</button></div><p id="mapHelp"></p>'
+    let mode = 0
+    const modes = [...$('chartMode').children]
+    modes.forEach((el, i) => {
+      el.onclick = () => {
+        mode = i
+        modes.forEach((item, j) => item.classList.toggle('selected', i === j))
+        label(
+          'mapHelp',
+          [
+            '选择天体飞往近轨，再按 F 飞入大气或着陆。',
+            '选择巨行星直接飞入大气，其他天体直接启动地层探针。',
+            '选择天体查看结构、组成和采样记录。',
+          ][mode],
+        )
+      }
     })
+    modes[0].click()
+    starChart(
+      target,
+      sets,
+      (w) => {
+        if (mode === 2) {
+          content.innerHTML = ''
+          openAtlas(w)
+          return
+        }
+        dialog.close()
+        if (mode === 1 && w === target && descent) return
+        navigate(w, mode === 1)
+      },
+      samples,
+    )
   } else if (type === 'journal') {
     collectionPanel(sets, paint, (i) => {
       paint = i
       ship.repaint(paints[i])
       save()
     })
+    const log = document.createElement('section')
+    log.id = 'scienceLog'
+    const total = Object.values(profiles).reduce((sum, p) => sum + p.layers.length, 0)
+    const count = Object.values(samples).reduce((sum, set) => sum + set.size, 0)
+    log.innerHTML =
+      '<p>深部样本　' +
+      count +
+      ' / ' +
+      total +
+      (count === total ? '　已完成太阳系内部图谱！' : '　·　点击查看对应天体的剖面') +
+      '</p>'
+    for (const w of worlds) {
+      if (!samples[w.id].size) continue
+      const item = document.createElement('button')
+      const data = profiles[w.id].layers
+      item.innerHTML =
+        '<b>' +
+        w.name +
+        '　' +
+        samples[w.id].size +
+        '/' +
+        data.length +
+        '</b><span>' +
+        data
+          .filter((_, i) => samples[w.id].has(i))
+          .map((l) => l.name)
+          .join(' · ') +
+        '</span>'
+      item.onclick = () => openAtlas(w)
+      log.append(item)
+    }
+    if (!count) log.innerHTML = '<p>深部样本　0 / ' + total + '　·　按 G 深入星体，按 F 采样。</p>'
+    $('coatings').after(log)
   } else {
     content.innerHTML = `
-      <p>点击星图选择目的地，或拖动视角自行驾驶。按 F 自动巡航，到达后再次按 F 着陆或前往卫星。</p>
+      <p>点击星图选择目的地，或拖动视角自行驾驶。按 F 自动巡航，到达后再次按 F 着陆或飞进巨行星。也可以直接驾驶飞船进入云层。按 C 查看剖面。</p>
       <div class="option"><label for="quality">渲染精度</label><select id="quality"><option value="auto">自适应</option><option value="high">高清</option><option value="low">流畅</option></select></div>
       <div class="option"><label for="volume">音乐音量</label><input type="range" min="0" max="1" step=".01" id="volume"></div>
       <div class="option"><span>回到土星起点，保留藏品</span><button id="home">返回起点</button></div>
       <p>飞行 · W / S 前进和倒退，A / D 转向，方向键调整航向，Shift 加力，空格制动。巡航时按 F 取消。<br>地表 · WASD 移动，拖动视角，Shift 奔跑，空格跳跃。F 扫描，在 5 米内按 F 收集，R 返回飞船。<br>触屏 · 左摇杆移动，拖动画面转向，长按双箭头加速。<br>快捷键 · M 星图，J 藏品，Esc 暂停或关闭。</p>
-      <p>画面中的天体大小、距离及航速经过游戏化缩放。藏品保存在本机浏览器中。</p>
+      <p>深部 · W / S 下潜与上浮，左右转向。按住空格保持深度平飞，Q / E 单独升降。升至顶部持续上浮可返航。点击右侧层位自动前往，F 采样，R 返航。</p>
+      <p>星体内部采用简化模型，飞船耐压与地层穿透为科幻设定。为便于探索，薄层在航程中会放大，深度按模型换算。藏品与采样保存在本机浏览器中。</p>
+      <p><a href="SCIENCE.md" target="_blank" rel="noopener">科学资料与模型说明</a></p>
       <small>ODYSSEY · <a href="assets/planets/credits.md" target="_blank" rel="noopener">星球贴图来源</a></small>`
     $('quality').value = quality
     $('quality').onchange = (e) => {
@@ -331,7 +511,7 @@ function panel(type) {
     $('home').onclick = () => {
       dialog.close()
       transitions(() => {
-        if (surface) depart()
+        if (surface || descent) depart()
         home()
       })
     }
@@ -353,7 +533,7 @@ dialog.onclick = (e) => {
 addEventListener('keydown', (e) => {
   if (e.altKey || e.ctrlKey || e.metaKey) return
   if (dialog.open) {
-    if (['KeyM', 'KeyJ'].includes(e.code) && !e.repeat) dialog.close()
+    if (['KeyM', 'KeyJ', 'KeyC'].includes(e.code) && !e.repeat) dialog.close()
     return
   }
   if (e.repeat || busy) return
@@ -367,7 +547,10 @@ addEventListener('keydown', (e) => {
     panel('settings')
   }
   if (e.code === 'KeyF') action()
-  if (e.code === 'KeyR' && surface) transitions(depart)
+  if (e.code === 'KeyR') returnToOrbit()
+  if (e.code === 'KeyC') panel('atlas')
+  if (e.code === 'KeyG' && !descent) requestDive()
+  if (e.code === 'KeyH' && !surface && !descent && !warp && !target.region) navigate(moonOf(target))
 })
 addEventListener('keyup', (e) => keys.delete(e.code))
 addEventListener('blur', () => {
@@ -410,6 +593,7 @@ pad.onlostpointercapture = () => {
 for (const [id, key] of [
   ['boost', 'ShiftLeft'],
   ['jump', 'Space'],
+  ['level', 'Space'],
 ]) {
   $(id).onpointerdown = (e) => {
     $(id).setPointerCapture(e.pointerId)
@@ -424,14 +608,20 @@ function fly(dt, forward, right, boost, travelTime) {
     const t = Math.min(1, (warp.elapsed += travelTime) / warp.duration)
     const k = t * t * t * (10 + t * (-15 + 6 * t))
     const turn = Math.pow(1 - t, 4)
-    yaw = warp.yaw * turn
-    pitch = warp.pitch * turn
+    yaw = warp.yaw * turn + (warp.endYaw ?? 0) * (1 - turn)
+    pitch = warp.pitch * turn + (warp.endPitch ?? 0) * (1 - turn)
     scratch.copy(camera.position)
     camera.position.lerpVectors(warp.from, warp.end, k)
     speed = scratch.distanceTo(camera.position) / Math.max(travelTime, 0.001)
     if (t >= 1) {
+      const { explore, entry } = warp
       warp = null
-      notice('已抵达' + target.name + '近轨' + (target.region ? ' · 可着陆探索' : ' · 可转往卫星'))
+      if (entry) {
+        dive()
+        return 0
+      }
+      if (explore) approach()
+      else notice('已抵达' + target.name + '近轨' + (target.region ? ' · 可着陆探索' : ' · 继续前进穿入云层'))
     }
   } else {
     yaw += right * dt * 1.22
@@ -440,26 +630,37 @@ function fly(dt, forward, right, boost, travelTime) {
     // A boost step can exceed the diameter of a small moon. Stop on
     // the first intersection instead of tunnelling through its surface.
     let step = velocity * dt
+    let contact = null
     for (const w of worlds) {
       const relative = scratch.copy(w.pos).sub(camera.position)
       const along = relative.dot(dir) * Math.sign(step)
       const gapSq = relative.lengthSq() - along * along
-      const radius = w.r * 1.33
+      const radius = w.r * (w.region ? 1.08 : 1.015)
       if (along <= 0 || gapSq >= radius * radius) continue
       const hit = along - Math.sqrt(radius * radius - gapSq)
       if (hit < Math.abs(step)) {
+        if (step > 0) contact = w
         step = Math.sign(step) * Math.max(0, hit)
         velocity = 0
       }
     }
     camera.position.addScaledVector(dir, step)
     speed = Math.abs(velocity)
+    if (contact && !busy) {
+      target = contact
+      if (target.region) land()
+      else {
+        dive()
+        return 0
+      }
+    }
   }
   for (const w of worlds) {
     const delta = scratch.copy(camera.position).sub(w.pos)
     const d = delta.length()
-    if (d < w.r * 1.33) {
-      camera.position.copy(w.pos).addScaledVector(delta.normalize(), w.r * 1.33)
+    const safe = w.r * (w.region ? 1.08 : 1.015)
+    if (d < safe) {
+      camera.position.copy(w.pos).addScaledVector(delta.normalize(), safe)
       if (!warp && Math.abs(dir.dot(delta)) > 0.98) velocity = 0
     }
     if (!warp && d < w.r * 3.3 && target !== w && d / w.r < camera.position.distanceTo(target.pos) / target.r)
@@ -488,6 +689,9 @@ function fly(dt, forward, right, boost, travelTime) {
   )
   ship.update(dt, throttle, !!warp || (boost && !!forward))
   trails(dt, warp ? Math.sin((PI * warp.elapsed) / warp.duration) : Math.min(0.64, speed / 660))
+  const reach = camera.position.distanceTo(target.pos) / target.r
+  $('entry').style.backgroundColor = target.color
+  $('entry').style.opacity = target.region ? 0 : clamp((1.46 - reach) * 1.86, 0, 0.84)
   renderer.render(space, camera)
   renderer.clearDepth()
   renderer.render(craftScene, craftCam)
@@ -500,12 +704,16 @@ function flightHUD() {
   label('name', target.name)
   label('en', target.en)
   label('kind', target.type)
-  const d = Math.max(0, camera.position.distanceTo(target.pos) - target.r)
-  label('distance', Math.round(d * 600).toLocaleString('en-US') + ' km')
+  const d = Math.max(0, camera.position.distanceTo(target.pos) / target.r - 1)
+  label('distance', Math.round(d * profiles[target.id].radius).toLocaleString('en-US') + ' km')
   if (warp) button('取消巡航', 'close')
   else if (!inOrbit()) button('自动巡航', 'fast')
   else if (target.region) button('着陆探索', 'land')
-  else button('前往' + moonOf(target).name, 'fast')
+  else button('飞入大气', 'land')
+  $('direct').hidden = !!warp || (!target.region && inOrbit())
+  label('directText', target.region ? '地层探针' : '直接飞入')
+  $('satellite').hidden = !!warp || !!target.region || !inOrbit()
+  if (!$('satellite').hidden) label('moonText', '前往' + moonOf(target).name)
   for (const w of worlds) {
     const dist = w.pos.distanceTo(camera.position)
     const tag = w.tag
@@ -522,6 +730,9 @@ function flightHUD() {
   }
 }
 function groundHUD() {
+  $('direct').hidden = false
+  label('directText', '地层探针')
+  $('satellite').hidden = true
   label('mode', scan > 0 ? '扫描中' : '地表探索')
   label('caption', target.name + ' · ' + target.region)
   label('name', '遗物 ' + sets[target.id].size + ' / 3')
@@ -564,6 +775,35 @@ function frame(now) {
   adaptiveResolution(now, dt, warp || drag || forward || right || scan > 0 || keys.size)
   renderer.clear()
   let speed
+  if (descent) {
+    yaw += right * dt * 1.17
+    const status = descent.update(Math.min(realDt, 0.22), {
+      yaw,
+      pitch,
+      aspect,
+      boost,
+      forward,
+      vertical: down('KeyE') - down('KeyQ'),
+      level: down('Space'),
+    })
+    if (status.surfaceReached && !busy) returnToOrbit()
+    speed = status.speed
+    bank = damp(bank, right * 0.34, 5, dt)
+    ship.model.position.set(0, -6.05 + Math.sin(elapsed * 1.3) * 0.1, -Math.max(32, 18 / aspect))
+    ship.model.position.y *= ship.model.position.z / -32
+    ship.model.rotation.set(0.2 - status.descending * 0.7, -bank * 0.36, -bank + status.roll)
+    ship.update(dt, Math.min(1, speed / 52), boost && speed > 1)
+    trails(dt, 0)
+    renderer.render(descent.scene, descent.camera)
+    renderer.clearDepth()
+    renderer.render(craftScene, craftCam)
+    if (now - lastHud > 48) {
+      lastHud = now
+      descent.hud()
+      instruments(yaw, speed, 165, true)
+    }
+    return
+  }
   if (surface) {
     scan -= dt
     nearby = surface.update(dt, {
@@ -579,6 +819,13 @@ function frame(now) {
     speed = nearby.speed
     renderer.render(surface.scene, surface.camera)
   } else speed = fly(dt, forward, right, boost, Math.min(0.25, realDt))
+  if (descent) {
+    descent.update(0, { yaw, pitch, aspect, boost: false, forward: 0, vertical: 0, level: true })
+    renderer.render(descent.scene, descent.camera)
+    renderer.clearDepth()
+    renderer.render(craftScene, craftCam)
+    return
+  }
   if (now - lastHud > 48) {
     lastHud = now
     if (surface) groundHUD()

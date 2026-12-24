@@ -2,6 +2,7 @@ import { worlds, byId } from './universe.js'
 
 export const $ = (id) => document.getElementById(id)
 const paths = {
+  layers: 'M2 7l10-5 10 5-10 5z M2 12l10 5 10-5 M2 17l10 5 10-5',
   map: 'M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3z M9 3v15m6-12v15',
   gem: 'M2 9l5-6h10l5 6-10 12zM2 9h20M7 3l5 18 5-18',
   muted: 'M3 9h4l5-5v16l-5-5H3z M16 9l6 6m0-6-6 6',
@@ -38,24 +39,32 @@ export function notice(msg) {
   $('notice').classList.add('show')
   timer = setTimeout(() => $('notice').classList.remove('show'), 2700)
 }
-export function tips(ground) {
+export function tips(ground, deep = false) {
   const key = (s) => '<kbd>' + s + '</kbd>'
   $('tips').innerHTML = (
-    ground
+    deep
       ? [
-          [key('WASD'), '移动'],
-          [icon('drag'), '拖动视角'],
-          [key('Shift'), '奔跑'],
-          [key('Space'), '跳跃'],
-          [key('F'), '扫描 / 收集'],
-        ]
-      : [
-          [key('W') + key('S'), '进退'],
+          [key('W') + key('S'), '下潜 / 上浮'],
           [key('A') + key('D'), '转向'],
-          [icon('drag'), '拖动视角'],
           [key('Shift'), '加力'],
-          [key('Space'), '制动'],
+          [key('Space'), '平飞'],
+          [key('F'), '采样'],
         ]
+      : ground
+        ? [
+            [key('WASD'), '移动'],
+            [icon('drag'), '拖动视角'],
+            [key('Shift'), '奔跑'],
+            [key('Space'), '跳跃'],
+            [key('F'), '扫描 / 收集'],
+          ]
+        : [
+            [key('W') + key('S'), '进退'],
+            [key('A') + key('D'), '转向'],
+            [icon('drag'), '拖动视角'],
+            [key('Shift'), '加力'],
+            [key('Space'), '制动'],
+          ]
   )
     .map(([k, v]) => '<span>' + k + ' ' + v + '</span>')
     .join('')
@@ -164,7 +173,7 @@ export const thumb = (w) =>
   ';background-image:url(assets/planets/' +
   w.id +
   '.jpg)"></div>'
-export function starChart(current, sets, travel) {
+export function starChart(current, sets, travel, samples) {
   const grid = document.createElement('div')
   grid.className = 'grid'
   for (const w of worlds) {
@@ -174,7 +183,9 @@ export function starChart(current, sets, travel) {
       thumb(w) +
       w.name +
       '<small>' +
-      (w.region ? (w.parent ? byId[w.parent].name + ' · ' : '遗物 ') + sets[w.id].size + '/3' : '近轨观景') +
+      (w.region
+        ? (w.parent ? byId[w.parent].name + ' · ' : '遗物 ') + sets[w.id].size + '/3'
+        : '下潜 ' + samples[w.id].size + '/5') +
       '</small>'
     el.onclick = () => travel(w)
     grid.append(el)

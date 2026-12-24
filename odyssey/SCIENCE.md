@@ -1,0 +1,32 @@
+# 天体剖面的资料与比例
+
+`strata.js` 记录 18 个天体的平均半径、大气概况和径向结构。半径以千米计。`start` 是从外缘向中心量得的相对深度，0 对应岩石或冰质天体的表面，1 对应中心。巨行星以接近 1 巴的参考半径为外缘，云和稠密流体随深度连续变化。绝对深度可由相对深度乘以平均半径得到。
+
+色带边界取自常见模型或经过简化的位置，用于展示数量级。邻接层可能互相混合，冰壳厚度也随地形变化。谷神星的卤水证据主要来自奥卡托陨石坑附近，火卫一内部的碎岩分层只是示意。木星和土星的弥散核心、冰巨行星的中心组成，以及个别冰卫星内海的深度，均存在多种自洽模型。
+
+- **观测**表示表面、云层、成分或地震界面有任务数据直接支持。地震波测得的界面可以清晰，矿物和元素成分仍可能由实验与模型解释。
+- **推断**表示由重力、光谱、磁场、潮汐或其他观测约束的物理解释。
+- **假说**表示一种合理但尚无足够观测可单独确立的内部结构。
+
+## 资料来源
+
+| 天体 | 资料 |
+| --- | --- |
+| 水星 | [NASA 水星概况及信使号观测](https://science.nasa.gov/mercury/facts/) |
+| 金星 | [NASA 金星概况及推定内核](https://science.nasa.gov/venus/venus-facts/) |
+| 地球 | [NASA 地球构造概况](https://science.nasa.gov/earth/facts/) · [地震学的初步参考地球模型](https://doi.org/10.1016/0031-9201(81)90046-7) |
+| 月球 | [NASA 月球概况及内部模型](https://science.nasa.gov/moon/facts/) |
+| 火星 | [NASA 火星概况](https://science.nasa.gov/mars/facts/) · [洞察号资料支持的地幔底部熔融层模型](https://doi.org/10.1038/s41586-023-06586-4) |
+| 火卫一 | [NASA 火卫一概况](https://science.nasa.gov/mars/moons/phobos/) |
+| 谷神星 | [NASA 谷神星概况](https://science.nasa.gov/dwarf-planets/ceres/facts/) · [奥卡托卤水运移研究](https://doi.org/10.1038/s41550-020-1168-2) |
+| 木星 | [NASA 木星概况、朱诺号云下观测与弥散核心](https://science.nasa.gov/jupiter/jupiter-facts/) |
+| 木卫二 | [NASA 木卫二概况](https://science.nasa.gov/jupiter/jupiter-moons/europa/) · [欧罗巴快船任务的冰壳和海洋说明](https://science.nasa.gov/mission/europa-clipper/why-europa-europa-up-close/) |
+| 木卫一 | [NASA 木卫一概况](https://science.nasa.gov/jupiter/jupiter-moons/io/) · [JPL 朱诺号潮汐观测与局部岩浆储库](https://www.jpl.nasa.gov/news/nasas-juno-mission-uncovers-heart-of-jovian-moons-volcanic-rage/) |
+| 土星 | [NASA 土星概况](https://science.nasa.gov/saturn/facts/) · [卡西尼号环震学支持的弥散核心研究](https://doi.org/10.1038/s41550-021-01448-3) |
+| 土卫六 | [NASA 土卫六概况及卡西尼号—惠更斯号模型](https://science.nasa.gov/saturn/moons/titan/facts/) · [卡西尼资料再分析与连续海洋的不确定性](https://doi.org/10.1063/pt.a1fec42e6a) |
+| 土卫二 | [NASA 土卫二概况、喷流与海洋证据](https://science.nasa.gov/saturn/moons/enceladus/) |
+| 天王星 | [NASA 天王星概况、深部挥发物流体模型](https://science.nasa.gov/uranus/facts/) |
+| 天卫三 | [NASA 天卫三概况](https://science.nasa.gov/uranus/moons/titania/) · [JPL 天王星主要卫星的海洋模型](https://www.jpl.nasa.gov/news/new-study-of-uranus-large-moons-shows-4-may-hold-water/) |
+| 海王星 | [NASA 海王星概况、风暴与深部组成](https://science.nasa.gov/neptune/neptune-facts/) |
+| 海卫一 | [NASA 海卫一概况及旅行者二号观测](https://science.nasa.gov/neptune/moons/triton/) |
+| 冥王星 | [NASA 冥王星概况及新视野号观测](https://science.nasa.gov/dwarf-planets/pluto/facts/) · [斯普特尼克平原重定向与地下海洋假说](https://doi.org/10.1038/nature20148) |

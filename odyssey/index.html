@@ -6,6 +6,8 @@
     <meta name="theme-color" content="#030813" />
     <title>星海漫游 · ODYSSEY</title>
     <link rel="stylesheet" href="./hud.css" />
+    <link rel="stylesheet" href="./atlas.css" />
+    <link rel="stylesheet" href="./descent.css" />
     <link rel="icon" href="./mark.svg" />
     <script type="importmap">
       { "imports": { "three": "./three.module.js" } }
@@ -13,6 +15,7 @@
   </head>
   <body>
     <canvas id="game" aria-label="太阳系探索游戏"></canvas>
+    <div id="entry"></div>
     <div id="shade"></div>
     <div id="hud">
       <header>
@@ -21,6 +24,9 @@
           <div>星海漫游<small>ODYSSEY</small></div>
         </div>
         <nav>
+          <button id="atlas" title="星体剖面 (C)" aria-label="星体剖面">
+            <i data-icon="layers"></i><span>剖面</span><kbd>C</kbd>
+          </button>
           <button id="map" title="太阳系星图 (M)" aria-label="打开星图">
             <i data-icon="map"></i><span>星图</span><kbd>M</kbd>
           </button>
@@ -38,9 +44,24 @@
         <div class="eyebrow"><i data-icon="focus"></i><span id="caption">导航目标</span></div>
         <h1><span id="name">土星</span> <small id="en">SATURN</small></h1>
         <div id="readout"><span id="kind"></span><em></em><b id="distance"></b></div>
+        <div id="stratum">
+          <strong id="matter"></strong>
+          <p id="reading"></p>
+        </div>
         <button id="action"><i data-icon="fast"></i><span id="verb">自动巡航</span><kbd>F</kbd></button>
+        <button id="direct"><i data-icon="land"></i><span id="directText">直接飞入</span><kbd>G</kbd></button>
+        <button id="satellite" hidden><i data-icon="fast"></i><span id="moonText"></span><kbd>H</kbd></button>
         <button id="leave">返回轨道 <kbd>R</kbd></button>
       </section>
+      <div id="depthPanel">
+        <small id="depthCaption">点击层位导航</small>
+        <div id="column">
+          <div id="plumb"></div>
+          <div id="strata"></div>
+        </div>
+        <div id="count"></div>
+      </div>
+      <div id="pulse"></div>
       <div id="cross"><div></div></div>
       <div id="tags"></div>
       <div id="speedometer">
@@ -53,7 +74,7 @@
       <div id="touch">
         <div id="pad"><div></div></div>
         <button id="boost" aria-label="加力"><i data-icon="fast"></i></button
-        ><button id="jump" aria-label="跳跃">跳跃</button>
+        ><button id="jump" aria-label="跳跃">跳跃</button><button id="level">平飞</button>
       </div>
       <div id="notice" role="status"></div>
     </div>
