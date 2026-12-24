@@ -170,15 +170,15 @@ function groundMaterial(shared, rock) {
         vec3 rock=sampleStone(wp*.005,W);
         float field=sampleStone(wp*.00063,W).r;
         float cliff=smoothstep(.08,.85,1.-N.y);
-        float strata=wp.y+.083*wp.z-.035*wp.x+field*.7+rock.b*.18+detail.r*.08;
+        float strata=wp.y+.083*wp.z-.035*wp.x+field*(.7+ice*2.)+rock.b*.18+detail.r*.08;
         float ribbon=abs(fract(strata*.28)-.5);
         float seam=1.-smoothstep(.02,.12,ribbon);
-        float ripples=sin(wp.x*15.+wp.z*6.+field*9.+rock.x*1.4);
+        float ripples=sin(wp.x*13.+wp.z*5.+field*13.+rock.x*2.)*(1.-ice);
         float near=1.-smoothstep(4.,33.,length(wp-cameraPosition));
         float veins=mix(rock.b,abs(field-.47)*2.6,.57);
         float blend=.59+(field-.5)*.81+(rock.r-.5)*.28+(detail.r-.5)*.2;
         blend+=cliff*(.095*sin(strata*4.)+.23*seam-.27);
-        blend+=near*(ripples*.048+.22*(detail.z-.5));
+        blend+=near*(ripples*.026+.22*(detail.z-.5));
         blend+=ice*(smoothstep(.05,.19,veins)-.7)*.7;
         blend+=earth*(smoothstep(4.,21.,wp.y)-.5);
         #ifdef OUTCROP
@@ -189,7 +189,7 @@ function groundMaterial(shared, rock) {
         albedo=mix(albedo,vec3(.93,.95,1.),earth*smoothstep(15.,26.,wp.y+field*9.));
         albedo*=tone*(.45+.33*detail.r+.39*grain.r+.31*rock.r+.11*grain.b);
         vec3 bump=grain.xyz+detail.yzx*.55+rock.zxy*.52-1.035;
-        N=normalize(N+bump*(.72-.27*ice)+vec3(1.,0.,.37)*ripples*.12*near);
+        N=normalize(N+bump*(.72-.27*ice)+vec3(1.,0.,.37)*ripples*.068*near);
         vec3 cold=vec3(.02,.16,.28)*(.45+field);
         albedo=mix(albedo,cold,ice*cliff*.57);
         albedo*=.54+smoothstep(.12,.88,rock.z*.22+detail.z*.19+field*.43+grain.x*.16);
@@ -208,7 +208,7 @@ function groundMaterial(shared, rock) {
         vec3 color=albedo*light*(.44+.56*shadow);
         #ifdef OUTCROP
           color*=.8;
-          color+=ice*vec3(.05,.21,.28)*seam;
+          color+=ice*vec3(.05,.17,.23)*seam*field*field;
           color*=1.-volcanic*.72;
         #endif
         float wet=1.-smoothstep(.06,.85,wp.y-seaLevel+detail.r*.16);
@@ -506,6 +506,7 @@ export function createSurface(body, collected, sky, parentMesh) {
   let landing = false,
     time = 0,
     stride = 0,
+    tilt = 0,
     onGround = true,
     jumping = false,
     scanning = false
@@ -561,7 +562,8 @@ export function createSurface(body, collected, sky, parentMesh) {
     stride += dt * rate * 1.58
     camera.position.copy(player)
     camera.position.y += 1.85 + (onGround ? 0.037 * Math.sin(stride) * Math.min(rate / 6, 1) : 0)
-    camera.rotation.set(clamp(pitch - (hover ? 0.21 : 0), -1.54, 1.54), -yaw, 0, 'YXZ')
+    tilt = mix(tilt, hover ? 0.113 : 0, 1 - Math.exp(-dt * 4))
+    camera.rotation.set(clamp(pitch - tilt, -1.54, 1.54), -yaw, 0, 'YXZ')
     const fov = mix(camera.fov, 66 + (boost ? 5 : 0), grip)
     if (camera.aspect !== aspect || Math.abs(camera.fov - fov) > 0.001) {
       camera.aspect = aspect

@@ -8,11 +8,11 @@ const profiles = {
   venus: ['mesa', 26, 22, 4],
   earth: ['ridge', 32, 21, 4],
   moon: ['rim', 10, 12, 2],
-  mars: ['mesa', 34, 12, 8],
+  mars: ['mesa', 20, 10, 5],
   phobos: ['rim', 18, 8, 6],
   ceres: ['salt', 14, 5, 8],
   io: ['vent', 15, 14, 5],
-  europa: ['shard', 19, 4, 7],
+  europa: ['shard', 16, 3, 5],
   titan: ['stack', 12, 5, 6],
   enceladus: ['shard', 24, 6, 8],
   titania: ['scarp', 26, 12, 5],
@@ -25,7 +25,7 @@ export function outcrops(scene, id, height, mat, obstacles) {
   const points = [],
     faces = []
   const tau = Math.PI * 2
-  // Sweep a deformed cross section along a bent spine, with a duplicated
+  // Sweep a deformed cross section along a bent spine, with a shared
   // seam for the same faceted fracture line down each monolith.
   function sweep(rows, cols, at) {
     const start = points.length / 3
@@ -61,7 +61,7 @@ export function outcrops(scene, id, height, mat, obstacles) {
         z + w * s * (type === 'scarp' ? 0.46 : 0.87),
       ]
     })
-    obstacles.push({ x, z, r: r * 0.96 })
+    obstacles.push({ x, z, r: r * 0.96, h })
   }
   function arch(x, z, r, h, yaw) {
     const cy = Math.cos(yaw),
@@ -86,14 +86,15 @@ export function outcrops(scene, id, height, mat, obstacles) {
     }
   }
   if (id === 'titan') arch(26, -47, 13.5, 12, -0.36)
-  if (id === 'mars') arch(-18, -43, 18, 16, 0.43)
-  if (id === 'europa') arch(-19, -38, 14, 14, 0.29)
+  if (id === 'mars') arch(-5, -57, 18, 10, 0.16)
+  if (id === 'europa') arch(-22, -43, 11, 12, 0.29)
   if (id === 'titania') arch(9, -72, 26, 21, -0.62)
   if (id === 'phobos') arch(31, -60, 18, 13, -0.15)
   for (let i = 0; i < count; i++) {
     const side = i % 2 === 0 ? -1 : 1
     let x = side * (19 + R + hash(i, 34) * 22),
       z = -36 - hash(i, 15) * 47
+    if (id === 'mars') x += side * 15
     if (id === 'titan' && side === 1) z -= 41
     if (id === 'io' && side === -1) z = -72 - i * 8
     const r = R * (0.54 + hash(i, 3) * 0.71),
