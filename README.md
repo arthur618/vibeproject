@@ -9,6 +9,7 @@
 - **moyu · 摸鱼游乐场**：https://arthur618.github.io/vibeproject/moyu/
 - **Papercraft 3D 立体书模板**：https://arthur618.github.io/vibeproject/papercraft/skills/papercraft/assets/templates/popup-3d/
 - **Papertrails · 无尽纸艺世界**：https://arthur618.github.io/vibeproject/papertrails/
+- **Odyssey · 星海漫游**：https://arthur618.github.io/vibeproject/odyssey/
 
 ## 📦 项目列表
 
@@ -18,6 +19,7 @@
 | [`moyu/`](./moyu/) | **moyu · 摸鱼游乐场** | [在线运行](https://arthur618.github.io/vibeproject/moyu/) | 18 个零依赖小游戏：9 个轻量游戏 + 9 个无倒计时益智游戏，支持本地纪录和移动端按钮 |
 | [`papercraft/`](./papercraft/) | **Papercraft Skill & Templates**（MIT） | [在线运行](https://arthur618.github.io/vibeproject/papercraft/skills/papercraft/assets/templates/popup-3d/) | 手工立体书纸艺风格 Agent Skill，含 Three.js / Canvas 2D 纸艺渲染库与 3D/2D 模板示例 |
 | [`papertrails/`](./papertrails/) | **Papertrails · 无尽纸艺世界**（MIT） | [在线运行](https://arthur618.github.io/vibeproject/papertrails/) | 基于 Three.js 的无尽折纸立体书探索世界，走动时树屋、河流与山丘随折痕立体展开 |
+| [`odyssey/`](./odyssey/) | **Odyssey · 星海漫游** | [在线运行](https://arthur618.github.io/vibeproject/odyssey/) | 3D 太阳系漫游游戏，可驾驶飞船探访 18 个天体，在 14 处地表寻找 42 枚遗物，解锁飞船涂装 |
 
 ## 🧩 已安装的 Agent Skill
 

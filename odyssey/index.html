@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="theme-color" content="#030813" />
+    <title>星海漫游 · ODYSSEY</title>
+    <link rel="stylesheet" href="./hud.css" />
+    <link rel="icon" href="./mark.svg" />
+    <script type="importmap">
+      { "imports": { "three": "./three.module.js" } }
+    </script>
+  </head>
+  <body>
+    <canvas id="game" aria-label="太阳系探索游戏"></canvas>
+    <div id="shade"></div>
+    <div id="hud">
+      <header>
+        <div class="brand">
+          <img src="mark.svg" alt="" />
+          <div>星海漫游<small>ODYSSEY</small></div>
+        </div>
+        <nav>
+          <button id="map" title="太阳系星图 (M)" aria-label="打开星图">
+            <i data-icon="map"></i><span>星图</span><kbd>M</kbd>
+          </button>
+          <button id="journal" title="遗物收藏 (J)" aria-label="遗物收藏">
+            <i data-icon="gem"></i><span>藏品</span><b id="total">0</b>
+          </button>
+          <button id="sound" aria-label="音乐开关" title="音乐开关"><i data-icon="muted"></i></button>
+          <button id="settings" title="设置和操作帮助" aria-label="设置和操作帮助">
+            <i data-icon="settings"></i>
+          </button>
+        </nav>
+      </header>
+      <div id="compass"><span id="ticks"></span><b id="heading">000°</b></div>
+      <section id="target">
+        <div class="eyebrow"><i data-icon="focus"></i><span id="caption">导航目标</span></div>
+        <h1><span id="name">土星</span> <small id="en">SATURN</small></h1>
+        <div id="readout"><span id="kind"></span><em></em><b id="distance"></b></div>
+        <button id="action"><i data-icon="fast"></i><span id="verb">自动巡航</span><kbd>F</kbd></button>
+        <button id="leave">返回轨道 <kbd>R</kbd></button>
+      </section>
+      <div id="cross"><div></div></div>
+      <div id="tags"></div>
+      <div id="speedometer">
+        <div class="eyebrow"><i data-icon="speed"></i><span id="mode">自由飞行</span></div>
+        <div class="velocity"><strong id="speed">0</strong><span id="unit">km/s</span></div>
+        <div id="bar"><span></span></div>
+      </div>
+      <canvas id="radar" width="420" height="304"></canvas>
+      <div id="tips"></div>
+      <div id="touch">
+        <div id="pad"><div></div></div>
+        <button id="boost" aria-label="加力"><i data-icon="fast"></i></button
+        ><button id="jump" aria-label="跳跃">跳跃</button>
+      </div>
+      <div id="notice" role="status"></div>
+    </div>
+    <div id="fade"></div>
+    <dialog id="dialog">
+      <div class="panelHead">
+        <div>
+          <small id="panelCode"></small>
+          <h2></h2>
+        </div>
+        <button id="close" aria-label="关闭"><i data-icon="close"></i></button>
+      </div>
+      <div id="content"></div>
+    </dialog>
+    <div id="error" hidden>
+      星图初始化失败，请使用支持 WebGL 2 的浏览器并开启硬件加速。<button onclick="location.reload()">
+        重试
+      </button>
+    </div>
+    <audio id="audio" preload="none" src="assets/orbit.mp3" loop></audio>
+    <script type="module" src="main.js"></script>
+  </body>
+</html>
