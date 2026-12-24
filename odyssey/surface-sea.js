@@ -16,7 +16,7 @@ export function addSea(scene, shared) {
     fragmentShader: `
     varying vec3 wp;
     uniform float volcanic,earth,time,scanRadius;
-    uniform vec3 sun,haze,scanOrigin;
+    uniform vec3 sun,haze,scanOrigin,weather;
     uniform sampler2D grit;
     void main(){
       vec2 p=wp.xz;
@@ -42,7 +42,7 @@ export function addSea(scene, shared) {
       }
       float scan=abs(length(p-scanOrigin.xz)-scanRadius);
       c+=vec3(.15,.82,1.)*exp(-scan*1.2)*(1.-smoothstep(56.,117.,scanRadius));
-      c=mix(c,haze,1.-exp(-dist*.0039));
+      c=mix(c,haze,1.-exp(-dist*(.0039+.03*weather.x*weather.x)));
       gl_FragColor=vec4(c,1.);
       #include <colorspace_fragment>
     }`,

@@ -1,3 +1,5 @@
+import * as THREE from 'three'
+import { hash } from './surface-terrain.js'
 // Airless worlds cycle illumination and local ejecta instead of rain.
 const cycles = {
   mercury: ['日照', '日冕辉光', '晨昏线'],
@@ -15,16 +17,129 @@ const cycles = {
   triton: ['薄霾', '氮冰喷流', '冰尘'],
   pluto: ['晨光', '蓝霾', '星夜'],
 }
-export function weatherCycle(id) {
+const vents = new Set(['io', 'enceladus', 'europa', 'triton'])
+const atmospheres = new Set(['earth', 'mars', 'titan', 'venus'])
+
+// An index change sets a target. Light, density and suspended particles
+// approach it continuously, even if the player cycles twice mid-transition.
+export function weatherCycle(id, scene, shared, sky, height) {
   const names = cycles[id] || cycles.moon
+  const air = atmospheres.has(id)
+  const vent = vents.has(id)
+  const daylight = {
+    日照: 1,
+    晴空: 1,
+    晨光: 0.74,
+    星夜: 0.25,
+    地照: 0.58,
+    木星反照: 0.65,
+    火星反照: 0.63,
+    晨昏线: 0.28,
+    蓝霾: 0.57,
+  }
+  const light = daylight[names[0]] ?? 1
+  const state = new THREE.Vector3(0, light, 0)
+  const haze = shared.haze.value
+  const normal = haze.clone()
+  const murk = new THREE.Color(
+    { mars: 0xaa5030, earth: 0x859cba, titan: 0x8e6154, venus: 0x91765e, io: 0x884943 }[id] || 0x83bada,
+  )
+  shared.weather = sky.uniforms.weather = { value: state }
+  sky.uniforms.bolts = { value: Number(id === 'venus') }
   let elapsed = 0,
-    index = 0
+    index = 0,
+    manual = false
+  if ((air && id !== 'venus') || vent) particles(scene, shared, id, height, vent)
   return (dt, advance) => {
     elapsed += dt
-    if (advance || elapsed > 32) {
+    if (advance || elapsed > 24) {
       elapsed = 0
       index = (index + 1) % names.length
+      manual = advance
     }
+    const t = shared.time.value
+    const k = 1 - Math.exp(-dt * (manual ? 3.6 : 0.85))
+    const density = air || vent ? [0, 0.54, 1][index] : names[index] === '蓝霾' ? 0.36 : 0
+    state.x += (density - state.x) * k
+    state.y += ((daylight[names[index]] ?? 1) - state.y) * k
+    const pulse = t % 6.7
+    state.z =
+      id === 'venus' && index === 1 ? Math.exp(-pulse * 9) + 0.54 * Math.exp(-Math.abs(pulse - 0.25) * 29) : 0
+    haze
+      .copy(normal)
+      .lerp(murk, state.x * 0.92)
+      .multiplyScalar(0.2 + 0.8 * state.y + state.z * 0.34)
     return names[index]
   }
+}
+
+// Wind-driven particles use a wrapping world-space volume. Vents use a
+// ballistic arc instead, with one fixed source below the horizon line.
+function particles(scene, shared, id, height, vent) {
+  const rain = id === 'titan',
+    dust = id === 'mars'
+  const geo = new THREE.BufferGeometry()
+  const pos = new Float32Array((vent ? 2300 : 3100) * 3)
+  for (let i = 0; i < pos.length; i++) pos[i] = hash(i, 437)
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3))
+  const source = new THREE.Vector3(-16, height(-16, -34), -34)
+  const mat = new THREE.ShaderMaterial({
+    uniforms: { ...shared, source: { value: source } },
+    defines: vent ? { PLUME: 1 } : rain ? { RAIN: 1 } : dust ? { SAND: 1 } : {},
+    transparent: true,
+    depthWrite: false,
+    blending: vent ? THREE.AdditiveBlending : THREE.NormalBlending,
+    vertexShader: `
+   uniform vec3 weather,source;
+   uniform float time;
+   varying float alpha;
+   void main(){
+     vec3 q=position;
+     float size,storm=weather.x;
+     vec3 p;
+     #ifdef PLUME
+       float t=fract(q.z+time*(.22+.18*q.x));
+       float a=q.y*6.283185;
+       float power=.22+.78*storm;
+       p=source+vec3(cos(a)*15.*(q.x+.05)*t,4.*t*(1.-t)*(9.+q.x*27.),sin(a)*12.*q.x*t)*power;
+       size=155.*(.25+q.y);
+       alpha=(.26+storm)*smoothstep(.0,.13,t)*(1.-smoothstep(.44,.99,t));
+     #else
+       vec3 wind=vec3(4.,-1.5,1.);
+       size=29.*(.4+q.y);
+       #ifdef RAIN
+         wind=vec3(4.,-12.,1.);
+         size=122.*(.58+q.y);
+       #endif
+       #ifdef SAND
+         wind=vec3(13.,-.3,1.5);
+         size=21.+q.x*42.;
+       #endif
+       p=mod(q*32.+wind*time*(.76+q.y*.6)-cameraPosition+16.,32.)-16.;
+       alpha=storm*(1.-smoothstep(8.,16.,length(p)))*smoothstep(.44,2.,length(p));
+       p+=cameraPosition;
+     #endif
+     vec4 mv=viewMatrix*vec4(p,1.);
+     gl_PointSize=clamp(size/max(-mv.z,.1),1.,46.);
+     gl_Position=projectionMatrix*mv;
+   }`,
+    fragmentShader: `
+   varying float alpha;
+   uniform float volcanic;
+   void main(){
+      vec2 p=gl_PointCoord-.5;
+      vec3 color=mix(vec3(.69,.89,1.),vec3(1.,.24,.035),volcanic);
+      #ifdef RAIN
+        p.x=(p.x-.23*p.y)*8.;
+      #endif
+      #ifdef SAND
+        color=vec3(1.,.53,.27);
+        p.y*=2.8;
+      #endif
+      gl_FragColor=vec4(color,alpha*(1.-smoothstep(.04,.49,length(p)))*.81);
+   }`,
+  })
+  const points = new THREE.Points(geo, mat)
+  points.frustumCulled = false
+  scene.add(points)
 }

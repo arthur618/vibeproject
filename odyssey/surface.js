@@ -78,7 +78,14 @@ function atmosphere(sky, top, haze, air, sun, grit) {
       fragmentShader: `
       uniform sampler2D galaxy,grit;
       uniform vec3 topColor,haze,sun;
-      uniform float air,time;
+      uniform float air,time,bolts;
+      uniform vec3 weather;
+      float clouds(vec2 p){
+        float a=texture2D(grit,p).r;
+        float b=texture2D(grit,p*2.37+.27).r;
+        float c=texture2D(grit,p*5.69-.17).r;
+        return a*.57+b*.29+c*.14;
+      }
       varying vec3 ray;
       void main(){
         vec3 d=normalize(ray);
@@ -87,12 +94,23 @@ function atmosphere(sky, top, haze, air, sun, grit) {
         vec3 c=topColor+texture2D(galaxy,uv).rgb*pow(1.-air,2.)*.63;
         float fog=exp(-height*4.)*air+exp(-height*40.)*(1.-air)*.33;
         c=mix(c,haze,fog);
-        vec2 p=d.xz/max(.03,height)+vec2(.009,.002)*time;
-        float cloud=texture2D(grit,p*vec2(.002,.009)).r*.6+
-          texture2D(grit,p*.018).r*.27+texture2D(grit,p*.06).r*.13;
-        c+=smoothstep(.51,.72,cloud)*air*height*.44*haze;
+        vec2 p=d.xz/max(.065,height)*vec2(.003,.007)+vec2(.00073,.00012)*time+cameraPosition.xz*.00003;
+        float storm=weather.x;
+        float cloud=clouds(p);
+        float cover=smoothstep(.49-storm*.25,.78-storm*.23,cloud)*smoothstep(.02,.2,height)*air;
+        vec3 vapor=mix(haze*1.3+vec3(.25,.23,.16),vec3(.067,.067,.094),storm);
+        vapor*=.61+.48*smoothstep(.38,.67,clouds(p+vec2(.0009,-.001)));
+        c=mix(c,vapor,cover);
+        c=mix(c,haze,.72*storm*air);
+        c*=.26+.74*weather.y;
+        c+=weather.z*vec3(.78,.87,1.)*(.38+cover);
+        if(bolts>.5&&weather.z>.01){
+          float flash=abs(d.x+.31+texture2D(grit,vec2(height*.037,.34)).r*.06);
+          c+=vec3(.81,.9,1.)*weather.z*exp(-flash*230.)*smoothstep(.03,.18,height)*(1.-smoothstep(.32,.54,height))*6.;
+        }
         float r=distance(d,sun);
-        c+=vec3(1.,.76,.51)*(.009/(r*r+.008))*(air+.12);
+        float shine=weather.y*(1.-storm*.89*air);
+        c+=shine*vec3(1.,.76,.51)*(.008/(r*r+.005))*(air+.12);
         vec3 viewSun=mat3(viewMatrix)*sun;
         vec3 viewRay=mat3(viewMatrix)*d;
         float disc=0.;
@@ -100,7 +118,7 @@ function atmosphere(sky, top, haze, air, sun, grit) {
           float offset=distance(viewRay.xy/viewRay.z,viewSun.xy/viewSun.z);
           disc=1.-smoothstep(.021,.024,offset);
         }
-        c+=vec3(1.,.91,.71)*(.26*exp(-r*25.)+disc);
+        c+=shine*vec3(1.,.91,.71)*(.26*exp(-r*25.)+disc);
         gl_FragColor=vec4(c,1.);
         #include <colorspace_fragment>
       }`,
@@ -132,7 +150,7 @@ function groundMaterial(shared, rock) {
       varying vec3 wp,n;
       varying float tone;
       uniform sampler2D grit,shadows;
-      uniform vec3 sun,low,high,haze,scanOrigin;
+      uniform vec3 sun,low,high,haze,scanOrigin,weather;
       uniform float air,ice,scanRadius,earth,volcanic,time,seaLevel;
       uniform vec4 relics[3];
       // Blend orthogonal projections. On cliffs the vertical faces keep
@@ -184,6 +202,9 @@ function groundMaterial(shared, rock) {
         vec3 light=vec3(.16,.22,.34)*(.65+.35*N.y)+vec3(1.,.87,.71)*diffuse*2.23*shadow;
         light+=vec3(.3,.19,.09)*max(0.,dot(N,-sun))*.37;
         light+=vec3(.09,.55,.85)*ice*max(0.,dot(N,-sun))*.7;
+        light*=mix(vec3(.25,.38,.74),vec3(1.),weather.y);
+        light*=1.-.62*weather.x*air;
+        light+=vec3(.8,.86,1.)*weather.z;
         vec3 color=albedo*light*(.44+.56*shadow);
         #ifdef OUTCROP
           color*=.8;
@@ -213,9 +234,10 @@ function groundMaterial(shared, rock) {
         }
         float scan=abs(length(wp.xz-scanOrigin.xz)-scanRadius);
         color+=vec3(.15,.82,1.)*exp(-scan*1.2)*(1.-smoothstep(56.,117.,scanRadius));
-        float fog=1.-exp(-dist*(.0015+air*.0025));
+        float gust=texture2D(grit,wp.xz*.00008+time*vec2(.001,.0001)).r;
+        float fog=1.-exp(-dist*(.0015+air*.0025+weather.x*weather.x*(air+.055)*(.013+.034*gust)));
         fog=max(fog,smoothstep(355.,565.,dist));
-        color=mix(color,haze,fog*smoothstep(0.,42.,dist));
+        color=mix(color,haze,fog*smoothstep(0.,mix(42.,11.,weather.x),dist));
         color*=1.-.14*cliff*seam*(1.-fog);
         gl_FragColor=vec4(color,1.);
         #include <colorspace_fragment>
@@ -444,7 +466,7 @@ export function createSurface(body, collected, sky, parentMesh) {
   const seaLevel = ['titan', 'earth', 'io'].includes(body.id) ? -1.2 : -999
   const relief = landform(seed % 253, ice, desert, seaLevel, body.id)
   const height = (x, z) => Math.max(seaLevel, relief(x, z))
-  const cycle = weatherCycle(body.id)
+
   const sites = [
     [0, -21],
     [47 + rng() * 20, -33 + rng() * 28],
@@ -467,6 +489,7 @@ export function createSurface(body, collected, sky, parentMesh) {
     scanRadius: { value: 128 },
     relics: { value: sites.map((s) => new THREE.Vector4(s.x, s.y, s.z, 1)) },
   }
+  const cycle = weatherCycle(body.id, scene, shared, dome.material, height)
   if (seaLevel > -999) addSea(scene, shared)
   const stream = landscape(scene, relief, groundMaterial(shared, false))
   const obstacles = scatter(scene, rng, relief, shared, sites, ice, earth)
