@@ -73,6 +73,95 @@ void main(){
   #include <colorspace_fragment>
 }`
 
+// Facets in the probe's reconstructed sample volume. Recycle a fixed lattice
+// around the camera so even a long traverse needs only one draw call.
+function minerals(scene, uniforms, seed) {
+  const geometry = new T.CylinderGeometry(0.41, 0.58, 2, 6, 4, false)
+  const corners = geometry.attributes.position
+  for (let i = 0; i < corners.count; i++) {
+    const y = corners.getY(i)
+    const side = Math.abs(y) === 1 ? 0.08 : 1
+    corners.setXYZ(i, corners.getX(i) * side + 0.14 * y, y, corners.getZ(i) * side)
+  }
+  const material = new T.ShaderMaterial({
+    uniforms,
+    vertexShader: `
+      uniform float phase,clock,heat,liquid,ice;
+      varying vec3 p,local;
+      varying float seed;
+      void main(){
+        vec3 s=instanceMatrix[3].xyz;
+        seed=fract(s.x*.109+s.z*.33);
+        float flow=(1.-cos(clock*.45+s.z))*.5;
+        vec3 home=s+vec3(3.*sin(clock*.37+s.z)*liquid,phase*330.+liquid*flow*6.,0.);
+        vec3 bounds=vec3(116.,38.,116.);
+        vec3 r=mod(home-cameraPosition+bounds*.5,bounds)-bounds*.5;
+        float span=length(r);
+        float size=smoothstep(3.,11.,span)*(1.-smoothstep(42.,57.,span));
+        size*=mix(.22,1.,smoothstep(0.,.06,phase));
+        vec3 shape=position*vec3(1.,1.+ice*.74+heat*.36-liquid*.43,1.);
+        local=position;
+        p=r+size*mat3(instanceMatrix)*shape;
+        gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*p,1.);
+      }`,
+    fragmentShader: `
+      uniform vec3 haze,stone;
+      uniform sampler2D field;
+      uniform float clock,heat,liquid,ice,scanT;
+      varying vec3 p,local;
+      varying float seed;
+      void main(){
+        vec3 n=normalize(cross(dFdx(p),dFdy(p)));
+        vec3 v=-normalize(p);
+        vec3 reflected=reflect(-v,n);
+        float side=max(0.,dot(n,normalize(vec3(-.6,.72,.4))));
+        vec2 coord=vec2(local.y,local.x+local.z)*vec2(.012,.06)+seed;
+        float grain=texture2D(field,coord).g;
+        float light=pow(.5+.5*reflected.y,6.);
+        float edge=pow(max(0.,1.-abs(dot(v,n))),2.);
+        float band=.5+.5*sin(32.*local.y+grain*5.+seed);
+        vec3 rock=mix(stone,vec3(.27,.58,.85),ice)*(.09+side*.76+grain*.19+band*.041);
+        vec3 iron=vec3(.085,.025,.012)+vec3(.67,.25,.12)*(.13+.69*side)*(.3+grain);
+        float vein=exp(-abs(local.y+.12*sin(grain*5.+clock+seed*5.))*34.);
+        iron+=vec3(1.,.34,.04)*(vein+pow(grain,5.)+liquid*.39)*1.5;
+        vec3 c=mix(rock,iron,heat);
+        c+=mix(vec3(.62,.86,1.),vec3(1.,.62,.26),heat)*(light*1.3+edge*.48);
+        c=mix(haze,c,exp(-length(p)*.026));
+        c+=vec3(.2,.75,1.)*(1.-smoothstep(.3,2.,abs(length(p)-scanT)));
+        gl_FragColor=vec4(c,1.);
+        #include <colorspace_fragment>
+      }`,
+  })
+  const random = () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
+    return seed / 4294967296
+  }
+  const mesh = new T.InstancedMesh(geometry, material, 360)
+  const obj = new T.Object3D()
+  for (let cluster = 0; cluster < 90; cluster++) {
+    const x = random() * 116,
+      y = random() * 38,
+      z = random() * 116
+    const roll = random() * 3
+    const radius = 0.48 + random() ** 2 * 2.8
+    for (let i = 0; i < 4; i++) {
+      obj.position.set(x + random() * 2, y + random(), z + random() * 2)
+      obj.rotation.set(random() * 1.1, random() * 4, roll + random() * 0.9)
+      const size = radius * (i === 0 ? 1 : 0.27 + random() * 0.46)
+      obj.scale.set(size, size * (1.17 + random()), size)
+      obj.updateMatrix()
+      mesh.setMatrixAt(cluster * 4 + i, obj.matrix)
+    }
+  }
+  mesh.frustumCulled = false
+  scene.add(mesh)
+  return () => {
+    mesh.dispose()
+    geometry.dispose()
+    material.dispose()
+  }
+}
+
 export function createProbe(body, profile) {
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(55, 1, 0.08, 280)
@@ -134,6 +223,7 @@ export function createProbe(body, profile) {
   )
   dust.frustumCulled = false
   scene.add(dust)
+  const disposeMinerals = minerals(scene, uniforms, seed)
   const tones = profile.layers.map((l) => {
     // Distinguish the dominant phase from trace material (for example
     // small amounts of ice in Martian soil do not make it an ice shell).
@@ -149,7 +239,7 @@ export function createProbe(body, profile) {
     const color = new T.Color(l.color)
     const haze = color.clone().multiplyScalar(0.18)
     if (ice) haze.lerp(new T.Color('#0d94ba'), 0.62)
-    if (heat) haze.lerp(new T.Color('#f57b38'), heat * 0.84)
+    if (heat) haze.lerp(new T.Color('#b13213'), heat * 0.84)
     return { color, haze, heat, ice: +ice, liquid: +melt }
   })
   let ping = -3
@@ -172,6 +262,7 @@ export function createProbe(body, profile) {
     }
   }
   function dispose() {
+    disposeMinerals()
     texture.dispose()
     geo.dispose()
     walls.forEach((w) => w.material.dispose())
