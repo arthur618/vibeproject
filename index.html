@@ -100,6 +100,18 @@
       background: linear-gradient(95deg, #08152a 8%, #08152ad9 45%, #08152a33), url("./odyssey/assets/stars.jpg") 48% 53% / 180%;
     }
     .card-trails { --accent: #f472b6; --glow: rgba(244, 114, 182, 0.2); }
+    .card-starwood {
+      grid-column: 1 / -1;
+      --accent: #ffde70;
+      --glow: rgba(255, 200, 66, .15);
+      background: linear-gradient(95deg, #013649 8%, #04394ae8 44%, #09364d24 95%),
+        url("./starwood/assets/cover.webp") center 46% / cover;
+    }
+    .card-starwood p { max-width: 60%; color: #e3f5fa; }
+    .card-starwood .pill { background: #053244cf; }
+    @media (max-width: 680px) {
+      .card-starwood p { max-width: 80%; text-shadow: 0 1px 4px #05222f; }
+    }
     .top {
       display: flex;
       align-items: center;
@@ -217,6 +229,18 @@
           <p>掠过太阳的日冕，深入聚变核心，或驾驶飞船穿过火星沙尘暴。探索 19 个天体的 88 个层位，在 14 处地表寻找遗物。</p>
         </div>
         <span class="cta">驾驶飞船出发 →</span>
+      </a>
+
+      <a class="card card-starwood" href="./starwood/">
+        <div>
+          <div class="top">
+            <span class="pill">06 · STARWOOD</span>
+            <span class="pill">30 关跳跃解谜</span>
+          </div>
+          <h2>Starwood · 星岛奇旅</h2>
+          <p>和小狐狸阿栗一起踩蘑菇、乘风飞过六片天空岛，解开宝箱，送迷路的飞星回家。支持键盘和触屏操作，自动保存进度。</p>
+        </div>
+        <span class="cta">出发去星岛 →</span>
       </a>
     </section>
 

@@ -10,6 +10,7 @@
 - **Papercraft 3D 立体书模板**：https://arthur618.github.io/vibeproject/papercraft/skills/papercraft/assets/templates/popup-3d/
 - **Papertrails · 无尽纸艺世界**：https://arthur618.github.io/vibeproject/papertrails/
 - **Odyssey · 星海漫游**：https://arthur618.github.io/vibeproject/odyssey/
+- **Starwood · 星岛奇旅**　https://arthur618.github.io/vibeproject/starwood/
 
 ## 📦 项目列表
 
@@ -20,6 +21,7 @@
 | [`papercraft/`](./papercraft/) | **Papercraft Skill & Templates**（MIT） | [在线运行](https://arthur618.github.io/vibeproject/papercraft/skills/papercraft/assets/templates/popup-3d/) | 手工立体书纸艺风格 Agent Skill，含 Three.js / Canvas 2D 纸艺渲染库与 3D/2D 模板示例 |
 | [`papertrails/`](./papertrails/) | **Papertrails · 无尽纸艺世界**（MIT） | [在线运行](https://arthur618.github.io/vibeproject/papertrails/) | 基于 Three.js 的无尽折纸立体书探索世界，走动时树屋、河流与山丘随折痕立体展开 |
 | [`odyssey/`](./odyssey/) | **Odyssey · 星海漫游** | [在线运行](https://arthur618.github.io/vibeproject/odyssey/) | 飞入太阳和四颗巨行星，在 14 处地表低空穿行，采集 19 个天体共 88 个层位的样本并寻找 42 枚遗物 |
+| [`starwood/`](./starwood/) | **Starwood · 星岛奇旅** | [在线运行](https://arthur618.github.io/vibeproject/starwood/) | 为 8～9 岁孩子设计的横版跳跃与解谜游戏，含 6 个区域、30 关、90 颗星星、分步提示和自动存档 |
 
 ## 🧩 已安装的 Agent Skill
 
