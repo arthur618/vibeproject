@@ -37,8 +37,8 @@ export function addSea(scene, shared) {
       c+=.1*f*b.x*glow;
       if(volcanic>.5){
         float crack=abs(wave.x+.29*a.r+.06*b.r-.64);
-        c=vec3(.065,.016,.018)+vec3(2.,.19,.01)*exp(-crack*9.);
-        c+=vec3(3.,1.1,.15)*exp(-crack*50.);
+        c=vec3(.019,.006,.009)+vec3(1.65,.095,.003)*exp(-crack*28.);
+        c+=vec3(3.,1.1,.15)*exp(-crack*92.);
       }
       float scan=abs(length(p-scanOrigin.xz)-scanRadius);
       c+=vec3(.15,.82,1.)*exp(-scan*1.2)*(1.-smoothstep(56.,117.,scanRadius));

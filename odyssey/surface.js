@@ -1,3 +1,4 @@
+import { outcrops } from './surface-outcrops.js'
 import { addSea } from './surface-sea.js'
 import { landscape, landform, noise } from './surface-terrain.js'
 import { weatherCycle } from './surface-weather.js'
@@ -162,6 +163,10 @@ function groundMaterial(shared, rock) {
         blend+=near*(ripples*.048+.22*(detail.z-.5));
         blend+=ice*(smoothstep(.05,.19,veins)-.7)*.7;
         blend+=earth*(smoothstep(4.,21.,wp.y)-.5);
+        #ifdef OUTCROP
+          blend-=.13;
+          blend+=.22*ice;
+        #endif
         vec3 albedo=mix(low,high,clamp(blend,0.,1.));
         albedo=mix(albedo,vec3(.93,.95,1.),earth*smoothstep(15.,26.,wp.y+field*9.));
         albedo*=tone*(.45+.33*detail.r+.39*grain.r+.31*rock.r+.11*grain.b);
@@ -172,7 +177,7 @@ function groundMaterial(shared, rock) {
         albedo*=.54+smoothstep(.12,.88,rock.z*.22+detail.z*.19+field*.43+grain.x*.16);
         float diffuse=max(0.,dot(N,sun));
         float shadow=1.;
-        #ifndef BOULDER
+        #if !defined(BOULDER) && !defined(OUTCROP)
           shadow=texture2D(shadows,wp.xz/264.+.5).r;
           shadow=mix(shadow,1.,smoothstep(115.,128.,length(wp.xz)));
         #endif
@@ -180,6 +185,11 @@ function groundMaterial(shared, rock) {
         light+=vec3(.3,.19,.09)*max(0.,dot(N,-sun))*.37;
         light+=vec3(.09,.55,.85)*ice*max(0.,dot(N,-sun))*.7;
         vec3 color=albedo*light*(.44+.56*shadow);
+        #ifdef OUTCROP
+          color*=.8;
+          color+=ice*vec3(.05,.21,.28)*seam;
+          color*=1.-volcanic*.72;
+        #endif
         float wet=1.-smoothstep(.06,.85,wp.y-seaLevel+detail.r*.16);
         color*=1.-wet*.44;
         color+=wet*volcanic*vec3(1.3,.11,.005);
@@ -460,6 +470,9 @@ export function createSurface(body, collected, sky, parentMesh) {
   if (seaLevel > -999) addSea(scene, shared)
   const stream = landscape(scene, relief, groundMaterial(shared, false))
   const obstacles = scatter(scene, rng, relief, shared, sites, ice, earth)
+  const cliffMat = groundMaterial(shared, false)
+  cliffMat.defines.OUTCROP = 1
+  outcrops(scene, body.id, height, cliffMat, obstacles)
   const map = radiance()
   const beacons = sites.map((s) => beacon(s, map, rng))
   beacons.forEach((b) => scene.add(b.root))

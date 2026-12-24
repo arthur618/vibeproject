@@ -36,10 +36,28 @@ export function landform(seed, ice, desert, seaLevel, id) {
     h *= 0.2 + 0.8 * smooth(Math.abs(x) + Math.max(0, z, -z - 23), 2, 17)
     if (seaLevel > -999) {
       const bay = smooth(-x + 0.72 * -z + n(14) * 3, 3, 10)
-      const cape = 1 - smooth(Math.abs(x) + Math.max(0, -z - 22) * 0.6, 2, 7)
+      const coast = n(6) * 2.3 + n(3) * 0.73 + Math.sin(z * 0.52) * 1.3
+      const bank = id === 'io' ? 1.6 * Math.cos(z * 0.28) : id === 'earth' ? 3.4 * Math.sin(z * 0.32) : 1.05
+      const cape =
+        1 -
+        smooth(
+          Math.abs(x) + Math.max(0, -z - 22) * 0.6 + Math.min(Math.abs(x) * 0.35, 1) * (coast + bank),
+          1.96,
+          6.4,
+        )
       h += 0.8 - 5.9 * bay * (1 - cape) * (1 - smooth(r, 78, 125))
       h -= smooth(r, 90, 163) * (id === 'earth' ? 10 : 16)
     }
+    if (id === 'mars' || id === 'titania') {
+      const cut = Math.abs(x * 0.89 + n(63) * 36 + Math.sin(z * 0.021) * 21)
+      h += smooth(cut, 31, 46) * (19 + n(16) * 7 + Math.cos(z * 0.23) * 1.6)
+    }
+    if (id === 'europa' || id === 'enceladus') {
+      const crack = Math.abs(Math.sin(x * 0.069 + z * 0.047 + n(47) * 1.4))
+      h += smooth(r, 18, 32) * (1 - smooth(crack, 0.04, 0.33)) * (4 + 5 * n(11))
+    }
+    if (id === 'pluto') h += Math.abs(n(47)) ** 0.5 * 4 * smooth(r, 18, 42)
+    if (id === 'triton') h += Math.sin(z * 0.16 + n(41) * 7) * 1.2 * smooth(r, 17, 57)
     const ridge = 1 - 2 * Math.abs(n(74))
     h += smooth(r, 72, 173) * (ridge * ridge * 31 + 15 * n(23) + 7 * n(10) + 3 * n(4))
     return h + smooth(r, 180, 400) * (45 * (1 - 2 * Math.abs(n(146))) ** 2 + 33 * n(219))
