@@ -54,8 +54,8 @@ export function tips(ground, deep = false) {
         ? [
             [key('WASD'), '移动'],
             [icon('drag'), '拖动视角'],
-            [key('Shift'), '奔跑'],
-            [key('Space'), '跳跃'],
+            [key('Shift'), '加速'],
+            [key('V'), '起降'],
             [key('F'), '扫描 / 收集'],
           ]
         : [
@@ -178,14 +178,14 @@ export function starChart(current, sets, travel, samples) {
   grid.className = 'grid'
   for (const w of worlds) {
     const el = document.createElement('button')
-    el.className = 'world' + (w === current ? ' current' : '')
+    el.className = (w.id === 'sun' ? 'world star' : 'world') + (w === current ? ' current' : '')
     el.innerHTML =
       thumb(w) +
       w.name +
       '<small>' +
       (w.region
         ? (w.parent ? byId[w.parent].name + ' · ' : '遗物 ') + sets[w.id].size + '/3'
-        : '下潜 ' + samples[w.id].size + '/5') +
+        : '下潜 ' + samples[w.id].size + (w.id === 'sun' ? '/6' : '/5')) +
       '</small>'
     el.onclick = () => travel(w)
     grid.append(el)

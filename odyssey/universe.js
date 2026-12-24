@@ -1,3 +1,4 @@
+import { createSun } from './solar.js'
 import * as T from 'three'
 
 export const V = (x, y, z) => new T.Vector3(x, y, z)
@@ -21,6 +22,7 @@ const planets = [
   ['neptune', '海王星', '冰巨行星', '#5371fc', 65, [-8900, 80, -16800]],
   ['triton', '海卫一', '天然卫星', '#d4ad97', 19, [-9190, 125, -16660], 'neptune', '南极冻原', '逆流'],
   ['pluto', '冥王星', '矮行星', '#c1a896', 16, [12900, 430, 11200], null, '斯普特尼克平原', '冥河'],
+  ['sun', '太阳', '恒星', '#ff872f', 240, [-3800, -610, -8720]],
 ]
 export const worlds = planets.map(([id, name, type, color, r, p, parent = null, region, motif]) => ({
   id,
@@ -105,12 +107,14 @@ function rings() {
 const sphere = new T.SphereGeometry(1, 128, 80)
 const small = new T.SphereGeometry(1, 32, 20)
 export function planetDetail(w, d) {
+  if (w.id === 'sun') return
   w.mesh.visible = d < 1800 * w.r
   const geo = d > 16 * w.r ? small : sphere
   w.mesh.children[0].geometry = geo
   if (w.mesh.children.length > 1) w.mesh.children.at(-1).geometry = geo
 }
 export function createPlanet(w) {
+  if (w.id === 'sun') return createSun()
   const root = new T.Group()
   const uniforms = {
     tint: { value: new T.Color(w.color).convertLinearToSRGB() },
@@ -201,45 +205,7 @@ export function makeSky(scene) {
   return sky
 }
 
-export const sunPos = V(-3800, -610, -8720)
 export function spaceDetails(scene) {
-  // The corona and diffraction spikes are part of the sun, so planets occlude them.
-  const canvas = document.createElement('canvas')
-  canvas.width = canvas.height = 1024
-  const c = canvas.getContext('2d')
-  const g = c.createRadialGradient(512, 512, 0, 512, 512, 510)
-  for (const [r, col] of [
-    [0, '#fff'],
-    [0.036, '#fff'],
-    [0.053, '#fff5d9'],
-    [0.082, '#ffcb80d0'],
-    [0.14, '#ff994e6c'],
-    [0.25, '#ff773f36'],
-    [0.58, '#fc702911'],
-    [1, '#f5632900'],
-  ])
-    g.addColorStop(r, col)
-  c.fillStyle = g
-  c.fillRect(0, 0, 1024, 1024)
-  c.translate(512, 512)
-  for (let i = 0; i < 80; i++) {
-    c.rotate(Math.PI / 40)
-    const len = i % 40 === 39 ? 384 : 60 + Math.sin(i * 854) * 38
-    c.beginPath()
-    c.moveTo(0, -1.75)
-    c.lineTo(len, 0)
-    c.lineTo(0, 1.75)
-    c.fillStyle = i % 40 === 39 ? '#ffdda78a' : '#ffcb8616'
-    c.fill()
-  }
-  const tex = new T.CanvasTexture(canvas)
-  tex.colorSpace = T.SRGBColorSpace
-  const sun = new T.Sprite(
-    new T.SpriteMaterial({ map: tex, blending: T.AdditiveBlending, depthWrite: false }),
-  )
-  sun.position.copy(sunPos)
-  sun.scale.setScalar(6300)
-  scene.add(sun)
   const geo = new T.IcosahedronGeometry(1, 1)
   const points = geo.attributes.position
   for (let i = 0; i < points.count; i++) {

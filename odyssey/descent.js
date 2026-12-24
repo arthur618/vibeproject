@@ -1,3 +1,4 @@
+import { createSolarFlight } from './solar.js'
 import { MathUtils } from 'three'
 import { createAbyss } from './abyss.js'
 import { createProbe } from './probe.js'
@@ -8,7 +9,12 @@ const { clamp, damp } = MathUtils
 // the piecewise conversion to the profile's coordinates is in kilometres.
 export function scaleFor(body, profile) {
   const layers = profile.layers
-  const controls = body.region ? layers.map((_, i) => i / layers.length) : [0, 0.15, 0.35, 0.56, 0.84]
+  const controls =
+    body.id === 'sun'
+      ? [0, 0.15, 0.25, 0.4, 0.62, 0.84]
+      : body.region
+        ? layers.map((_, i) => i / layers.length)
+        : [0, 0.15, 0.35, 0.56, 0.84]
   const starts = layers.map((l) => l.start)
   controls.push(1)
   starts.push(1)
@@ -28,8 +34,9 @@ export function scaleFor(body, profile) {
 }
 
 export function createDescent(body, profile, sampled, save) {
-  const giant = !body.region
-  const world = giant ? createAbyss(body) : createProbe(body, profile)
+  const solar = body.id === 'sun'
+  const giant = !body.region && !solar
+  const world = solar ? createSolarFlight() : giant ? createAbyss(body) : createProbe(body, profile)
   const { controls, read } = scaleFor(body, profile)
   const nodes = profile.layers.map((layer, i) => {
     const b = document.createElement('button')
@@ -54,7 +61,7 @@ export function createDescent(body, profile, sampled, save) {
     scanning = false
   let current = read(0)
   const finish = nodes.length
-  const origin = giant ? '参考面' : '表面'
+  const origin = solar ? '光球' : giant ? '参考面' : '表面'
   const finishButton = document.createElement('button')
   finishButton.innerHTML = '<i></i><span>星心</span>'
   finishButton.title = '自动前往星心'
@@ -158,7 +165,7 @@ export function createDescent(body, profile, sampled, save) {
   }
   function hud() {
     const { i, layer, km } = current
-    const depthKm = km.toLocaleString('en-US', { maximumFractionDigits: km < 10 ? 2 : 1 })
+    const depthKm = Math.abs(km).toLocaleString('en-US', { maximumFractionDigits: km < 10 ? 2 : 1 })
     label(
       'mode',
       scanning
@@ -171,11 +178,11 @@ export function createDescent(body, profile, sampled, save) {
               ? '上浮中'
               : '定深巡航',
     )
-    label('caption', body.name + ' · ' + (giant ? '深潜模拟' : '地层探针'))
+    label('caption', body.name + ' · ' + (solar ? '恒星探测' : giant ? '深潜模拟' : '地层探针'))
     label('name', layer.name)
     label('en', '')
     label('kind', layer.confidence)
-    label('distance', origin + '下 ' + depthKm + ' km')
+    label('distance', origin + (km < 0 ? '上 ' : '下 ') + depthKm + ' km')
     label('matter', layer.material)
     label('reading', layer.description)
     label('count', '已采样 ' + sampled.size + ' / ' + nodes.length)

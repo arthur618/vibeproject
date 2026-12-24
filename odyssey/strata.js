@@ -1,4 +1,61 @@
 export const profiles = {
+  sun: {
+    radius: 695700,
+    air: '氢和氦为主 · 高温等离子体',
+    summary:
+      '太阳没有固体表面。我们看到的圆盘是光球，外侧是稀薄的色球和日冕。这里从日冕内约十万千米高处出发，穿过光球后追溯能量的来源。内部为科学模型的艺术演绎。',
+    layers: [
+      {
+        name: '日冕',
+        material: '高度电离的氢与氦',
+        description:
+          '磁场牵引着稀薄的等离子体，形成明亮的冕环。这里的温度可达上百万度，最外侧逐渐过渡到太阳风。',
+        color: '#ff8850',
+        start: -0.14,
+        confidence: '观测',
+      },
+      {
+        name: '色球层',
+        material: '氢、氦与电离气体',
+        description: '在日全食时，光球边缘能露出一圈玫红色的薄弧。氢原子的特征谱线让这层气体显出红色。',
+        color: '#ff4062',
+        start: -0.003,
+        confidence: '观测',
+      },
+      {
+        name: '光球层',
+        material: '部分电离的氢和氦',
+        description: '可见光主要从这里逸出。明亮的米粒组织来自热气体上涌，黑子则是强磁场抑制对流的低温区。',
+        color: '#ffd583',
+        start: 0,
+        confidence: '观测',
+      },
+      {
+        name: '对流区',
+        material: '翻涌的等离子体',
+        description: '温度较高的物质上升，冷却后下沉，用循环流动把能量运向光球。',
+        color: '#ea6322',
+        start: 0.00072,
+        confidence: '推断',
+      },
+      {
+        name: '辐射区',
+        material: '致密的电离气体',
+        description: '能量主要通过辐射向外传递。光子不断被吸收、发射和散射，行进路径极其曲折。',
+        color: '#ba90ff',
+        start: 0.286,
+        confidence: '推断',
+      },
+      {
+        name: '核心聚变区',
+        material: '氢核、氦核与自由电子',
+        description: '中心温度约一千五百万摄氏度。质子经一系列核反应形成氦，释放能量和中微子。',
+        color: '#fff3ab',
+        start: 0.75,
+        confidence: '推断',
+      },
+    ],
+  },
   mercury: {
     radius: 2439.7,
     air: '极稀薄外逸层 · 氧、钠、氢、氦和钾',

@@ -108,6 +108,7 @@ function renderSection(body, layers, radii, image) {
         const ty = Math.min(511, Math.floor(512 * (0.5 + Math.asin(v) / Math.PI)))
         const k = 4 * (tx + ty * 1024)
         let light = 0.18 + 1.04 * Math.pow(Math.max(0, 0.51 * z - 0.618 * x - 0.55 * y), 0.74)
+        if (body.id === 'sun') light = 1.28
         if (saturn && v > 0.11 && v < 0.25) light *= 0.73
         const rim = Math.pow(1 - z, 3.1) * (giant || body.id === 'earth' ? 112 : 37)
         const litEdge = Math.max(0, 1 - (plane - z) * 38) * 50
@@ -235,7 +236,10 @@ export function showAtlas(container, body, profile, activeLayer, scanned = new S
   const { layers, radius, summary } = profile
   const giant = body.type.includes('巨')
   const radii = radialLayout(layers)
-  const from = (i) => km((layers[i]?.start ?? 1) * radius)
+  const from = (i) => {
+    const d = (layers[i]?.start ?? 1) * radius
+    return (body.id === 'sun' ? (d < 0 ? '光球上 ' : '光球下 ') : '') + km(Math.abs(d))
+  }
   const abort = new AbortController()
   const options = { signal: abort.signal }
   const root = document.createElement('div')
@@ -268,7 +272,7 @@ export function showAtlas(container, body, profile, activeLayer, scanned = new S
         </div>
         ${
           travel
-            ? `<button type="button" class="atlas-launch">${giant ? '进入大气' : '启动地层探针'}
+            ? `<button type="button" class="atlas-launch">${body.id === 'sun' ? '进入太阳' : giant ? '进入大气' : '启动地层探针'}
           <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-7-7 7 7-7 7"/></svg>
         </button>`
             : ''

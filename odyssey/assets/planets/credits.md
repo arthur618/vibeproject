@@ -27,3 +27,7 @@ These maps were resized and converted to sRGB JPEGs. The JPL Solar System Simula
 - `titania.jpg` uses a Voyager mosaic credited to Caltech, JPL, and USGS. Areas outside Voyager’s coverage were filled using adjacent imagery. [JPL catalog](https://maps.jpl.nasa.gov/tmaps/uranus.html) · [Source image](https://maps.jpl.nasa.gov/tmaps/pix/ura3vuu2.jpg)
 - `triton.jpg` uses a Voyager 2 mosaic credited to Paul Schenk, the Lunar and Planetary Institute, NASA, and JPL. Areas outside Voyager’s coverage were filled using adjacent imagery. [Source image and public-domain notice](https://commons.wikimedia.org/wiki/File:Triton_map_no_grid.jpg)
 - `pluto.jpg` uses the New Horizons color mosaic credited to NASA, Johns Hopkins University Applied Physics Laboratory, and Southwest Research Institute. Areas outside New Horizons’ coverage were filled using adjacent imagery. [Source image and public-domain notice](https://commons.wikimedia.org/wiki/File:Pluto_color_mapmosaic.jpg)
+
+## Sun
+
+`sun.jpg` is an original 3,072 × 1,536 procedural texture made for Odyssey with several scales of warped noise, synthetic sunspot groups and a false-colour ramp. The corona, animated prominences and plasma are rendered in `solar.js`.

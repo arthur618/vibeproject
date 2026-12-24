@@ -1,0 +1,128 @@
+.world.star {
+  order: -1;
+  grid-column: 1/-1;
+  flex-direction: row;
+  justify-content: center;
+  gap: 14px;
+  padding: 8px;
+  background: linear-gradient(105deg, #641e0f30, #bb52132e, #641e0f30);
+}
+.world.star .thumb {
+  margin: 0;
+  width: 42px;
+  height: 42px;
+  box-shadow: 0 0 26px #ff721481;
+}
+#lift {
+  margin-top: 10px;
+  min-width: 164px;
+  justify-content: flex-start;
+  font-size: 14px;
+}
+#lift kbd {
+  margin-left: auto;
+}
+#conditions,
+.deep #lift,
+.ground.hovering #jump,
+.photo #hud,
+.photo #shade {
+  display: none;
+}
+.ground #conditions {
+  position: absolute;
+  right: var(--inset);
+  top: 16%;
+  display: grid;
+  gap: 8px;
+  text-align: right;
+}
+#height {
+  font-size: 13px;
+  letter-spacing: 1px;
+  color: var(--cyan);
+  font-variant-numeric: tabular-nums;
+}
+#conditions button {
+  height: 36px;
+  justify-content: space-between;
+  font-size: 13px;
+  padding: 0 12px;
+}
+#cross {
+  scale: 0.66;
+}
+@media (max-width: 1120px) {
+  #compass {
+    display: none;
+  }
+}
+@media (max-width: 970px), (max-height: 640px), (pointer: coarse) {
+  #lift {
+    margin-top: 7px;
+    height: 33px;
+    font-size: 13px;
+    min-width: 118px;
+    padding: 0 10px;
+  }
+  .ground #conditions {
+    top: 23%;
+  }
+  #conditions button {
+    height: 32px;
+    font-size: 12px;
+  }
+}
+@media (max-width: 680px) {
+  #photo {
+    min-width: 32px;
+    width: 32px;
+  }
+  .ground #conditions {
+    top: calc(12% + 48px);
+  }
+}
+
+@media (max-width: 1499px) and (min-width: 1121px) {
+  #compass {
+    left: 40%;
+    width: 18vw;
+  }
+}
+@media (max-height: 550px) {
+  .ground #conditions {
+    top: 101px;
+    gap: 5px;
+  }
+  .ground #leave {
+    position: fixed;
+    top: 58px;
+    right: var(--inset);
+    left: auto;
+    margin: 0;
+    height: 33px;
+  }
+  .ground #target {
+    top: 55px;
+  }
+  .ground #action,
+  .ground #lift,
+  .ground #direct {
+    margin-top: 5px;
+    height: 30px;
+  }
+}
+@media (max-height: 352px) {
+  .ground #target h1 {
+    font-size: 19px;
+    margin: 2px 0;
+  }
+  .ground #target #readout {
+    font-size: 11px;
+  }
+}
+@media (max-width: 355px) {
+  .brand div {
+    display: none;
+  }
+}
