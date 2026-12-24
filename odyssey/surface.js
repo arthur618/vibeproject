@@ -1,3 +1,5 @@
+import { landscape, landform, noise } from './surface-terrain.js'
+import { weatherCycle } from './surface-weather.js'
 import * as THREE from 'three'
 
 // Regolith, mineral veins, distant haze, upper sky, atmosphere, local gravity (game scale).
@@ -24,21 +26,6 @@ const smooth = THREE.MathUtils.smoothstep
 const TAU = Math.PI * 2
 const vec = (x, y, z) => new THREE.Vector3(x, y, z)
 
-function noise(x, z) {
-  function hash(i, j) {
-    let v = Math.imul(i & 255, 1597334677) ^ Math.imul(j & 255, 3812015801)
-    v = Math.imul(v ^ (v >>> 16), 2246822507)
-    return ((v ^ (v >>> 13)) >>> 0) / 4294967296
-  }
-  const i = Math.floor(x),
-    j = Math.floor(z)
-  x -= i
-  z -= j
-  x *= x * (3 - 2 * x)
-  z *= z * (3 - 2 * z)
-  return mix(mix(hash(i, j), hash(i + 1, j), x), mix(hash(i, j + 1), hash(i + 1, j + 1), x), z)
-}
-
 function texture(data, size, format) {
   const map = new THREE.DataTexture(data, size, size, format)
   map.wrapS = map.wrapT = THREE.RepeatWrapping
@@ -63,75 +50,6 @@ function gritMap() {
     data[4 * i + 3] = 255
   }
   return texture(data, n, THREE.RGBAFormat)
-}
-
-// Height samples are 1.5 metres apart inside the basin. Extend the same grid
-// towards the horizon with progressively wider triangles to avoid LOD seams.
-function landscape(seed, rng, ice, desert) {
-  const spacing = 1.5,
-    half = 114,
-    width = half * 2 + 1
-  const positions = new Float32Array(width * width * 3)
-  const indices = new Uint32Array((width - 1) ** 2 * 6)
-  const coord = (x) => x * spacing + Math.sign(x) * Math.max(0, Math.abs(x) - 85) ** 2 * 0.52
-  const craters = []
-  for (let i = 0; i < 24; i++) {
-    const a = i * 2.4,
-      d = 32 + rng() * 122
-    craters.push([d * Math.cos(a), d * Math.sin(a), 7 + rng() * 17])
-  }
-  const n = (x, z, s) => noise(x / s + seed, z / s - seed) - 0.5
-  let k = 0
-  for (let row = 0; row < width; row++) {
-    const z = coord(row - half)
-    for (let col = 0; col < width; col++) {
-      const x = coord(col - half),
-        i = row * width + col
-      const r = Math.sqrt(x * x + z * z)
-      let h = n(x, z, 30) * 8 + n(x, z, 11) * 2.2 + n(x, z, 4) * 0.54 + n(x, z, 1.5) * 0.19
-      if (desert) h += Math.sin(x * 0.55 + z * 0.22 + n(x, z, 9) * 1.8) * 0.18
-      if (ice) h += Math.abs(n(x, z, 14)) * 2.7
-      if (!desert && !ice && r < 185) {
-        for (const [cx, cz, radius] of craters) {
-          const d = ((x - cx) ** 2 + (z - cz) ** 2) / (radius * radius)
-          if (d < 1.7) h += radius * (0.091 * Math.exp(-((d - 0.84) ** 2) * 9) - 0.19 * Math.max(0, 1 - d))
-        }
-      }
-      h *= 0.23 + 0.77 * smooth(Math.abs(x) + Math.max(0, z, -z - 23), 2, 17)
-      const ridge = 1 - 2 * Math.abs(n(x, z, 61))
-      const range = 6 + ridge * ridge * 25 + 14 * n(x, z, 23) + 7 * n(x, z, 10) + 3 * n(x, z, 4)
-      h += smooth(r, 107, 173) * range + smooth(r, 184, 340) * (range * 1.05 + 20 * n(x, z, 95))
-      positions.set([x, h, z], i * 3)
-      if (row && col) {
-        const j = i - width
-        indices[k++] = j - 1
-        indices[k++] = i - 1
-        indices[k++] = j
-        indices[k++] = j
-        indices[k++] = i - 1
-        indices[k++] = i
-      }
-    }
-  }
-  const geometry = new THREE.BufferGeometry()
-  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3))
-  geometry.setIndex(new THREE.BufferAttribute(indices, 1))
-  geometry.computeVertexNormals()
-  function height(x, z) {
-    x /= spacing
-    z /= spacing
-    const a = Math.floor(x),
-      b = Math.floor(z)
-    const i = ((b + half) * width + a + half) * 3 + 1
-    const dx = x - a,
-      dz = z - b,
-      span = width * 3
-    if (dx + dz < 1) return positions[i] * (1 - dx - dz) + positions[i + 3] * dx + positions[i + span] * dz
-    return (
-      positions[i + span + 3] * (dx + dz - 1) + positions[i + 3] * (1 - dz) + positions[i + span] * (1 - dx)
-    )
-  }
-  return { geometry, height }
 }
 
 function atmosphere(sky, top, haze, air, sun, grit) {
@@ -485,7 +403,8 @@ export function createSurface(body, collected, sky, parentMesh) {
     parent.scale.setScalar(body.parent === 'saturn' ? 50 : 60)
     scene.add(parent)
   }
-  const { height, geometry } = landscape(seed % 253, rng, ice, desert)
+  const height = landform(seed % 253, ice, desert)
+  const cycle = weatherCycle(body.id)
   const sites = [
     [0, -21],
     [47 + rng() * 20, -33 + rng() * 28],
@@ -507,7 +426,7 @@ export function createSurface(body, collected, sky, parentMesh) {
     scanRadius: { value: 128 },
     relics: { value: sites.map((s) => new THREE.Vector4(s.x, s.y, s.z, 1)) },
   }
-  scene.add(new THREE.Mesh(geometry, groundMaterial(shared, false)))
+  const stream = landscape(scene, height, groundMaterial(shared, false))
   const obstacles = scatter(scene, rng, height, shared, sites, ice, earth)
   const map = radiance()
   const beacons = sites.map((s) => beacon(s, map, rng))
@@ -516,7 +435,8 @@ export function createSurface(body, collected, sky, parentMesh) {
     v = vec(0, 0, 0)
   const target = sites.filter((_, i) => !collected.has(i)).sort((a, b) => a.lengthSq() - b.lengthSq())[0]
   const heading = target ? Math.atan2(target.x, -target.z) : 0
-  let time = 0,
+  let landing = false,
+    time = 0,
     stride = 0,
     onGround = true,
     jumping = false,
@@ -527,7 +447,9 @@ export function createSurface(body, collected, sky, parentMesh) {
     dt = clamp(dt, 0, 0.08)
     time += dt
     shared.time.value = time
-    const speed = (boost ? 17 : 7.4) / Math.max(1, Math.hypot(forward, right))
+    const { hover = false, weatherCycle: advance = false } = input
+    const weather = cycle(dt, advance)
+    const speed = (hover ? (boost ? 102 : 44) : boost ? 17 : 7.4) / Math.max(1, Math.hypot(forward, right))
     const sin = Math.sin(yaw),
       cos = Math.cos(yaw),
       grip = 1 - Math.exp(-dt * 13)
@@ -535,7 +457,7 @@ export function createSurface(body, collected, sky, parentMesh) {
     v.z = mix(v.z, (-forward * cos + right * sin) * speed, grip)
     player.x += v.x * dt
     player.z += v.z * dt
-    if (jump && !jumping && onGround) {
+    if (!hover && jump && !jumping && onGround) {
       v.y = Math.sqrt(2 * gravity * (1.1 + 8 / gravity))
       onGround = false
     }
@@ -544,16 +466,21 @@ export function createSurface(body, collected, sky, parentMesh) {
       const x = player.x - o.x,
         z = player.z - o.z,
         d = Math.sqrt(x * x + z * z)
-      if (d < o.r + 0.2 && d > 0 && onGround) {
+      if (d < o.r + 0.2 && d > 0 && onGround && !hover) {
         player.x = o.x + (x * (o.r + 0.2)) / d
         player.z = o.z + (z * (o.r + 0.2)) / d
       }
     }
-    const boundary = Math.max(1, Math.hypot(player.x, player.z) / 120)
-    player.x /= boundary
-    player.z /= boundary
+    stream(player.x, player.z)
     const floor = height(player.x, player.z)
-    if (!onGround) {
+    if (hover || landing) {
+      const clearance = hover ? (boost ? 30 : 17) + 0.6 * Math.sin(time * 1.4) : 0
+      const ahead = hover ? height(player.x + v.x * 0.3, player.z + v.z * 0.3) : floor
+      player.y = Math.max(floor, mix(player.y, Math.max(floor, ahead) + clearance, 1 - Math.exp(-dt * 3.2)))
+      v.y = 0
+      landing = hover || player.y - floor > 0.07
+      onGround = !landing
+    } else if (!onGround) {
       v.y -= dt * gravity
       player.y += dt * v.y
       onGround = player.y <= floor
@@ -566,7 +493,7 @@ export function createSurface(body, collected, sky, parentMesh) {
     stride += dt * rate * 1.58
     camera.position.copy(player)
     camera.position.y += 1.85 + (onGround ? 0.037 * Math.sin(stride) * Math.min(rate / 6, 1) : 0)
-    camera.rotation.set(clamp(pitch, -1.54, 1.54), -yaw, 0, 'YXZ')
+    camera.rotation.set(clamp(pitch - (hover ? 0.21 : 0), -1.54, 1.54), -yaw, 0, 'YXZ')
     const fov = mix(camera.fov, 66 + (boost ? 5 : 0), grip)
     if (camera.aspect !== aspect || Math.abs(camera.fov - fov) > 0.001) {
       camera.aspect = aspect
@@ -604,7 +531,16 @@ export function createSurface(body, collected, sky, parentMesh) {
         bearing = Math.atan2(x * cos + z * sin, x * sin - z * cos)
       }
     }
-    return { index, distance, bearing, speed: rate }
+    return {
+      index,
+      distance,
+      bearing,
+      speed: rate,
+      weather,
+      altitude: player.y - floor,
+      x: player.x,
+      z: player.z,
+    }
   }
   function dispose() {
     scene.remove(parent)
