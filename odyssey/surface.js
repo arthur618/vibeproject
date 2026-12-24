@@ -200,6 +200,7 @@ function groundMaterial(shared, rock) {
         #if !defined(BOULDER) && !defined(OUTCROP)
           shadow=texture2D(shadows,(wp.xz-shadowCenter)/264.+.5).r;
           shadow=mix(shadow,1.,smoothstep(84.,118.,length(wp.xz-shadowCenter)));
+          shadow=mix(shadow,1.,weather.x*air*.84);
         #endif
         vec3 light=vec3(.16,.22,.34)*(.65+.35*N.y)+vec3(1.,.87,.71)*diffuse*2.23*shadow;
         light+=vec3(.3,.19,.09)*max(0.,dot(N,-sun))*.37;
@@ -362,6 +363,19 @@ export function createSurface(body, collected, sky, parentMesh) {
   const dome = atmosphere(sky, new THREE.Color(topHex), haze, air, sun, grit)
   dome.renderOrder = -20
   scene.add(dome)
+  // A layer in front of the orbital backdrop attenuates the globe and
+  // transparent rings together without changing their shared materials.
+  const upperFog = new THREE.Mesh(
+    new THREE.SphereGeometry(158, 32, 18),
+    new THREE.MeshBasicMaterial({
+      side: THREE.BackSide,
+      transparent: true,
+      depthWrite: false,
+    }),
+  )
+  upperFog.material.color = haze
+  upperFog.renderOrder = 2
+  scene.add(upperFog)
   const parent = new THREE.Group()
   if (parentMesh) {
     parent.add(parentMesh)
@@ -479,6 +493,9 @@ export function createSurface(body, collected, sky, parentMesh) {
       camera.updateProjectionMatrix()
     }
     dome.position.copy(camera.position)
+    upperFog.position.copy(camera.position)
+    upperFog.material.opacity = (0.029 + 0.94 * Math.pow(shared.weather.value.x, 1.6)) * air
+    upperFog.visible = upperFog.material.opacity > 0.01
     parent.position
       .set(Math.min(0.46, aspect * 0.32), 0.36, -1)
       .multiplyScalar(355)

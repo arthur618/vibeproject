@@ -67,7 +67,7 @@ export function scatter(scene, mat, height, shared, sites, ice, earth, texture) 
   // streaming radius so pebbles don't cost draw calls on distant ridges.
   function build(i, j, type) {
     const { family, geometry, material, count, grass, shards } = type
-    let seed = Math.floor(hash(i + family * 114, j - 437) * 4294967296)
+    let seed = Math.floor(hash(i + family * 114, j - 437 + shared.low.value.getHex()) * 4294967296)
     const rng = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296
     const mesh = new THREE.InstancedMesh(geometry, material, count)
     const rocks = []
@@ -106,6 +106,7 @@ export function scatter(scene, mat, height, shared, sites, ice, earth, texture) 
       if (!grass && w > 0.118) rocks.push({ x, z, r: w * 0.93, h })
     }
     mesh.count = used
+    mesh.visible = used > 0
     scene.add(mesh)
     return { mesh, rocks }
   }

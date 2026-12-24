@@ -28,6 +28,7 @@ export function weatherCycle(id, scene, shared, sky, height) {
   const vent = vents.has(id)
   const daylight = {
     日照: 1,
+    日冕辉光: 1.38,
     晴空: 1,
     晨光: 0.74,
     星夜: 0.25,
@@ -57,12 +58,11 @@ export function weatherCycle(id, scene, shared, sky, height) {
       index = (index + 1) % names.length
       manual = advance
     }
-    const t = shared.time.value
     const k = 1 - Math.exp(-dt * (manual ? 3.6 : 0.85))
     const density = air || vent ? [0, 0.54, 1][index] : names[index] === '蓝霾' ? 0.36 : 0
     state.x += (density - state.x) * k
     state.y += ((daylight[names[index]] ?? 1) - state.y) * k
-    const pulse = t % 6.7
+    const pulse = elapsed % 6.7
     state.z =
       id === 'venus' && index === 1 ? Math.exp(-pulse * 9) + 0.54 * Math.exp(-Math.abs(pulse - 0.25) * 29) : 0
     haze
@@ -141,5 +141,6 @@ function particles(scene, shared, id, height, vent) {
   })
   const points = new THREE.Points(geo, mat)
   points.frustumCulled = false
+  points.renderOrder = 4
   scene.add(points)
 }

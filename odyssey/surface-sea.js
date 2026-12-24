@@ -33,8 +33,12 @@ export function addSea(scene, shared) {
       vec3 glow=mix(vec3(.89,.49,.12),vec3(.81,.94,1.),earth);
       float glare=max(0.,dot(sun,R));
       vec3 c=mix(deep,haze*(.24+.5*wave.r),.57*f);
-      c+=glow*(.48*pow(glare,21.)+2.9*pow(glare,180.));
+      c+=glow*(1.-.96*weather.x)*(.48*pow(glare,21.)+2.9*pow(glare,180.));
       c+=.1*f*b.x*glow;
+      vec2 drop=fract(p*2.3)-.5;
+      float phase=fract(time*2.1+texture2D(grit,floor(p*2.3)*.001953).r);
+      float ring=abs(length(drop)-phase*.45);
+      c+=.36*weather.x*(1.-volcanic)*glow*(1.-smoothstep(.01,.033,ring))*(1.-phase)*(1.-smoothstep(5.,20.,dist));
       if(volcanic>.5){
         float crack=abs(wave.x+.29*a.r+.06*b.r-.64);
         c=vec3(.019,.006,.009)+vec3(1.65,.095,.003)*exp(-crack*28.);
