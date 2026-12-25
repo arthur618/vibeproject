@@ -379,3 +379,102 @@
     transform: none;
   }
 }
+
+#helioscope[hidden],
+.deep #helioscope,
+.ground #helioscope {
+  display: none;
+}
+#helioscope button {
+  width: 100%;
+  margin-top: 8px;
+  justify-content: start;
+  height: 38px;
+  font-size: 14px;
+}
+#helioscope kbd {
+  margin-left: auto;
+}
+#solarTour {
+  position: relative;
+  overflow: hidden;
+  color: #ffe6bc;
+  border-color: #f6c9808c;
+  background: linear-gradient(115deg, #663417cc, #291817ae);
+}
+#solarTour::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 2px;
+  background: #ffc477;
+  width: var(--travel, 0%);
+}
+#band[aria-pressed="true"] {
+  color: #8ef5ff;
+  border-color: #66e7ffaa;
+  background: #0d394fcc;
+}
+#target:has(#helioscope:not([hidden])) {
+  text-shadow: 0 1px 6px #000, 0 0 12px #05091e;
+}
+@media (max-height: 685px), (max-width: 970px), (pointer: coarse) {
+  #helioscope button {
+    margin-top: 6px;
+    font-size: 13px;
+    height: 33px;
+    padding: 0 10px;
+  }
+  #target:has(#helioscope:not([hidden])) {
+    top: max(66px, 19%);
+    transform: none;
+  }
+}
+@media (max-width: 680px) and (orientation: portrait) {
+  #target:has(#helioscope:not([hidden])) {
+    top: max(68px, 11%);
+  }
+}
+@media (max-height: 410px) {
+  #target:has(#helioscope:not([hidden])) {
+    top: 54px;
+  }
+  #helioscope button {
+    height: 29px;
+    margin-top: 4px;
+  }
+}
+@media (max-height: 700px), (pointer: coarse), (max-width: 850px) {
+  #hud:has(#helioscope:not([hidden])) #notice {
+    bottom: 8%;
+    max-width: 48%;
+  }
+}
+@media (orientation: portrait) {
+  #hud:has(#helioscope:not([hidden])) #notice {
+    bottom: 20%;
+    max-width: 68%;
+  }
+}
+/* Keep the lower left thumbstick free on short landscape displays. */
+@media (max-height: 375px) {
+  #target:has(#helioscope:not([hidden])) {
+    display: grid;
+    grid-template-columns: repeat(2, max-content);
+    gap: 4px 6px;
+  }
+  #target:has(#helioscope:not([hidden])) :is(h1, #readout) {
+    grid-column: 1 / -1;
+    margin: 0;
+  }
+  #helioscope:not([hidden]) {
+    display: contents;
+  }
+  #target:has(#helioscope:not([hidden])) button {
+    height: 31px;
+    min-width: 110px;
+    margin: 0;
+    padding: 0 8px;
+  }
+}

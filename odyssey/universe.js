@@ -176,6 +176,7 @@ export function makeSky(scene) {
     })
   })
 
+  sky.wrapS = T.RepeatWrapping
   sky.colorSpace = T.SRGBColorSpace
   // Sample the equirectangular sky directly to avoid a full-resolution cubemap allocation.
   const dome = new T.Mesh(
@@ -194,7 +195,12 @@ export function makeSky(scene) {
     void main(){
       vec3 d=normalize(dir);
       vec2 lookup=vec2(.5+atan(d.x,-d.z)*.15915494,.5+asin(d.y)*.31830989);
-      gl_FragColor=texture2D(sky,lookup);
+      // A 360° roll can put the longitude seam straight across the screen.
+      // Use the shorter wrapped distance when choosing the mip level.
+      vec2 dx=dFdx(lookup),dy=dFdy(lookup);
+      dx.x-=floor(dx.x+.5);
+      dy.x-=floor(dy.x+.5);
+      gl_FragColor=textureGrad(sky,lookup,dx,dy);
       #include <colorspace_fragment>
     }`,
     }),

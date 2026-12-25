@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
     <meta name="theme-color" content="#030813" />
     <title>星海漫游 · ODYSSEY</title>
+    <link rel="preload" as="image" href="./assets/planets/sun.jpg" crossorigin="anonymous" fetchpriority="high" />
     <link rel="stylesheet" href="./hud.css" />
     <link rel="stylesheet" href="./atlas.css" />
     <link rel="stylesheet" href="./descent.css" />
@@ -97,6 +98,11 @@
           </svg>
           <span><b id="stormAction"></b><small id="stormStatus"></small></span><kbd>L</kbd>
         </button>
+        <div id="helioscope" hidden>
+          <button id="solarTour"><i data-icon="focus"></i><span id="solarTourText">追日环航</span><kbd>L</kbd></button>
+          <button id="band" aria-pressed="false" title="切换极紫外伪彩与可见光"><i data-icon="scan"></i><span id="bandText">极紫外伪彩</span><kbd>B</kbd></button>
+          <button id="sunHold" hidden><i data-icon="speed"></i><span id="holdText">悬停观测</span><kbd>Space</kbd></button>
+        </div>
         <button id="lift" hidden><i data-icon="fast"></i><span id="liftText"></span><kbd>V</kbd></button>
         <button id="direct"><i data-icon="land"></i><span id="directText">直接飞入</span><kbd>G</kbd></button>
         <button id="tour" hidden><i data-icon="fast"></i><span id="tourText"></span><kbd>L</kbd></button>

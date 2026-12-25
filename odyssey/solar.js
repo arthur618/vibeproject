@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { orbitalSun } from './solar-disk.js'
 import { solarAltitude } from './solar-route.js'
 import { plasmaArches, closeSurface, solarRadius, granulation } from './solar-plasma.js'
 
@@ -12,185 +13,12 @@ const globeVert = `
     gl_Position=projectionMatrix*p;
   }
 `
-const globeFrag = `
-  uniform float seconds;
-  uniform sampler2D albedo;
-  varying vec3 point,normalV,view;
-  void main(){
-    vec3 d=normalize(point);
-    float limb=max(0.,dot(normalize(normalV),normalize(view)));
-    vec2 uv=vec2(atan(d.z,d.x)/6.2831853+.5, asin(d.y)/3.1415926+.5);
-    vec2 drift=vec2(seconds*.00088,.00028*seconds);
-    vec2 current=texture2D(albedo,uv*vec2(1.,2.)+drift).gr;
-    vec3 c=texture2D(albedo,uv+current*.0035).rgb;
-    float mottling=texture2D(albedo,uv*5.-drift+current*.0004).g;
-    float cells=texture2D(albedo,uv*18.+drift*2.).g;
-    vec3 light=c*(.76+.41*mottling+.18*cells)*(.74+.36*pow(limb,.45));
-    light+=vec3(1.,.34,.04)*pow(1.-limb,4.)*.49;
-    light+=vec3(.5,.30,.06)*max(0.,current.r-.57)*(.75+.25*sin(seconds*2.+cells*16.));
-    gl_FragColor=vec4(light,1.);
-  }
-`
 const starMap = new T.TextureLoader().load('./assets/planets/sun.jpg')
 starMap.wrapS = starMap.wrapT = T.RepeatWrapping
 const clock = { value: 0 }
-function photosphere(near = false) {
-  return new T.Mesh(
-    new T.SphereGeometry(1, 128, 88),
-    new T.ShaderMaterial({
-      uniforms: { albedo: { value: starMap }, seconds: clock },
-      vertexShader: globeVert,
-      fragmentShader: near ? closeSurface : globeFrag,
-    }),
-  )
-}
-
-// Curtains of individual field lines. Their footpoints stay anchored while
-// the bundles arch, twist and brighten as plasma travels along them.
-function prominences() {
-  const positions = [],
-    coordinates = [],
-    indices = []
-  let seed = 745
-  function roll() {
-    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
-    return seed / 4294967296
-  }
-  const tau = 2 * Math.PI
-  function bundle(up, axis, rise, span, strands) {
-    const tangent = axis.clone().addScaledVector(up, -up.dot(axis)).normalize()
-    const across = new T.Vector3().crossVectors(up, tangent)
-    const phase = roll() * tau
-    for (let thread = 0; thread < strands; thread++) {
-      const offset = roll() - 0.5,
-        twist = roll() - 0.5
-      const breadth = span * (1 + offset * 0.6)
-      const h = rise * (1 + offset * 0.5 + twist * 0.22)
-      const width = h * (thread < 2 ? 0.34 : 0.015 + roll() * 0.048)
-      const start = positions.length / 3
-      const steps = 58
-      for (let n = 0; n <= steps; n++) {
-        const t = n / steps,
-          arch = Math.sin(Math.PI * t)
-        const f = t * tau + phase
-        const pos = up
-          .clone()
-          .multiplyScalar(1 - 0.002 + arch * h * (1 + 0.07 * Math.sin(f * 3 + twist * 2)))
-          .addScaledVector(
-            tangent,
-            Math.cos(t * Math.PI) * breadth + h * arch * (twist * 0.31 + 0.17 * Math.cos(f)),
-          )
-          .addScaledVector(across, span * (0.34 * Math.cos(f + twist) + twist * 0.38))
-        const edge = up
-          .clone()
-          .multiplyScalar(Math.cos(Math.PI * t))
-          .addScaledVector(tangent, -arch)
-        for (const s of [-1, 1]) {
-          const v = pos
-            .clone()
-            .addScaledVector(edge, s * width)
-            .addScaledVector(across, width * s * 0.45)
-          positions.push(v.x, v.y, v.z)
-          coordinates.push(t, s, phase + thread * 0.51, thread < 2 ? 0.11 : 0.31 + roll() * 0.48)
-        }
-        const i = start + 2 * n
-        if (n) indices.push(i - 2, i - 1, i, i - 1, i + 1, i)
-      }
-    }
-  }
-  for (let i = 0; i < 39; i++) {
-    const a = (i * tau) / 39
-    const h = [4, 15, 25, 37].includes(i) ? 0.16 : 0.012 + roll() ** 3 * 0.08
-    bundle(
-      new T.Vector3(Math.cos(a), Math.sin(a), 0.26 + 0.29 * roll()).normalize(),
-      new T.Vector3(-Math.sin(a), Math.cos(a), 0.4),
-      h,
-      h * 0.76,
-      h > 0.1 ? 24 : 9,
-    )
-  }
-  const geo = new T.BufferGeometry()
-  geo.setAttribute('position', new T.Float32BufferAttribute(positions, 3))
-  geo.setAttribute('data', new T.Float32BufferAttribute(coordinates, 4))
-  geo.setIndex(indices)
-  const mat = new T.ShaderMaterial({
-    uniforms: { seconds: clock, fade: { value: 1 } },
-    vertexShader: `
-      attribute vec4 data;varying vec4 info;
-      uniform float seconds;
-      void main(){
-        info=data;
-        float s=seconds*.62+data.z*.17;
-        float h=length(position)-1.;
-        vec3 p=position*(1.+h*(.13*sin(s)+.022*cos(44.*data.x+s*2.)));
-        gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
-      }`,
-    fragmentShader: `
-      varying vec4 info;uniform float seconds,fade;
-      void main(){
-        float phase=info.z+info.x*18.-seconds*1.55;
-        float pulse=.53+.47*sin(phase+.4*sin(phase*4.));
-        float density=(1.-abs(info.y))*(.22+.8*pulse)*info.w;
-        gl_FragColor=vec4(1.,.19+.28*pulse,.035,density*fade);
-      }`,
-    side: T.DoubleSide,
-    transparent: true,
-    blending: T.AdditiveBlending,
-    depthWrite: false,
-  })
-  mat.forceSinglePass = true
-  const mesh = new T.Mesh(geo, mat)
-  mesh.frustumCulled = false
-  return mesh
-}
 
 export function createSun() {
-  const root = new T.Group()
-  const disk = photosphere()
-  disk.add(prominences())
-  root.add(disk)
-  const corona = new T.Mesh(
-    new T.PlaneGeometry(5.7, 5.7),
-    new T.ShaderMaterial({
-      uniforms: { albedo: { value: starMap }, seconds: clock },
-      depthWrite: false,
-      transparent: true,
-      blending: T.AdditiveBlending,
-      vertexShader: `
-      varying vec2 plane;
-      void main(){
-        vec4 center=modelViewMatrix*vec4(0.,0.,0.,1.);
-        float r=length(modelMatrix[0].xyz);
-        plane=position.xy;
-        vec3 normal=-normalize(center.xyz);
-        vec3 right=normalize(cross(abs(normal.y)<.999?vec3(0.,1.,0.):vec3(1.,0.,0.),normal));
-        vec3 up=cross(normal,right);
-        center.xyz+=(right*plane.x+up*plane.y)*r*inversesqrt(max(.02,1.-r*r/dot(center.xyz,center.xyz)));
-        gl_Position=projectionMatrix*center;
-      }`,
-      fragmentShader: `
-      varying vec2 plane;uniform sampler2D albedo;uniform float seconds;
-      void main(){
-        float r=length(plane);
-        float a=atan(plane.y,plane.x)/6.2831853;
-        float d=max(r-1.,0.);
-        vec2 p=vec2(a+.0007*seconds,.078*d-.011*seconds);
-        float f=texture2D(albedo,p*vec2(1.,.45)).g;
-        float g=texture2D(albedo,p*vec2(2.,.66)+.2).g;
-        float h=mix(.16,1.,f)*(.52+g*.75);
-        float v=exp(-d*(8.-f*3.))*.89*h+exp(-d*28.)*.77*g+.10*exp(-d*1.75);
-        gl_FragColor=vec4(1.,.25+.36*exp(-d*15.),.08,v*(1.-smoothstep(2.,2.82,r)));
-      }`,
-    }),
-  )
-  corona.frustumCulled = false
-  root.add(corona)
-  root.userData.advance = (dt, distance) => {
-    clock.value += dt
-    corona.visible = distance > 1.1
-    disk.children[0].visible = distance < 22
-  }
-  return root
+  return orbitalSun(globeVert, clock, starMap)
 }
 
 // This is a false-colour volume visualisation. At the photosphere we
@@ -198,9 +26,15 @@ export function createSun() {
 export function createSolarFlight() {
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(57, 1, 0.1, 6000)
-  const globe = photosphere(true),
+  const globe = new T.Mesh(
+      new T.SphereGeometry(1, 128, 88),
+      new T.ShaderMaterial({
+        uniforms: { albedo: { value: starMap }, seconds: clock, granulesMap: { value: granulation() } },
+        vertexShader: globeVert,
+        fragmentShader: closeSurface,
+      }),
+    ),
     arcs = plasmaArches(clock, starMap)
-  globe.material.uniforms.granulesMap = { value: granulation() }
   globe.add(arcs)
   scene.add(globe)
   globe.scale.setScalar(solarRadius)
