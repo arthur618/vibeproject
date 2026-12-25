@@ -495,3 +495,32 @@
 #windLog p { width: 100%; margin: 0; }
 #windLog span { color: #aec3cf; font-size: 13px; }
 #windLog .done { color: #82f7de; }
+
+#venusLog {
+  margin: 16px 0;
+}
+#venusLog button {
+  display: block;
+  text-align: left;
+  width: 100%;
+  min-height: 132px;
+  height: auto;
+  padding: 12px;
+  background: #071727;
+  border: 1px solid #6ab9d044;
+  border-radius: 12px;
+  white-space: normal;
+  color: #9fbaca;
+  line-height: 1.6;
+}
+#venusLog canvas {
+  width: min(31%, 136px);
+  float: left;
+  margin-right: 14px;
+  border-radius: 5px;
+}
+#venusLog b { color: #f3fbff; font-size: 15px; }
+#venusLog span { display: block; margin-top: 5px; font-size: 12px; }
+#venusLog span:first-of-type { color: #75e9df; }
+#venusLog button:hover { border-color: #75e9df; }
+#venusLog small { display: inline-block; margin-right: 6px; font-size: inherit; white-space: nowrap; }

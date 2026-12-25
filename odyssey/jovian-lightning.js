@@ -4,6 +4,10 @@ import { cells } from './storm-chase.js'
 // Build tapering, forked channels by recursively displacing the midpoint.
 // Different leaders have different silhouettes. All share one draw call.
 export function jovianLightning(center) {
+  return cloudLightning(center, cells, 28)
+}
+
+export function cloudLightning(center, cells, period, reach = 1) {
   const positions = [],
     edges = [],
     uvs = [],
@@ -60,7 +64,7 @@ export function jovianLightning(center) {
   geo.setAttribute('edge', new T.Float32BufferAttribute(edges, 4))
   geo.setAttribute('uv', new T.Float32BufferAttribute(uvs, 2))
   geo.setIndex(indices)
-  const uniforms = { age: { value: 0 }, power: { value: 0 } }
+  const uniforms = { age: { value: 0 }, power: { value: 0 }, reach: { value: reach } }
   const mat = new T.ShaderMaterial({
     uniforms,
     transparent: true,
@@ -70,6 +74,7 @@ export function jovianLightning(center) {
     blending: T.AdditiveBlending,
     vertexShader: `
      attribute vec4 edge;
+     uniform float reach;
      varying vec4 trace;
      varying vec2 cap;
      void main(){
@@ -77,7 +82,7 @@ export function jovianLightning(center) {
        vec3 path=mat3(modelViewMatrix)*edge.xyz;
        vec3 normal=cross(path,v);
        float d=length(v);
-       float fade=smoothstep(2.,12.,d)*(1.-smoothstep(70.,136.,d));
+       float fade=smoothstep(2.,12.,d)*(1.-smoothstep(70.,136.,d/reach));
        vec3 side=normal/max(length(normal),.0001);
        float width=(.44+uv.y*1.6)*clamp(d*.024,.55,1.8);
        // Extend both ends in the image plane. A rounded cap eliminates
@@ -107,7 +112,6 @@ export function jovianLightning(center) {
   })
   const mesh = new T.Mesh(geo, mat)
   mesh.frustumCulled = false
-  const period = 28
   function update(clock, bolt) {
     const t = clock % period
     mesh.visible = false

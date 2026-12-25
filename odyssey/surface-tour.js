@@ -1,6 +1,25 @@
 // Flight plans in local metres [east, north, clearance]. Fly the same terrain
 // and inertial model as the pilot. Never teleport to the route or move the camera alone.
 export const tours = {
+  venus: {
+    title: '环测穹丘',
+    focus: [45, 276],
+    path: [
+      [0, 0, 17],
+      [0, 60, 12],
+      [-30, 147, 15],
+      [-60, 204, 16],
+      [-55, 277, 29],
+      [0, 352, 120],
+      [90, 352, 205],
+      [155, 275, 212],
+      [160, 188, 216],
+      [110, 118, 200],
+      [16, 90, 167],
+      [0, 145, 103],
+      [30, 240, 37],
+    ],
+  },
   titan: {
     title: '穿越雨幕',
     focus: [-28, 250],
@@ -132,6 +151,12 @@ export const tours = {
 
 // Pitch in radians, before the surface camera's altitude-dependent tilt.
 function cameraPitch(id, step, vista) {
+  if (id === 'venus') {
+    if (vista) return -0.44
+    if (step < 5) return step ? 0.095 : -0.1
+    if (step === 5) return 0.24
+    return step < 11 ? -0.48 : -0.57
+  }
   if (id === 'mars') {
     if (vista) return -0.24
     if (step === 0) return -0.11
@@ -200,7 +225,14 @@ export function startTour(id) {
     progress = done
       ? 100
       : Math.max(progress, Math.min(99, Math.floor((100 * (step + fraction)) / (last + 2))))
+    // Pan inboard over the cloud deck, then align with the final descent.
+    let pan = 0
+    if (id === 'venus' && step >= 6 && step <= 11) {
+      const delta = Math.atan2(30 - x, 240 + z) - heading
+      pan = Math.atan2(Math.sin(delta), Math.cos(delta))
+    }
     return {
+      pan,
       yaw: yaw + turn * dt * 1.45,
       pitch: pitch + (aim - pitch) * (1 - Math.exp(-dt * 2.6)),
       turn,

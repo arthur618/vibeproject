@@ -3,7 +3,7 @@ import { hash } from './surface-terrain.js'
 // Airless worlds cycle illumination and local ejecta instead of rain.
 const cycles = {
   mercury: ['日照', '日冕辉光', '晨昏线'],
-  venus: ['硫黄云海', '高空闪电', '浓雾'],
+  venus: ['硫酸云海', '高空闪电', '浓雾'],
   earth: ['极光夜', '极昼晴空', '阵雪', '暴风雪'],
   moon: ['星夜', '地照', '日冕辉光'],
   mars: ['晴空', '扬尘', '沙尘暴'],
@@ -57,7 +57,6 @@ export function weatherCycle(id, scene, shared, sky, height) {
   const nightHaze = new THREE.Color(0x244665)
   const polar = (shared.polar = sky.uniforms.polar = { value: Number(id === 'earth') })
   shared.weather = sky.uniforms.weather = { value: state }
-  sky.uniforms.bolts = { value: Number(id === 'venus') }
   let elapsed = 0,
     index = 0,
     manual = false,
@@ -70,7 +69,7 @@ export function weatherCycle(id, scene, shared, sky, height) {
     if (!onTour) elapsed += dt
     if (onTour && !touring && !advance) {
       elapsed = 0
-      index = id === 'io' ? 1 : 0
+      index = id === 'io' || id === 'venus' ? 1 : 0
       manual = false
     } else if (advance || elapsed > 24) {
       elapsed = 0
@@ -92,9 +91,7 @@ export function weatherCycle(id, scene, shared, sky, height) {
     if (id === 'io') shared.eruption.value += ([0.43, 1, 0.13][index] - shared.eruption.value) * k
     state.x += (density - state.x) * k
     state.y += ((daylight[names[index]] ?? 1) - state.y) * k
-    const pulse = elapsed % 6.7
-    state.z =
-      id === 'venus' && index === 1 ? Math.exp(-pulse * 9) + 0.54 * Math.exp(-Math.abs(pulse - 0.25) * 29) : 0
+    state.z = 0
     haze
       .copy(normal)
       .lerp(murk, state.x * 0.92)

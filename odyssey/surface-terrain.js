@@ -2,6 +2,7 @@ import { kraken } from './kraken.js'
 import { tigerStripes } from './tiger-stripes.js'
 import { patera } from './io-caldera.js'
 import { marsChasm } from './mars-geology.js'
+import { venusPlains } from './venus-geology.js'
 import * as THREE from 'three'
 const { lerp: mix, smoothstep: smooth } = THREE.MathUtils
 
@@ -134,6 +135,7 @@ export function landform(seed, ice, desert, seaLevel, id) {
     id === 'moon' ? lunarBasin : id === 'mars' ? marsChasm : id === 'europa' ? europaRifts : null
   function height(x, z, coarse = false) {
     const n = (s) => noise(x / s + seed, z / s - seed) - 0.5
+    if (id === 'venus') return venusPlains(x, z, n, coarse)
     const r = Math.sqrt(x * x + z * z)
     if (id === 'titan' && (r >= 107 || -z >= 78)) return kraken(x, -z, n)
     if (id === 'enceladus' && (r >= 108 || -z >= 76)) return tigerStripes(x, z, n)
@@ -201,6 +203,7 @@ export function landform(seed, ice, desert, seaLevel, id) {
     return h + smooth(r, 180, 400) * (45 * (1 - 2 * Math.abs(n(146))) ** 2 + 33 * n(219))
   }
   if (id === 'mars') height.canyon = true
+  if (id === 'venus') height.venus = true
   if (id !== 'earth') return height
   // Preserve beaches, shallows, the three camp sites and the waterline.
   // Glacial erosion cuts deeper troughs into the submerged valley.
@@ -306,7 +309,7 @@ function tile(x, z, step, height, mat, chart) {
   let grid = step < 4 ? closeGrid : farGrid
   if (chart && step === 4) grid = closeGrid
   if (chart && step === 8) grid = basinGrid
-  if (height.fjord || height.canyon) {
+  if (height.fjord || height.canyon || height.venus) {
     if (step === 8) grid = fjordGrid
     if (step === 16) grid = basinGrid
   }
@@ -373,7 +376,7 @@ export function landscape(scene, height, mat, chart) {
       const size = cells * step
       // Fjord and canyon levels 8 and 4 use the same spacing. Split a level 8
       // tile only when at least one of its children requires level 2.
-      const threshold = (height.fjord || height.canyon) && step === 8 ? 0.83 : 1.16
+      const threshold = (height.fjord || height.canyon || height.venus) && step === 8 ? 0.83 : 1.16
       if (step > 1 && Math.max(Math.abs(px / size - i - 0.5), Math.abs(pz / size - j - 0.5)) < threshold) {
         visit(2 * i, 2 * j, step / 2)
         visit(2 * i + 1, 2 * j, step / 2)

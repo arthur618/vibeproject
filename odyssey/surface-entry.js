@@ -110,7 +110,7 @@ function grains(shared) {
 
 export function surfaceEntry(scene, camera, shared) {
   const air = shared.air.value
-  const vapor = air > 0.5 ? banks(shared) : null
+  const vapor = air > 0.5 && !shared.radar ? banks(shared) : null
   if (vapor) scene.add(vapor)
   const dust = grains(shared)
   scene.add(dust)

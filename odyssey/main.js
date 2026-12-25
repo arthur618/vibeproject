@@ -1,3 +1,4 @@
+import { radarFix, radarSurvey, radarChart, bearings } from './venus-radar.js'
 import { targetWind, vortices } from './mars-dust.js'
 import { sunOrbit } from './sun-orbit.js'
 import { ejecta } from './solar-ejection.js'
@@ -37,7 +38,7 @@ import {
   tips,
   instruments,
   button,
-  radar,
+  radar as drawRadar,
   relic,
   starChart,
   paints,
@@ -116,6 +117,8 @@ const plumeLog = new Set(
 const winds = new Set(
   Array.isArray(saved.winds) ? saved.winds.filter((i) => Number.isInteger(i) && !!vortices[i]) : [],
 )
+const survey = radarSurvey(saved.venus)
+let radar = false
 const scoop = collector(plumeLog)
 let samplingIce = false
 let samplingIo = false
@@ -143,6 +146,7 @@ function save() {
         rings: [...ringLog],
         io: [...ioLog],
         winds: [...winds],
+        venus: survey.coverage.flatMap((v, i) => (v === 1 ? [i] : [])),
         plumes: [...plumeLog],
         storms: [...sightings],
         cores: [...cores],
@@ -341,6 +345,7 @@ function enterRings(entry = null) {
 }
 let orbitHeading
 function depart() {
+  radar = false
   $('action').classList.remove('deploy')
   samplingIce = false
   $('plumeGauge').hidden = true
@@ -440,6 +445,7 @@ function returnToOrbit() {
     })
 }
 function beginPassage(ascending) {
+  radar = false
   salvage = null
   tour = null
   busy = true
@@ -484,29 +490,33 @@ function finishPassage(where) {
   } else {
     nearby = surface.update(0, { aspect, yaw, pitch, hover })
     notice(
-      target.id === 'mars' && hover
+      target.id === 'venus' && hover
         ? matchMedia('(pointer: coarse)').matches
-          ? '点追风穿峡 · 接近尘卷风时投放风标'
-          : '水手谷 · L 追风穿峡，接近尘卷风时按 F 投放风标'
-        : target.id === 'titan'
-          ? hover
-            ? '克拉肯海 · 穿越雨幕，降到海面滑行'
-            : '已着陆 · 靠近金色信标寻找遗物，L 穿越雨幕'
-          : target.id === 'enceladus'
-            ? plumeLog.size === plumes.length
-              ? '南极虎纹 · L 重游，J 查看冰羽图鉴'
-              : '南极虎纹 · L 冰羽穿行，飞行中按 F 采集冰粒'
-            : target.id === 'io'
-              ? ioLog.size === ioSites.length
-                ? '洛基火山口 · L 重游，J 查看火山图鉴'
-                : '洛基火山口 · L 火山巡游，飞行中按 F 开启探测'
-              : target.id === 'earth'
-                ? hover
-                  ? '极地峡湾 · L 极光巡游，V 降落后按 H 冰下寻宝'
-                  : '极地峡湾 · H 冰下寻宝，L 极光巡游'
-                : hover
-                  ? target.name + ' · E 上升，Q 下降，H 一键俯瞰'
-                  : '已着陆 · ' + target.region + '　靠近金色信标寻找遗物',
+          ? '点环测穹丘，开启雷达查看云下地形'
+          : '金星高地 · L 环测穹丘，F 切换穿云雷达'
+        : target.id === 'mars' && hover
+          ? matchMedia('(pointer: coarse)').matches
+            ? '点追风穿峡 · 接近尘卷风时投放风标'
+            : '水手谷 · L 追风穿峡，接近尘卷风时按 F 投放风标'
+          : target.id === 'titan'
+            ? hover
+              ? '克拉肯海 · 穿越雨幕，降到海面滑行'
+              : '已着陆 · 靠近金色信标寻找遗物，L 穿越雨幕'
+            : target.id === 'enceladus'
+              ? plumeLog.size === plumes.length
+                ? '南极虎纹 · L 重游，J 查看冰羽图鉴'
+                : '南极虎纹 · L 冰羽穿行，飞行中按 F 采集冰粒'
+              : target.id === 'io'
+                ? ioLog.size === ioSites.length
+                  ? '洛基火山口 · L 重游，J 查看火山图鉴'
+                  : '洛基火山口 · L 火山巡游，飞行中按 F 开启探测'
+                : target.id === 'earth'
+                  ? hover
+                    ? '极地峡湾 · L 极光巡游，V 降落后按 H 冰下寻宝'
+                    : '极地峡湾 · H 冰下寻宝，L 极光巡游'
+                  : hover
+                    ? target.name + ' · E 上升，Q 下降，H 一键俯瞰'
+                    : '已着陆 · ' + target.region + '　靠近金色信标寻找遗物',
     )
   }
   syncScene()
@@ -591,6 +601,12 @@ function action() {
     return
   }
   if (surface) {
+    if (canMapVenus()) {
+      radar = !radar
+      notice(radar ? '雷达成像 · 在穹丘四周飞行，自动记录回波' : '已切回可见光')
+      groundHUD()
+      return
+    }
     const wind = windTarget()
     if (wind) {
       if (wind.ready) {
@@ -721,19 +737,28 @@ function toggleTour() {
     targetClearance = null
     $('tour').style.setProperty('--travel', '0%')
     tour = startTour(target.id)
-    if ((target.id === 'io' || target.id === 'enceladus' || target.id === 'mars') && nearby.pinned)
+    if (
+      (target.id === 'io' || target.id === 'enceladus' || target.id === 'mars' || target.id === 'venus') &&
+      nearby.pinned
+    )
       nearby = surface.update(0, { yaw, pitch, aspect, hover, pin: -1 })
     notice(
       plan.title +
-        (target.id === 'mars' && winds.size < vortices.length
-          ? matchMedia('(pointer: coarse)').matches
-            ? ' · 按钮亮起时投放风标'
-            : ' · 按钮亮起时按 F 投放风标'
-          : target.id === 'enceladus' && !samplingIce && plumeLog.size < plumes.length
-            ? ' · 按 F 打开集粒器'
-            : target.id === 'io' && !samplingIo && ioLog.size < ioSites.length
-              ? ' · 按 F 开启火山探测'
-              : ' · 移动或拖动视角即可接管'),
+        (target.id === 'venus'
+          ? radar
+            ? ' · 雷达测绘中'
+            : matchMedia('(pointer: coarse)').matches
+              ? ' · 点开启雷达看云下地形'
+              : ' · 按 F 开启雷达看云下地形'
+          : target.id === 'mars' && winds.size < vortices.length
+            ? matchMedia('(pointer: coarse)').matches
+              ? ' · 按钮亮起时投放风标'
+              : ' · 按钮亮起时按 F 投放风标'
+            : target.id === 'enceladus' && !samplingIce && plumeLog.size < plumes.length
+              ? ' · 按 F 打开集粒器'
+              : target.id === 'io' && !samplingIo && ioLog.size < ioSites.length
+                ? ' · 按 F 开启火山探测'
+                : ' · 移动或拖动视角即可接管'),
     )
   }
   groundHUD()
@@ -750,7 +775,7 @@ function lift() {
     targetClearance = null
     tour = null
     hover = !hover
-    if (!hover) samplingIce = samplingIo = false
+    if (!hover) radar = samplingIce = samplingIo = false
     pitch = bank = 0
     notice(
       nearby.underwater
@@ -808,7 +833,7 @@ function align() {
   salvage = null
   if (!surface || nearby.index < 0 || busy) return
   tour = null
-  samplingIce = samplingIo = false
+  radar = samplingIce = samplingIo = false
   if (nearby.pinned) {
     nearby = surface.update(0, { yaw, pitch, aspect, hover, pin: -1 })
     notice('已解除锁定 · 追踪最近遗物')
@@ -1113,6 +1138,19 @@ function panel(type) {
       }
       ice.append(entry)
     })
+    const atVenus = !!surface && target.id === 'venus'
+    const venusLog = radarChart(
+      survey,
+      () => {
+        dialog.close()
+        if (atVenus) {
+          if (!tour) toggleTour()
+        } else navigate(byId.venus, 'hover')
+      },
+      atVenus ? (tour ? '点击返回环测' : '点击开始环测') : '点击前往金星',
+    )
+    if (atVenus) content.prepend(venusLog)
+    else windLog.after(venusLog)
     log.after(tracks, hold, arches, gallery, nuclei, volcano, ice)
     if (atIce) content.prepend(ice)
     if (here) content.prepend(volcano)
@@ -1125,7 +1163,7 @@ function panel(type) {
       <div class="option"><label for="quality">渲染精度</label><select id="quality"><option value="auto">自适应</option><option value="high">高清</option><option value="low">流畅</option></select></div>
       <div class="option"><label for="volume">音乐音量</label><input type="range" min="0" max="1" step=".01" id="volume"></div>
       <div class="option"><span>回到太阳起点，保留藏品</span><button id="home">返回起点</button></div>
-      <p>飞行 · W / S 前进和倒退，A / D 转向，方向键调整航向，Shift 加力，空格制动。巡航时按 F 取消。<br>地表 · V 起降，E 爬升，Q 下降，松开保持离地高度。H 切换高低空。T 切换天气或光照，B 对准并锁定遗物，再按解除。地球、火星、月球、木卫一、木卫二和土卫二按 L 自动巡游，移动或单指、左键拖动即可接管。土卫二按 L 沿裂谷飞行，F 打开集粒器。穿过冰羽或在其中悬停，T 切换喷发强度，J 查看冰粒。木卫一按 L 穿过喷发柱，飞行中按 F 开启火山探测。手动飞行时按 B 可切回遗物追踪。地球着陆后在营地按 H 引导入水，水中按 Q 下潜、E 上浮，松开定深。B 对准宝物，F 打捞，V 出水起飞。地球可按 T 切换极光夜、极昼晴空、阵雪和暴风雪。WASD 移动，拖动视角，Shift 奔跑，空格跳跃。F 扫描，在 5 米内按 F 收集，R 返回飞船。<br>触屏 · 左摇杆移动，拖动画面转向，长按双箭头加速。<br>太阳 · L 巡游日珥，穿过弧下自动记录。按住 W 继续下潜，空格保持深度，Q 上浮，E 下潜。<br>视角 · X 切换跟随、驾驶舱与舷外。右键或双指拖动环视，松手回正，巡游继续。Z 切换 1、2、4 倍，滚轮或双指捏合连续变焦。<br>快捷键 · P 隐藏或显示界面，M 星图，J 藏品，Esc 暂停或关闭。</p>
+      <p>飞行 · W / S 前进和倒退，A / D 转向，方向键调整航向，Shift 加力，空格制动。巡航时按 F 取消。<br>地表 · V 起降，E 爬升，Q 下降，松开保持离地高度。H 切换高低空。T 切换天气或光照，B 对准并锁定遗物，再按解除。金星飞行中按 F 切换穿云雷达，B 锁定遗物。金星、地球、火星、月球、木卫一、木卫二、土卫六和土卫二按 L 自动巡游，移动或单指、左键拖动即可接管。土卫二按 L 沿裂谷飞行，F 打开集粒器。穿过冰羽或在其中悬停，T 切换喷发强度，J 查看冰粒。木卫一按 L 穿过喷发柱，飞行中按 F 开启火山探测。手动飞行时按 B 可切回遗物追踪。地球着陆后在营地按 H 引导入水，水中按 Q 下潜、E 上浮，松开定深。B 对准宝物，F 打捞，V 出水起飞。地球可按 T 切换极光夜、极昼晴空、阵雪和暴风雪。WASD 移动，拖动视角，Shift 奔跑，空格跳跃。F 扫描，在 5 米内按 F 收集，R 返回飞船。<br>触屏 · 左摇杆移动，拖动画面转向，长按双箭头加速。<br>太阳 · L 巡游日珥，穿过弧下自动记录。按住 W 继续下潜，空格保持深度，Q 上浮，E 下潜。<br>视角 · X 切换跟随、驾驶舱与舷外。右键或双指拖动环视，松手回正，巡游继续。Z 切换 1、2、4 倍，滚轮或双指捏合连续变焦。<br>快捷键 · P 隐藏或显示界面，M 星图，J 藏品，Esc 暂停或关闭。</p>
       <p>土星环 · 土星近轨按 V 穿越星环，F 开启探测，在环面上下 18 米内飞过 A 环、卡西尼缝和 B 环可自动记录。L 切换巡游，移动或拖动接管，W/S 进退，A/D 转向，E/Q 升降，H 贴近或俯瞰，T 切换日食，G 飞入大气，R 返轨。</p>
       <p>深部 · W / S 下潜与上浮，左右转向。按住空格保持深度平飞，Q / E 单独升降。升至顶部持续上浮可返航。点击右侧层位自动前往，F 采样，R 返航。<br>巨行星 · L 飞入风暴，靠近中心后自动记录。再按 L 回到云顶，移动或拖动视角可接管。按 B 环绕、穿越和回望星心。进入深层后 L 或左侧按钮也可开启环航。星心与风暴距离为场景米，磁场与深部为模拟成像，J 查看图鉴。</p>
       <p>星体内部采用简化模型，飞船耐压与地层穿透为科幻设定。为便于探索，薄层在航程中会放大，深度按模型换算。藏品与采样保存在本机浏览器中。</p>
@@ -1520,6 +1558,9 @@ function windTarget() {
   const wind = targetWind(nearby, winds)
   return tour || (wind?.range < 75 && nearby.altitude < 80) ? wind : null
 }
+function canMapVenus() {
+  return target.id === 'venus' && hover && !nearby.pinned && (radar || tour || nearby.distance > 5)
+}
 function groundHUD() {
   const gauge = $('plumeGauge')
   gauge.hidden = true
@@ -1640,6 +1681,44 @@ function groundHUD() {
   const wind = windTarget()
   const onRoute = target.id === 'mars' && tour
   $('action').classList.toggle('deploy', !!wind?.ready)
+  if (canMapVenus()) {
+    const { sector, range, hint } = radarFix(nearby)
+    const progress = survey.coverage[sector]
+    label('alignText', '锁定遗物')
+    label('caption', '金星 · 穹丘测绘 ' + survey.count() + ' / 4')
+    const compact = innerHeight <= 550
+    label(
+      'name',
+      (range < 70 ? '穹丘中央' : bearings[sector]) + (compact ? '  ' + survey.count() + '/4' : ''),
+    )
+    label('en', '')
+    const angle = Math.atan2(30 - nearby.x, 240 + nearby.z) - nearby.heading
+    const home = directionText(Math.atan2(Math.sin(angle), Math.cos(angle)))
+    label(
+      'kind',
+      radar
+        ? survey.count() === 4
+          ? '测绘完成'
+          : !tour && range > 280
+            ? home
+            : hint || (progress === 1 ? '已测绘' : '接收回波')
+        : !tour && range > 280
+          ? home
+          : '距穹丘',
+    )
+    label(
+      'distance',
+      radar && survey.count() === 4
+        ? matchMedia('(pointer: coarse)').matches
+          ? '点藏品看图'
+          : 'J 查看高程图'
+        : radar && !hint && progress < 1
+          ? Math.floor(progress * 100) + '%'
+          : Math.ceil(range) + ' m',
+    )
+    button(radar ? '关闭雷达' : '开启雷达', 'scan')
+    return
+  }
   if (nearby.gust > 0.45) label('mode', '尘卷风内')
   if (wind || onRoute) {
     label('alignText', '锁定遗物')
@@ -1871,6 +1950,9 @@ function frame(now) {
       setAltitude: guide?.clearance ?? targetClearance,
       weatherCycle,
       touring: !!guide,
+      pan: guide?.pan,
+      radar,
+      coverage: survey.coverage,
       diveTarget: swim?.diveTarget,
       forward: swim?.forward ?? guide?.forward ?? forward,
       right: steering ? 0 : right,
@@ -1879,6 +1961,17 @@ function frame(now) {
       scan: scan > 0,
       aspect,
     })
+    if (radar && canMapVenus()) {
+      const sector = survey.sample(nearby, dt)
+      if (sector) {
+        save()
+        notice(
+          survey.count() === 4
+            ? '四向测绘完成 · 藏品中查看高程图'
+            : sector + '已成像　' + survey.count() + ' / 4',
+        )
+      }
+    }
     if (samplingIce && canScoop()) {
       const captured = scoop.sample(nearby, dt)
       if (captured) {
@@ -1923,7 +2016,10 @@ function frame(now) {
       const d = Math.max(35, 20 / aspect)
       ship.model.position.set(
         0,
-        ((target.id === 'mars' ? -0.237 : -0.179) - 0.5 * touchdown + 0.003 * Math.sin(elapsed * 2)) * d,
+        ((target.id === 'mars' ? -0.237 : target.id === 'venus' ? -0.22 - 0.069 * nearby.radar : -0.179) -
+          0.5 * touchdown +
+          0.003 * Math.sin(elapsed * 2)) *
+          d,
         -d,
       )
       ship.model.rotation.set(
@@ -1963,7 +2059,7 @@ function frame(now) {
       surface ? (hover ? 102 : nearby.skimming ? 37 : 17) : 580 * spaceScale(),
       !!surface,
     )
-    radar(camera.position, yaw, target, nearby)
+    drawRadar(camera.position, yaw, target, nearby)
   }
 }
 // The shared flight link starts on the ordinary approach. The main
@@ -1972,7 +2068,12 @@ if (location.hash === '#jupiter') {
   target = byId.jupiter
   camera.position.copy(orbitPosition(target))
   dive()
-} else if (location.hash === '#enceladus' || location.hash === '#titan' || location.hash === '#mars') {
+} else if (
+  location.hash === '#enceladus' ||
+  location.hash === '#titan' ||
+  location.hash === '#mars' ||
+  location.hash === '#venus'
+) {
   target = byId[location.hash.slice(1)]
   camera.position.copy(orbitPosition(target))
   land(true)

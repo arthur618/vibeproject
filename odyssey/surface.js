@@ -1,3 +1,6 @@
+import { venusSky, venusAtmosphere } from './venus-clouds.js'
+import { venusRock } from './venus-geology.js'
+import { radarImage } from './venus-radar.js'
 import { martianWeather } from './mars-dust.js'
 import { martianRock } from './mars-geology.js'
 import { addTitanStorm, methaneSky } from './titan-storm.js'
@@ -155,7 +158,10 @@ function atmosphere(sky, top, haze, air, sun, grit, earth) {
       fragmentShader: `
       uniform sampler2D galaxy,grit;
       uniform vec3 topColor,haze,sun;
-      uniform float air,time,bolts,climb,seaLevel,polar;
+      #ifdef VENUS
+        uniform float radar;
+      #endif
+      uniform float air,time,climb,seaLevel,polar;
       #ifdef POLAR
         uniform vec3 moonDirection;
         ${polarGlow}
@@ -194,10 +200,6 @@ function atmosphere(sky, top, haze, air, sun, grit, earth) {
         c=mix(c,topColor*.34,clear*.71);
         c*=.26+.74*weather.y;
         c+=weather.z*vec3(.78,.87,1.)*(.38+cover);
-        if(bolts>.5&&weather.z>.01){
-          float flash=abs(d.x+.31+texture2D(grit,vec2(height*.037,.34)).r*.06);
-          c+=vec3(.81,.9,1.)*weather.z*exp(-flash*230.)*smoothstep(.03,.18,height)*(1.-smoothstep(.32,.54,height))*6.;
-        }
         float r=distance(d,sun);
         float shine=weather.y*(1.-storm*.89*air);
         c+=shine*vec3(1.,.76,.51)*(.008/(r*r+.005))*(air+.12);
@@ -225,7 +227,13 @@ function atmosphere(sky, top, haze, air, sun, grit, earth) {
         #ifdef TITAN
           c=titanSky(c,d);
         #endif
+        #ifdef VENUS
+          ${venusSky}
+        #endif
         c=mix(c,beyond(d),smoothstep(0.,.08,-d.y));
+        #ifdef VENUS
+          if(d.y<0.) c=mix(c,vec3(.002,.019,.046),radar);
+        #endif
         gl_FragColor=vec4(c,1.);
         #include <colorspace_fragment>
       }`,
@@ -237,6 +245,7 @@ function groundMaterial(shared, rock) {
   return new THREE.ShaderMaterial({
     uniforms: shared,
     defines: {
+      ...(shared.geology.value === 8 ? { VENUS: 1 } : {}),
       ...(shared.geology.value === 2 ? { MARS: 1 } : {}),
       ...(shared.geology.value === 6 ? { STRIPES: 1 } : {}),
       ...(rock ? { BOULDER: 1 } : {}),
@@ -267,6 +276,10 @@ function groundMaterial(shared, rock) {
       uniform float jetPower;
       uniform float climb,air,ice,scanRadius,earth,volcanic,time,seaLevel,polar,eruption;
       uniform vec4 relics[3];
+      #ifdef VENUS
+        uniform float radar;
+        uniform vec4 coverage;
+      #endif
       #ifdef MARS
         uniform vec4 columns[3];
       #endif
@@ -374,6 +387,9 @@ function groundMaterial(shared, rock) {
           light=mix(light,lunar,polar);
         }
         vec3 color=albedo*light*(.44+.56*shadow);
+        #ifdef VENUS
+          ${venusRock}
+        #endif
         #ifdef MARS
           ${martianRock}
           for(int i=0;i<3;i++){
@@ -425,6 +441,7 @@ function groundMaterial(shared, rock) {
         float gust=texture2D(grit,wp.xz*.00008+time*vec2(.001,.0001)).r;
         float fog=1.-exp(-dist*((.0015+air*.0025-earth*.00255)*(1.-.76*climb)+weather.x*weather.x*(air+.055)*(.013+.034*gust)));
         if(geology==2.) fog=1.-exp(-dist*(.0022+.011*weather.x*weather.x*(.66+.68*gust))*(1.-.76*climb));
+        if(geology==8.) fog=1.-exp(-dist*(.0023+.0058*weather.x*weather.x)*(1.-.35*climb));
         if(geology==7.) fog=1.-exp(-dist*(.0029+.0065*weather.x*weather.x)* (1.-.76*climb));
         fog=max(fog,smoothstep(355.,565.,dist));
         vec3 farTone=haze;
@@ -435,6 +452,9 @@ function groundMaterial(shared, rock) {
         #endif
         color=mix(color,farTone,fog*smoothstep(0.,mix(42.,11.,weather.x),dist));
         color*=1.-.14*cliff*seam*(1.-fog);
+        #ifdef VENUS
+          ${radarImage}
+        #endif
         #ifdef FJORD
           if(submerged>.001) color=submergedRock(color,wp,N);
         #endif
@@ -453,7 +473,7 @@ function radiance() {
   return texture(data, 128, THREE.RGBAFormat)
 }
 
-function beacon(site, map, rng) {
+function beacon(site, map, rng, venus) {
   const root = new THREE.Group()
   root.position.copy(site)
   const jewel = new THREE.Group()
@@ -501,7 +521,7 @@ function beacon(site, map, rng) {
       fragmentShader: `
       varying vec2 vUv;
       void main(){
-        gl_FragColor=vec4(1.,.72,.23,.61*pow(1.-vUv.y,2.));
+        gl_FragColor=vec4(${venus ? '0.,.88,1.,.94*(1.-vUv.y)' : '1.,.72,.23,.61*pow(1.-vUv.y,2.)'});
       }`,
     }),
   )
@@ -529,14 +549,18 @@ function beacon(site, map, rng) {
   root.add(sparks)
   return {
     root,
-    animate(t, scan) {
+    animate(t, scan, passive) {
+      if (venus) {
+        beam.scale.y = passive ? 0.24 : 1.5
+        beam.position.y = 11 * beam.scale.y
+      }
       jewel.position.y = 1.93 + 0.16 * Math.sin(t * 2)
       jewel.rotation.y = t * 1.1
       hoops[0].rotation.z = t * 0.89
       hoops[1].rotation.z = -t * 1.24
       sparks.rotation.y = t * 0.68
       sparks.position.y = 0.18 * Math.sin(t * 1.5)
-      beam.scale.x = beam.scale.z = scan ? 2.8 : 1
+      beam.scale.x = beam.scale.z = scan ? 2.8 : venus && !passive ? 1.65 : 1
       glow.material.opacity = 0.7 + 0.15 * Math.sin(t * 4)
       beam.material.depthTest = !scan
     },
@@ -607,6 +631,7 @@ export function createSurface(body, collected, sky, parentMesh, recovered = new 
   const [dark, light, hazeHex, topHex, air, gravity] = worlds[body.id] || worlds.moon
   const ice = ['europa', 'enceladus', 'titania', 'triton', 'pluto'].includes(body.id)
   const desert = ['mars', 'venus', 'titan'].includes(body.id)
+  const venus = body.id === 'venus'
   const titan = body.id === 'titan'
   const earth = body.id === 'earth'
   const io = body.id === 'io'
@@ -665,7 +690,9 @@ export function createSurface(body, collected, sky, parentMesh, recovered = new 
                 ? 6
                 : titan
                   ? 7
-                  : 0
+                  : venus
+                    ? 8
+                    : 0
   const chart = geology ? survey(relief) : null
 
   const sites = [
@@ -700,6 +727,13 @@ export function createSurface(body, collected, sky, parentMesh, recovered = new 
   for (const name of ['climb', 'low', 'high', 'seaLevel', 'geology', 'terrainChart'])
     dome.material.uniforms[name] = shared[name]
   const cycle = weatherCycle(body.id, scene, shared, dome.material, height)
+  if (venus) {
+    dome.material.defines.VENUS = 1
+    dome.material.uniforms.radar = shared.radar = { value: 0 }
+    shared.coverage = { value: new THREE.Vector4(0, 0, 0, 0) }
+  }
+  const clouds = venus ? venusAtmosphere(scene, shared) : null
+  let pan = 0
   const devils = mars ? martianWeather(scene, shared, height, winds) : null
   const updateStorm = titan ? addTitanStorm(scene, shared) : null
   if (titan) {
@@ -725,11 +759,11 @@ export function createSurface(body, collected, sky, parentMesh, recovered = new 
   const passage = outcrops(scene, body.id, height, cliffMat, cliffs)
   function floorAt(x, z) {
     const h = height(x, z)
-    return earth ? earthHeadlands(cliffs, x, z, h) : h
+    return earth || venus ? earthHeadlands(cliffs, x, z, h) : h
   }
   const map = radiance()
   const finds = earth ? salvageSites(scene, shared, relief, map, recovered) : null
-  const beacons = sites.map((s) => beacon(s, map, rng))
+  const beacons = sites.map((s) => beacon(s, map, rng, venus))
   beacons.forEach((b) => scene.add(b.root))
   const player = vec(0, height(0, 0), 0),
     v = vec(0, 0, 0)
@@ -762,7 +796,14 @@ export function createSurface(body, collected, sky, parentMesh, recovered = new 
     const surfacing = input.hover && underwater
     const hover = !!input.hover && !surfacing
     const advance = input.weatherCycle
-    const weather = cycle(dt, advance, (earth || io || jets || titan) && !!input.touring)
+    const weather = cycle(dt, advance, (earth || io || jets || titan || venus) && !!input.touring)
+    if (venus) {
+      const offset = (input.pan ?? 0) - pan
+      pan += Math.atan2(Math.sin(offset), Math.cos(offset)) * (1 - Math.exp(-dt * 3.3))
+      if (input.coverage) shared.coverage.value.fromArray(input.coverage)
+      shared.radar.value += clamp(Number(!!input.radar) - shared.radar.value, -dt * 2.1, dt * 2.1)
+      clouds(dt, weather)
+    }
     const vertical = hover ? clamp(input.vertical || 0, -1, 1) : 0
     if (hover && !vertical && Number.isFinite(input.setAltitude)) {
       clearance += clamp(clamp(input.setAltitude, 3, 260) - clearance, -dt * 66, dt * 66)
@@ -901,7 +942,7 @@ export function createSurface(body, collected, sky, parentMesh, recovered = new 
         : 0,
       1 - Math.exp(-dt * 4),
     )
-    const rise = glide(phase, yaw, clamp(pitch - tilt, -1.54, 1.54), floor, height)
+    const rise = glide(phase, yaw + pan, clamp(pitch - tilt, -1.54, 1.54), floor, height)
     cruiseFov = mix(cruiseFov, 66 + (boost ? 5 : 0), grip)
     const fov = cruiseFov + 8 * Math.sin(Math.PI * phase)
     if (camera.aspect !== aspect || Math.abs(camera.fov - fov) > 0.001) {
@@ -925,6 +966,8 @@ export function createSurface(body, collected, sky, parentMesh, recovered = new 
       upperFog.material.opacity =
         (0.18 + 0.64 * Math.max(shared.weather.value.x ** 2, localRain ** 2)) *
         (1 - 0.72 * shared.climb.value)
+    if (venus)
+      upperFog.material.opacity = (0.025 + 0.23 * shared.weather.value.x ** 2) * (1 - shared.radar.value)
     if (mars) upperFog.material.opacity = Math.min(0.78, upperFog.material.opacity + gust * 0.22)
     upperFog.visible = !underwater && upperFog.material.opacity > 0.01
     parent.position
@@ -960,7 +1003,7 @@ export function createSurface(body, collected, sky, parentMesh, recovered = new 
       b.root.visible = active && !underwater
       shared.relics.value[i].w = b.root.visible ? 1 : 0
       if (!active) continue
-      b.animate(time + i, scan)
+      b.animate(time + i, scan, hover && pinned < 0)
       const x = s.x - player.x,
         z = s.z - player.z
       const d = Math.hypot(x, z, s.y - observer.y)
@@ -992,6 +1035,7 @@ export function createSurface(body, collected, sky, parentMesh, recovered = new 
       clearance,
       descendingToLand: landing && !hover,
       weather,
+      radar: shared.radar?.value,
       localRain,
       dust,
       gust,

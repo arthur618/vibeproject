@@ -5,7 +5,7 @@ import { noise, hash } from './surface-terrain.js'
 // Layouts are authored in metres, with the first relic at (0, -21).
 const profiles = {
   mercury: ['scarp', 12, 16, 4],
-  venus: ['mesa', 26, 22, 4],
+  venus: ['basalt', 0, 0, 0],
   earth: ['ridge', 32, 21, 4],
   moon: ['rim', 10, 12, 2],
   mars: ['mesa', 20, 10, 5],
@@ -125,6 +125,56 @@ export function outcrops(scene, id, height, mat, obstacles) {
       spire(a + sign * r * 0.33, b - 2, r * 0.26, h * 0.82, sign * 2, 2)
     }
   }
+  if (id === 'venus') {
+    // Oblique fault blocks. The skirt is buried and the cap leans with
+    // the joint, leaving deep notches between slabs, never floating ledges.
+    const blocks = [
+      // east, south, half-length, half-width, rise, strike
+      [-35, -32, 23, 11, 23, 0.72],
+      [-26, -35, 13, 7, 11, 0.49],
+      [-51, -61, 25, 14, 32, -0.33],
+      [-41, -71, 19, 9, 19, -0.42],
+      [-61, -91, 16, 12, 12, -0.1],
+      [39, -49, 19, 13, 30, -0.36],
+      [41, -36, 20, 7, 16, -0.42],
+      [24, -39, 14, 6, 9, -0.2],
+      [32, -69, 16, 9, 21, -0.69],
+      [23, -85, 13, 8, 13, -0.76],
+      [14, -112, 11, 7, 7, -0.43],
+    ]
+    for (const [x, z, a, b, h, yaw] of blocks) {
+      const cy = Math.cos(yaw),
+        sy = Math.sin(yaw)
+      const hull = Array.from({ length: 12 }, (_, i) => ({
+        nx: Math.cos((tau * i) / 12),
+        nz: Math.sin((tau * i) / 12),
+        limit: 0,
+      }))
+      const block = { x, z, r: b, h, hull, top: -Infinity, basalt: true }
+      const base = height(x, z)
+      const tilt = 0.18 + hash(x, z) * 0.32
+      const profile = [-0.44, 0.13, 0.39, 0.49, 0.52, 0.77, 0.91, 0.98, 1]
+      sweep(profile.length - 1, 18, (t, c, s) => {
+        const u = profile[Math.round(t * (profile.length - 1))]
+        const corner = 1 + 0.19 * (1 - Math.abs(c * c - s * s))
+        const fault = noise(6 * c + x, 4 * s + u)
+        const edge = noise(8 * c + x, 7 * s + u * 9)
+        const notch = u === 0.49 ? 0.09 : 0
+        const w = t === 1 ? 0 : corner * (1.01 - 0.24 * Math.max(u, 0) + 0.21 * fault + 0.12 * edge - notch)
+        const along = a * (w * c + tilt * Math.max(0, u))
+        const across = b * w * s
+        const px = x + cy * along - sy * across
+        const pz = z + sy * along + cy * across
+        const crown = t === 1 ? 0 : 0.13 * (edge - 0.5) + 0.14 * (fault - 0.5) + 0.16 * c * w
+        const y = u < 0 ? Math.min(base + u * h, height(px, pz) - 4) : base + h * (u + crown)
+        for (const e of hull)
+          e.limit = Math.max(e.limit, (px - x) * e.nx + (pz - z) * e.nz + 0.3)
+        block.top = Math.max(block.top, y)
+        return [px, y, pz]
+      })
+      obstacles.push(block)
+    }
+  }
   if (id === 'titan') arch(26, -47, 13.5, 12, -0.36)
   if (id === 'mars') arch(-5, -57, 18, 28, 0.16)
   if (id === 'europa') arch(-22, -43, 11, 12, 0.29)
@@ -173,6 +223,14 @@ export function outcrops(scene, id, height, mat, obstacles) {
 // heights. Keep a short margin for a skimmer crossing between frames.
 export function earthHeadlands(cliffs, x, z, floor) {
   for (const rock of cliffs) {
+    if (rock.basalt) {
+      // A short ramp around the same footprint used by walking collision.
+      let outside = 0
+      for (const e of rock.hull)
+        outside = Math.max(outside, e.nx * (x - rock.x) + e.nz * (z - rock.z) - e.limit)
+      floor = Math.max(floor, rock.top - 4 * outside)
+      continue
+    }
     const front = rock.front - 1.3 * z
     if (floor >= rock.top || floor >= front) continue
     const dx = x - rock.tip,

@@ -6,6 +6,7 @@ const smooth = THREE.MathUtils.smoothstep
 // a compact contact shadow at the base. No per-frame shadow pass is needed.
 export function scatter(scene, mat, height, shared, sites, ice, earth, texture) {
   if (earth) floes(scene, height, shared)
+  const basalt = height.venus
   const size = 768,
     density = size / 264,
     shade = new Uint8Array(size * size).fill(255)
@@ -40,11 +41,13 @@ export function scatter(scene, mat, height, shared, sites, ice, earth, texture) 
   for (let family = 0; family < (earth ? 5 : 4); family++) {
     const shards = ice && family < 2,
       grass = family === 4
-    const geometry = grass
-      ? blades()
-      : shards
-        ? new THREE.CylinderGeometry(0.4, 1, 2, 5, 1).toNonIndexed()
-        : new THREE.IcosahedronGeometry(1, family === 0 ? 1 : 0)
+    const geometry = basalt
+      ? new THREE.CylinderGeometry(0.84, 1, 2, 7 - family, 1).toNonIndexed()
+      : grass
+        ? blades()
+        : shards
+          ? new THREE.CylinderGeometry(0.4, 1, 2, 5, 1).toNonIndexed()
+          : new THREE.IcosahedronGeometry(1, family === 0 ? 1 : 0)
     const p = geometry.attributes.position
     if (!grass)
       for (let i = 0; i < p.count; i++) {
@@ -52,7 +55,8 @@ export function scatter(scene, mat, height, shared, sites, ice, earth, texture) 
           y = p.getY(i),
           z = p.getZ(i)
         const scale = 0.69 + 0.53 * noise(8 * x + 3 * y, 6 * z + family)
-        p.setXYZ(i, x * scale, (y + 0.09 * x) * scale, z * scale)
+        if (basalt) p.setXYZ(i, x * scale + y * 0.11, y + 0.23 * x, z * scale)
+        else p.setXYZ(i, x * scale, (y + 0.09 * x) * scale, z * scale)
       }
     if (!grass) geometry.computeVertexNormals()
     families.push({
@@ -77,7 +81,21 @@ export function scatter(scene, mat, height, shared, sites, ice, earth, texture) 
     for (let k = 0; k < count; k++) {
       const x = (i + rng() - 0.5) * 32,
         z = (j + rng() - 0.5) * 32
-      const y = height(x, z)
+      if (basalt && noise(x / 7, z / 7) < 0.35 + family * 0.086) continue
+      let y = height(x, z)
+      if (basalt) {
+        // Seat low fragments on the actual near-grid triangles. Avoid
+        // perching them along the steep leading edges of the lava domes.
+        if (y > 15) continue
+        const u = Math.floor(x),
+          v = Math.floor(z)
+        const upper = x - u + z - v > 1
+        const base = upper ? height(u + 1, v + 1) : height(u, v)
+        const a = height(u + 1, v) - base,
+          b = height(u, v + 1) - base
+        if (Math.abs(a) + Math.abs(b) > 0.53) continue
+        y = base + (upper ? a * (1 - z + v) + b * (1 - x + u) : a * (x - u) + b * (z - v))
+      }
       if (y < shared.seaLevel.value - 0.32) continue
       if (grass && (y < -0.75 || y > 8 || noise(x * 0.29, z * 0.29) < 0.37)) continue
       // Keep the steep rock faces clear of loose pebbles.
@@ -109,10 +127,11 @@ export function scatter(scene, mat, height, shared, sites, ice, earth, texture) 
           sites.some((s) => (x - s.x) ** 2 + (z - s.z) ** 2 < (w + 3.4) ** 2))
       )
         continue
-      const h = w * (0.41 + rng() * 0.74) * (shards ? 2.1 : 1)
+      const h = basalt ? w * (0.18 + rng() * 0.19) : w * (0.41 + rng() * 0.74) * (shards ? 2.1 : 1)
       obj.position.set(x, y - w * (grass ? 0.03 : 0.11), z)
       obj.scale.set(w, h, w * (0.58 + rng() * 0.74))
-      obj.rotation.set((rng() - 0.5) * 0.62, rng() * Math.PI * 2, (rng() - 0.5) * 0.56)
+      if (basalt) obj.rotation.set((rng() - 0.5) * 0.19, 0.45 + rng() * 0.9, (rng() - 0.5) * 0.27)
+      else obj.rotation.set((rng() - 0.5) * 0.62, rng() * Math.PI * 2, (rng() - 0.5) * 0.56)
       obj.updateMatrix()
       mesh.setMatrixAt(used, obj.matrix)
       mesh.setColorAt(used, tint.setScalar(0.49 + rng() * 0.74))
