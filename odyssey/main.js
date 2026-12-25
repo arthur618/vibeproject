@@ -1,3 +1,4 @@
+import { tours, startTour } from './surface-tour.js'
 import { createPassage } from './passage.js'
 import * as T from 'three'
 import {
@@ -133,6 +134,7 @@ document.addEventListener('visibilitychange', () => {
 let target = byId.sun,
   hover = false,
   targetClearance = null,
+  tour = null,
   weatherCycle = false,
   surface = null,
   descent = null,
@@ -212,6 +214,8 @@ function depart() {
     descent = null
   }
   if (surface) {
+    tour = null
+    $('beaconPin').hidden = true
     surface.dispose()
     surface = nearby = null
     document.body.classList.remove('hovering')
@@ -281,6 +285,7 @@ function returnToOrbit() {
   else if (descent) transitions(depart)
 }
 function beginPassage(ascending) {
+  tour = null
   busy = true
   warp = null
   keys.clear()
@@ -418,7 +423,12 @@ function action() {
       notice('收集成功 · ' + relic(target, id) + reward)
     } else {
       scan = 2.6
-      notice('遗物信号 · ' + Math.ceil(nearby.distance) + ' m　' + directionText())
+      notice(
+        '遗物信号 · ' +
+          Math.ceil(nearby.distance) +
+          ' m　' +
+          (hover && nearby.horizontal < 4 ? '按 V 降落收集' : directionText()),
+      )
     }
   } else if (!inOrbit()) navigate(target)
   else if (target.region) land()
@@ -430,10 +440,27 @@ function directionText() {
     ? '正前方'
     : (a < 0 ? '← 左转 ' : '右转 → ') + Math.round((Math.abs(a) * 180) / PI) + '°'
 }
+function toggleTour() {
+  const plan = tours[target.id]
+  if (!surface || !plan || busy || dialog.open) return
+  if (tour) {
+    tour = null
+    notice('已切回手动驾驶')
+  } else {
+    hover = true
+    targetClearance = null
+    $('tour').style.setProperty('--travel', '0%')
+    tour = startTour(target.id)
+    notice(plan.title + ' · 移动或拖动视角即可接管')
+  }
+  groundHUD()
+}
+$('tour').onclick = toggleTour
 function lift() {
   if (busy || warp || descent) return
   if (surface) {
     targetClearance = null
+    tour = null
     hover = !hover
     pitch = bank = 0
     notice(hover ? 'E 上升，Q 下降，H 一键俯瞰' : '正在着陆 · 靠近信标后按 F 收集')
@@ -445,6 +472,7 @@ function lift() {
 }
 function changeAltitude() {
   if (!surface || !hover || busy || dialog.open) return
+  tour = null
   targetClearance = (targetClearance ?? nearby.clearance) > 90 ? 17 : 240
   pitch = 0
   notice(targetClearance === 240 ? '升至 240 m · 俯瞰地貌' : '回到 17 m · 低空巡航')
@@ -452,11 +480,21 @@ function changeAltitude() {
 $('summit').onclick = changeAltitude
 function align() {
   if (!surface || nearby.index < 0 || busy) return
+  tour = null
+  if (nearby.pinned) {
+    nearby = surface.update(0, { yaw, pitch, aspect, hover, pin: -1 })
+    notice('已解除锁定 · 追踪最近遗物')
+    return
+  }
   yaw += nearby.bearing
   pitch = hover ? clamp(nearby.aimPitch, -1.5, 1.5) : 0
-  nearby = surface.update(0, { yaw, pitch, aspect, hover })
+  nearby = surface.update(0, { yaw, pitch, aspect, hover, pin: nearby.index })
   scan = 2.6
-  notice('已对准最近遗物 · ' + Math.ceil(nearby.distance) + ' m' + (hover ? '　按 V 降落收集' : ''))
+  notice(
+    '已锁定 · ' +
+      relic(target, nearby.index) +
+      (hover ? '　平距 ' + Math.ceil(nearby.horizontal) + ' m' : ''),
+  )
 }
 function photo() {
   document.body.classList.toggle('photo')
@@ -591,7 +629,7 @@ function panel(type) {
       <div class="option"><label for="quality">渲染精度</label><select id="quality"><option value="auto">自适应</option><option value="high">高清</option><option value="low">流畅</option></select></div>
       <div class="option"><label for="volume">音乐音量</label><input type="range" min="0" max="1" step=".01" id="volume"></div>
       <div class="option"><span>回到太阳起点，保留藏品</span><button id="home">返回起点</button></div>
-      <p>飞行 · W / S 前进和倒退，A / D 转向，方向键调整航向，Shift 加力，空格制动。巡航时按 F 取消。<br>地表 · V 起降，E 爬升，Q 下降，松开保持离地高度。H 切换高低空。T 切换天气或光照，B 对准遗物。WASD 移动，拖动视角，Shift 奔跑，空格跳跃。F 扫描，在 5 米内按 F 收集，R 返回飞船。<br>触屏 · 左摇杆移动，拖动画面转向，长按双箭头加速。<br>快捷键 · P 隐藏或显示界面，M 星图，J 藏品，Esc 暂停或关闭。</p>
+      <p>飞行 · W / S 前进和倒退，A / D 转向，方向键调整航向，Shift 加力，空格制动。巡航时按 F 取消。<br>地表 · V 起降，E 爬升，Q 下降，松开保持离地高度。H 切换高低空。T 切换天气或光照，B 对准并锁定遗物，再按解除。火星、月球和木卫二按 L 自动巡游，移动或拖动画面即可接管。WASD 移动，拖动视角，Shift 奔跑，空格跳跃。F 扫描，在 5 米内按 F 收集，R 返回飞船。<br>触屏 · 左摇杆移动，拖动画面转向，长按双箭头加速。<br>快捷键 · P 隐藏或显示界面，M 星图，J 藏品，Esc 暂停或关闭。</p>
       <p>深部 · W / S 下潜与上浮，左右转向。按住空格保持深度平飞，Q / E 单独升降。升至顶部持续上浮可返航。点击右侧层位自动前往，F 采样，R 返航。</p>
       <p>星体内部采用简化模型，飞船耐压与地层穿透为科幻设定。为便于探索，薄层在航程中会放大，深度按模型换算。藏品与采样保存在本机浏览器中。</p>
       <p><a href="SCIENCE.md" target="_blank" rel="noopener">科学资料与模型说明</a></p>
@@ -663,6 +701,7 @@ addEventListener('keydown', (e) => {
     panel('settings')
   }
   if (e.code === 'KeyP') photo()
+  if (e.code === 'KeyL') toggleTour()
   if (e.code === 'KeyV') lift()
   if (e.code === 'KeyH' && surface) changeAltitude()
   if (e.code === 'KeyT' && surface) weatherCycle = true
@@ -686,6 +725,7 @@ canvas.onpointerdown = (e) => {
 }
 canvas.onpointermove = (e) => {
   if (drag?.id !== e.pointerId || warp || busy) return
+  tour = null
   const s = 2.8 / Math.max(570, innerHeight)
   yaw += (e.clientX - drag.x) * s
   pitch = clamp(pitch - (e.clientY - drag.y) * s, -1.52, 1.52)
@@ -875,6 +915,26 @@ function groundHUD() {
   label('weatherText', nearby.weather)
   label('height', '离地 ' + Math.max(0, Math.round(nearby.altitude)) + ' m')
   $('align').hidden = nearby.index === -1
+  label('alignText', nearby.pinned ? '解除锁定' : '对准锁定')
+  const plan = tours[target.id]
+  $('tour').hidden = !plan
+  if (plan) {
+    label('tourText', tour ? '手动接管' : plan.title)
+    $('tour').classList.toggle('active', !!tour)
+  }
+  const pin = $('beaconPin')
+  pin.hidden = true
+  if (nearby.pinned && nearby.distance > 5) {
+    surface.camera.updateMatrixWorld()
+    scratch.copy(nearby.site)
+    scratch.y += 1.6
+    scratch.project(surface.camera)
+    if (scratch.z >= -1 && scratch.z <= 1 && Math.abs(scratch.x) < 0.94 && Math.abs(scratch.y) < 0.9) {
+      pin.style.left = 50 + 50 * scratch.x + '%'
+      pin.style.top = 50 - 50 * scratch.y + '%'
+      pin.hidden = false
+    }
+  }
   const climbing = nearby.climbRate > 2
   const diving = nearby.climbRate < -2
   if (hover) {
@@ -894,13 +954,32 @@ function groundHUD() {
         : nearby.altitude < 9
           ? '贴地飞行'
           : '低空穿行'
-  label('mode', scan > 0 ? '扫描中' : hover ? flying : nearby.descendingToLand ? '自动降落' : '地表探索')
+  label(
+    'mode',
+    tour
+      ? tours[target.id].title
+      : scan > 0
+        ? '扫描中'
+        : hover
+          ? flying
+          : nearby.descendingToLand
+            ? '自动降落'
+            : '地表探索',
+  )
   label('caption', target.name + ' · ' + target.region)
   label('name', '遗物 ' + sets[target.id].size + ' / 3')
   label('en', '')
   const done = nearby.index === -1
-  label('kind', done ? '探索完成' : directionText())
-  label('distance', done ? '已集齐' : Math.ceil(nearby.distance) + ' m')
+  label('kind', done ? '探索完成' : hover && nearby.horizontal < 4 ? '正下方' : directionText())
+  const airborne = hover || nearby.descendingToLand
+  label(
+    'distance',
+    done
+      ? '已集齐'
+      : airborne
+        ? '平距 ' + Math.ceil(nearby.horizontal) + ' m'
+        : Math.ceil(nearby.distance) + ' m',
+  )
   if (done) button('返回轨道', 'take')
   else if (nearby.distance <= 5) button('收集遗物', 'gem')
   else button('扫描遗物', 'scan')
@@ -936,7 +1015,7 @@ function frame(now) {
   adaptiveResolution(
     now,
     dt,
-    passage ? !passage.paused : warp || drag || forward || right || scan > 0 || keys.size,
+    passage ? !passage.paused : warp || tour || drag || forward || right || scan > 0 || keys.size,
   )
   renderer.clear()
   if (passage) {
@@ -979,15 +1058,40 @@ function frame(now) {
     if (hover) yaw += right * dt * 1.43
     const vertical = down('KeyE') - down('KeyQ')
     if (vertical) targetClearance = null
+    if (
+      tour &&
+      (vertical ||
+        forward ||
+        right ||
+        boost ||
+        down('Space') ||
+        down('ArrowUp') ||
+        down('ArrowDown') ||
+        down('ArrowLeft') ||
+        down('ArrowRight'))
+    ) {
+      tour = null
+      notice('已切回手动驾驶')
+    }
+    const guide = tour?.(dt, nearby, yaw, pitch)
+    if (guide) {
+      yaw = guide.yaw
+      pitch = guide.pitch
+      $('tour').style.setProperty('--travel', guide.progress + '%')
+      if (guide.done) {
+        tour = null
+        notice('已到达观景点 · 恢复手动驾驶')
+      }
+    }
     const landing = nearby.descendingToLand
     nearby = surface.update(dt, {
       yaw,
       pitch,
       hover,
       vertical,
-      setAltitude: targetClearance,
+      setAltitude: guide?.clearance ?? targetClearance,
       weatherCycle,
-      forward,
+      forward: guide?.forward ?? forward,
       right: hover ? 0 : right,
       boost,
       jump: down('Space'),
@@ -1003,7 +1107,7 @@ function frame(now) {
     if (hover || nearby.descendingToLand) {
       const verticalTilt = clamp(nearby.climbRate / 55, -1, 1)
       const touchdown = hover ? 0 : 1 - T.MathUtils.smoothstep(nearby.altitude, 1, 11)
-      bank = damp(bank, right * 0.42, 5, dt)
+      bank = damp(bank, (guide?.turn ?? right) * 0.42, 5, dt)
       const d = Math.max(35, 20 / aspect)
       ship.model.position.set(0, (-0.179 - 0.5 * touchdown + 0.003 * Math.sin(elapsed * 2)) * d, -d)
       ship.model.rotation.set(0.28 + speed * 0.001 + verticalTilt * 0.27, -bank * 0.32, -bank)

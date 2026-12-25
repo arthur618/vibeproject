@@ -11,7 +11,8 @@ registerHooks({
   },
 })
 const { createSurface } = await import('../surface.js')
-const { Texture } = await import('three')
+const { tours, startTour } = await import('../surface-tour.js')
+const { Raycaster, Texture } = await import('three')
 const sky = new Texture()
 const ids = [
   'mercury',
@@ -29,6 +30,40 @@ const ids = [
   'triton',
   'pluto',
 ]
+// A still image can miss a split-second collision. Test every segment
+// of the camera path through the solid arch, including at the dt ceiling.
+for (const id of ['mars', 'europa']) {
+  for (const dt of [1 / 30, 0.08]) {
+    const site = createSurface({ id }, new Set(), sky)
+    const rocks = site.scene.getObjectByName('outcrops')
+    const ray = new Raycaster()
+    const guide = startTour(id)
+    let yaw = 0,
+      pitch = 0
+    let state = site.update(0, { hover: true, approach: 1 })
+    state = site.update(0, { hover: true })
+    for (let n = 0; n < 180 && state.z > -88; n++) {
+      const old = site.camera.position.clone()
+      const controls = guide(dt, state, yaw, pitch)
+      yaw = controls.yaw
+      pitch = controls.pitch
+      state = site.update(dt, {
+        hover: true,
+        forward: controls.forward,
+        yaw,
+        pitch,
+        setAltitude: controls.clearance,
+      })
+      ray.ray.origin.copy(old)
+      ray.ray.direction.subVectors(site.camera.position, old).normalize()
+      ray.far = old.distanceTo(site.camera.position)
+      assert.equal(ray.intersectObject(rocks, false).length, 0, id + ' crossed arch mesh')
+    }
+    assert.ok(state.z <= -88, id + ' failed to clear gate')
+    site.dispose()
+    console.log('PASS arch', id, dt)
+  }
+}
 for (const id of ids) {
   const found = new Set()
   const site = createSurface({ id }, found, sky)
@@ -36,6 +71,22 @@ for (const id of ids) {
     const cycle = Array.from({ length: 4 }, () => site.update(1 / 30, { weatherCycle: true }).weather)
     assert.equal(new Set(cycle).size, 3, id)
     assert.equal(cycle[0], cycle[3], id)
+    // Hold ground position through a vertical climb. A lock follows the
+    // same beacon even after crossing into another beacon's search area.
+    const low = site.update(0, { hover: true, approach: 1 })
+    assert.equal(low.index, 0)
+    for (let step = 0; step < 64; step++) {
+      const high = site.update(0.08, { hover: true, setAltitude: 260 })
+      assert.equal(high.index, low.index, id + ' vertical target')
+      assert.equal(high.horizontal, 21)
+    }
+    const pin = site.update(0, { hover: true, pin: 1 })
+    assert.equal(pin.index, 1)
+    assert.ok(pin.pinned)
+    for (let n = 0; n < 90; n++) assert.equal(site.update(0.08, {}).index, 1)
+    const unlock = site.update(0, { pin: -1 })
+    assert.equal(unlock.index, 0)
+    assert.ok(!unlock.pinned)
     let yaw = 0
     for (let i = 0; i < 3; i++) {
       let signal = site.update(0, { yaw })
@@ -45,9 +96,45 @@ for (const id of ids) {
           signal = site.update(1 / 30, { forward: 1, yaw, boost: true, jump: n % 52 === 0 })
       }
       assert.ok(signal.distance < 4.9, id + ' relic ' + i)
+      site.update(0, { pin: signal.index })
       found.add(signal.index)
+      assert.ok(!site.update(0, {}).pinned)
     }
     assert.equal(site.update(0, {}).index, -1, id)
+    if (tours[id]) {
+      // Start away from camp with an arbitrary heading and all relics gone.
+      let state = site.update(0, { hover: true, yaw })
+      let pitch = 0
+      const guide = startTour(id)
+      const dt = 0.05
+      let finished = false
+      let minAltitude = Infinity
+      let lastProgress = -1
+      for (let step = 0; step < 850; step++) {
+        const control = guide(dt, state, yaw, pitch)
+        assert.ok(control.progress >= lastProgress)
+        lastProgress = control.progress
+        yaw = control.yaw
+        pitch = control.pitch
+        state = site.update(dt, {
+          yaw,
+          pitch,
+          hover: true,
+          forward: control.forward,
+          setAltitude: control.clearance,
+        })
+        minAltitude = Math.min(minAltitude, state.altitude)
+        if (control.done) {
+          assert.equal(control.progress, 100)
+          const [x, north, h] = tours[id].path.at(-1)
+          assert.ok(Math.hypot(x - state.x, north + state.z) < 6 && Math.abs(h - state.altitude) < 3)
+          console.log('TOUR', id, step * dt, 's, minimum clearance', minAltitude.toFixed(1))
+          finished = true
+          break
+        }
+      }
+      assert.ok(finished, id + ' tour never completed')
+    }
     if (id === 'mars' || id === 'titan') {
       let status
       for (let step = 0; step < 100; step++) {

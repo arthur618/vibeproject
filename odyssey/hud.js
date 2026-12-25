@@ -140,7 +140,7 @@ export function radar(position, yaw, target, nearest) {
     c.fill()
   }
   if (nearest) {
-    if (nearest.index !== -1) dot(nearest.bearing, Math.min(160, nearest.distance * 2.2 + 20), '#ffce73', 8)
+    if (nearest.index !== -1) dot(nearest.bearing, Math.min(160, nearest.horizontal * 2.2 + 20), '#ffce73', 8)
   } else
     for (const w of worlds) {
       const p = w.pos.clone().sub(position),

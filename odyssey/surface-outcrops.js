@@ -120,7 +120,9 @@ export function outcrops(scene, id, height, mat, obstacles) {
   geo.setIndex(faces)
   geo.computeVertexNormals()
   mat.side = THREE.DoubleSide
-  scene.add(new THREE.Mesh(geo, mat))
+  const rock = new THREE.Mesh(geo, mat)
+  rock.name = 'outcrops'
+  scene.add(rock)
   return passage
 }
 

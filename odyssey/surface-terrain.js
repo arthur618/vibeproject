@@ -17,13 +17,106 @@ export function noise(x, z) {
   return mix(mix(hash(i, j), hash(i + 1, j), x), mix(hash(i, j + 1), hash(i + 1, j + 1), x), z)
 }
 
+// The same height field drives the mesh, landing gear, rocks and relics.
+// Keep the large silhouettes independent of the generic mountain generator.
+function bowl(distance, radius) {
+  const d = distance / radius
+  if (d >= 1.34) return 0
+  const wall = smooth(d, 0.53, 0.99)
+  const lip = smooth(d, 0.83, 1) * (1 - smooth(d, 1, 1.34))
+  return radius * (0.17 * lip - 0.255 * (1 - wall))
+}
+
+function lunarBasin(x, z, n) {
+  // Impact and three smaller neighbours, with a broken central uplift.
+  const u = x - 28,
+    v = z + 272
+  const d = Math.sqrt(u * u + v * v)
+  const rubble = n(18) * 6 + n(7) * 2
+  let h = bowl(d + rubble, 103)
+  if (d < 52) {
+    const peak = Math.max(
+      45 - 1.43 * d,
+      29 - 1.33 * Math.sqrt((u - 18) ** 2 + (v + 7) ** 2),
+      25 - 1.1 * Math.sqrt((u + 15) ** 2 + (v - 9) ** 2),
+    )
+    h += Math.max(0, peak + rubble)
+  }
+  h += bowl(Math.sqrt((x + 145) ** 2 + (z + 223) ** 2) + rubble * 0.55, 56)
+  h += bowl(Math.sqrt((x - 173) ** 2 + (z + 151) ** 2) + rubble * 0.5, 47)
+  h += bowl(Math.sqrt((x + 34) ** 2 + (z + 103) ** 2) + rubble * 0.32, 30)
+  // Jittered satellite craters fit entirely inside their cells. Stagger
+  // rows and leave the large basin floor relatively free of impacts.
+  const j = Math.round(z / 98)
+  const row = x + 73 * hash(j, 313)
+  const i = Math.round(row / 98)
+  const a = row - i * 98 + (hash(i, j) - 0.5) * 30
+  const b = z - j * 98 + (hash(i + 51, j) - 0.5) * 30
+  h += bowl(Math.sqrt(a * a + b * b), 9 + hash(i, j + 38) * 16) * smooth(d, 68, 115)
+  return h + n(79) * 6 + rubble * (0.4 + smooth(h, 0, 12))
+}
+
+function europaRifts(x, z, n) {
+  // Two compression ridges frame a sunken, navigable lane. Transverse
+  // fractures cut across older belts without filling the main trench.
+  const s = z + 85
+  const rough = n(13) * 2 + n(36) * 4
+  const offset = x - 0.15 * s - 15 * Math.sin(s / 70) + rough
+  const outer = smooth(Math.abs(offset), 43, 135)
+  const warp = offset + outer * (76 * n(183) + 16 * Math.sin((s + x) / 95))
+  const d = Math.abs(warp - 192 * Math.round(warp / 192)) / (1 + outer * n(123) * 0.72)
+  const cross = z + 0.55 * x + 21 * Math.sin(x / 97) + rough - 7
+  const band = Math.round(cross / 153)
+  const bend = (hash(band, 93) - 0.5) * 43 * Math.sin(x / 74) + 26 * n(95)
+  const e = Math.abs(cross - 153 * band + bend) / (0.56 + 0.76 * hash(band, 104))
+  const taper = smooth(n(118), -0.31, -0.01)
+  const strength = 1 - outer * smooth(n(134), 0.02, 0.41)
+  const bank = strength * smooth(d, 8, 21) * (1 - smooth(d, 21, 42))
+  const seam = taper * smooth(e, 4, 13) * (1 - smooth(e, 13, 28))
+  const fissure = strength * (1 - smooth(d, 5, 18))
+  const split = taper * (1 - smooth(e, 2, 11))
+  return (
+    bank * (12 + 8 * n(24) + rough) * (1 - split) +
+    seam * (7 + rough) * (1 - fissure) -
+    Math.max(fissure * 19, split * 10) +
+    4 * n(63)
+  )
+}
+
+function marsChasm(x, z, n) {
+  const meander = 48 * Math.sin((z + 60) / 61) * smooth(-z, 65, 135)
+  // A distributary forks around an isolated tableland east of the channel.
+  const tributary = x - 121 - Math.sin((z + 176) / 42) * 54
+  const banks = Math.min(Math.abs(x - meander), Math.abs(tributary) + 8)
+  const cut = banks + n(49) * 18 + n(15) * 6 + n(5) * 1.7
+  const shelf = 14 * smooth(cut, 26, 39) + 21 * smooth(cut, 44, 56) + 18 * smooth(cut, 61, 72)
+  // Eroded passes and detached mesas continue beyond the main canyon.
+  const exterior = smooth(banks, 90, 182)
+  const plateau = n(101) + 0.23 * n(34)
+  return (
+    mix(shelf, 18 + 22 * smooth(plateau, -0.27, -0.1) + 29 * smooth(plateau, 0.01, 0.16), exterior) +
+    smooth(cut, 29, 66) * (n(53) * 10 + n(13) * 3) -
+    8 * (1 - smooth(cut, 11, 32))
+  )
+}
+
 export function landform(seed, ice, desert, seaLevel, id) {
-  return function height(x, z) {
+  const feature =
+    id === 'moon' ? lunarBasin : id === 'mars' ? marsChasm : id === 'europa' ? europaRifts : null
+  return function height(x, z, coarse = false) {
     const n = (s) => noise(x / s + seed, z / s - seed) - 0.5
     const r = Math.sqrt(x * x + z * z)
+    // The 10 m horizon samples omit grain and small ripples.
+    if (coarse && feature) return smooth(r, 69, 98) * feature(x, z, n)
     let h = n(30) * 7 + n(11) * 2 + n(4) * 0.54 + n(1.5) * 0.19
     if (desert) h += Math.sin(x * 0.55 + z * 0.22 + n(9) * 1.8) * 0.18
     if (ice) h += Math.abs(n(14)) * 2.7
+    if (feature) {
+      const apron = smooth(Math.abs(x) + Math.max(0, z, -z - 23), 2, 17)
+      // Leave the camp and arch footings intact as the new relief opens up.
+      const weight = smooth(r, 69, 98)
+      return h * (0.2 + apron * 0.8 - weight * 0.43) + weight * feature(x, z, n)
+    }
     if (!ice && !desert && id !== 'earth') {
       const i = Math.round(x / 60),
         j = Math.round(z / 60)
@@ -48,11 +141,11 @@ export function landform(seed, ice, desert, seaLevel, id) {
       h += 0.8 - 5.9 * bay * (1 - cape) * (1 - smooth(r, 78, 125))
     }
     if (seaLevel > -999) h -= smooth(r, 90, 163) * (id === 'earth' ? 10 : 16)
-    if (id === 'mars' || id === 'titania') {
+    if (id === 'titania') {
       const cut = Math.abs(x * 0.89 + n(63) * 36 + Math.sin(z * 0.021) * 21)
       h += smooth(cut, 31, 46) * (19 + n(16) * 7 + Math.cos(z * 0.23) * 1.6)
     }
-    if (id === 'europa' || id === 'enceladus') {
+    if (id === 'enceladus') {
       const crack = Math.abs(Math.sin(x * 0.069 + z * 0.047 + n(47) * 1.4))
       h += smooth(r, 18, 32) * (1 - smooth(crack, 0.04, 0.33)) * (4 + 5 * n(11))
     }
@@ -62,6 +155,38 @@ export function landform(seed, ice, desert, seaLevel, id) {
     h += smooth(r, 72, 173) * (ridge * ridge * 31 + 15 * n(23) + 7 * n(10) + 3 * n(4))
     return h + smooth(r, 180, 400) * (45 * (1 - 2 * Math.abs(n(146))) ** 2 + 33 * n(219))
   }
+}
+
+// A rolling 64 KiB height map carries the real terrain into the high-flight
+// horizon shader. Crossing 40 m ordinarily replaces just four edge columns.
+export function survey(height) {
+  const data = new Uint8Array(256 * 256)
+  const map = new THREE.DataTexture(data, 256, 256, THREE.RedFormat)
+  map.wrapS = map.wrapT = THREE.RepeatWrapping
+  map.magFilter = THREE.LinearFilter
+  map.minFilter = THREE.LinearMipMapLinearFilter
+  map.generateMipmaps = true
+  let left = Infinity,
+    top = Infinity
+  function refresh(x, z) {
+    const u = Math.round(x / 40) * 4 - 128,
+      v = Math.round(z / 40) * 4 - 128
+    if (u === left && v === top) return
+    for (let j = v; j < v + 256; j++) {
+      const overlap = j >= top && j < top + 256
+      for (let i = u; i < u + 256; i++) {
+        if (overlap && i >= left && i < left + 256) {
+          i = left + 255
+          continue
+        }
+        data[(j & 255) * 256 + (i & 255)] = Math.round((height(i * 10, j * 10, true) + 40) * 2)
+      }
+    }
+    left = u
+    top = v
+    map.needsUpdate = true
+  }
+  return { map, refresh }
 }
 
 // Each tile owns its geometry. Quadtree leaves remain anchored in world space,
@@ -86,9 +211,14 @@ function topology(width) {
   return idx
 }
 const closeGrid = topology(27),
-  farGrid = topology(19)
-function tile(x, z, step, height, mat) {
-  const count = step < 4 ? cells : 16
+  farGrid = topology(19),
+  basinGrid = topology(35)
+function tile(x, z, step, height, mat, detailed) {
+  // Keep valleys and crater rings sampled across the 240 m flight view.
+  let grid = step < 4 ? closeGrid : farGrid
+  if (detailed && step === 4) grid = closeGrid
+  if (detailed && step === 8) grid = basinGrid
+  const count = grid === basinGrid ? 32 : grid === closeGrid ? cells : 16
   const width = count + 3
   const stride = (cells * step) / count
   const geo = new THREE.BufferGeometry()
@@ -104,7 +234,7 @@ function tile(x, z, step, height, mat) {
       pos[3 * k + 2] = v
     }
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3))
-  geo.setIndex(new THREE.BufferAttribute(step < 4 ? closeGrid : farGrid, 1))
+  geo.setIndex(new THREE.BufferAttribute(grid, 1))
   // A centred height gradient uses the border samples once on each side.
   for (let j = 1; j < width - 1; j++)
     for (let i = 1; i < width - 1; i++) {
@@ -134,13 +264,14 @@ function tile(x, z, step, height, mat) {
   return new THREE.Mesh(geo, mat)
 }
 
-export function landscape(scene, height, mat) {
+export function landscape(scene, height, mat, chart) {
   const tiles = new Map()
   let oldX, oldZ
   return (x, z) => {
     const snapX = Math.round(x / 12),
       snapZ = Math.round(z / 12)
     if (oldX === snapX && oldZ === snapZ) return
+    chart?.refresh(x, z)
     oldX = snapX
     oldZ = snapZ
     const px = snapX * 12,
@@ -158,7 +289,7 @@ export function landscape(scene, height, mat) {
       const key = step + ':' + i + ':' + j
       active.add(key)
       if (tiles.has(key)) return
-      const mesh = tile(i * size, j * size, step, height, mat)
+      const mesh = tile(i * size, j * size, step, height, mat, chart != null)
       tiles.set(key, mesh)
       scene.add(mesh)
     }

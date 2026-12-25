@@ -283,3 +283,63 @@
     min-width: 44px;
   }
 }
+
+#tour,
+#beaconPin {
+  display: none;
+}
+.ground #tour:not([hidden]) {
+  display: flex;
+  position: relative;
+  justify-content: flex-start;
+  margin-top: 10px;
+  font-size: 14px;
+  min-width: 164px;
+  color: var(--cyan);
+  border-color: #8dedff8c;
+  overflow: hidden;
+}
+#tour kbd {
+  margin-left: auto;
+}
+#tour.active::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  height: 3px;
+  background: var(--cyan);
+  width: var(--travel, 0%);
+  transition: width 0.65s ease;
+}
+.ground #beaconPin:not([hidden]) {
+  display: block;
+  position: absolute;
+  width: 27px;
+  height: 27px;
+  transform: translate(-50%, -50%) rotate(45deg);
+  border: 1px solid #ffde91;
+  border-radius: 5px;
+  box-shadow:
+    0 0 7px #ffbd4944,
+    inset 0 0 6px #38100088;
+}
+@media (max-width: 970px), (max-height: 640px), (pointer: coarse) {
+  .ground #tour:not([hidden]) {
+    margin-top: 7px;
+    height: 33px;
+    min-width: 118px;
+    padding: 0 10px;
+    font-size: 13px;
+  }
+}
+@media (max-height: 550px) {
+  .ground #tour:not([hidden]) {
+    position: fixed;
+    top: 58px;
+    left: 50%;
+    translate: -50% 0;
+    margin: 0;
+    justify-content: center;
+  }
+}

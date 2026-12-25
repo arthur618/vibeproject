@@ -67,9 +67,11 @@
         <button id="action"><i data-icon="fast"></i><span id="verb">自动巡航</span><kbd>F</kbd></button>
         <button id="lift" hidden><i data-icon="fast"></i><span id="liftText"></span><kbd>V</kbd></button>
         <button id="direct"><i data-icon="land"></i><span id="directText">直接飞入</span><kbd>G</kbd></button>
+        <button id="tour" hidden><i data-icon="fast"></i><span id="tourText"></span><kbd>L</kbd></button>
         <button id="satellite" hidden><i data-icon="fast"></i><span id="moonText"></span><kbd>H</kbd></button>
         <button id="leave">返回轨道 <kbd>R</kbd></button>
       </section>
+      <div id="beaconPin" hidden aria-hidden="true"></div>
       <aside id="conditions">
         <span id="height"></span>
         <div id="flightLevel" aria-hidden="true"></div>
@@ -77,7 +79,7 @@
           <span id="summitText">一键俯瞰</span><kbd>H</kbd>
         </button>
         <button id="weather" title="切换天气或光照"><span id="weatherText"></span> ↻ <kbd>T</kbd></button>
-        <button id="align">对准遗物 <kbd>B</kbd></button>
+        <button id="align"><span id="alignText">对准锁定</span> <kbd>B</kbd></button>
       </aside>
       <div id="altitudeControls" role="group" aria-label="飞行高度">
         <button id="sink" aria-label="按住下降" title="按住下降">

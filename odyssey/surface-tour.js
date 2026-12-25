@@ -1,0 +1,94 @@
+// Flight plans in local metres [east, north, clearance]. Fly the same terrain
+// and inertial model as the pilot. Never teleport to the route or move the camera alone.
+export const tours = {
+  moon: {
+    title: '环形山巡游',
+    focus: [28, 272],
+    path: [
+      [0, 0, 62],
+      [7, 146, 73],
+      [-16, 214, 40],
+      [-23, 274, 26],
+      [12, 334, 36],
+      [77, 365, 68],
+      [133, 397, 147],
+    ],
+  },
+  mars: {
+    title: '峡谷巡游',
+    focus: [46, 342],
+    path: [
+      [0, 0, 17],
+      [-7, 81, 7],
+      [-23, 99, 21],
+      [-46, 152, 20],
+      [-28, 212, 19],
+      [8, 255, 22],
+      [40, 310, 19],
+      [46, 353, 22],
+      [26, 402, 42],
+      [-30, 474, 154],
+    ],
+  },
+  europa: {
+    title: '冰裂谷巡游',
+    focus: [-37, 258],
+    path: [
+      [0, 0, 17],
+      [-31, 62, 7],
+      [-3, 89, 22],
+      [-24, 155, 18],
+      [-39, 212, 15],
+      [-36, 269, 16],
+      [-26, 334, 26],
+      [-32, 409, 132],
+    ],
+  },
+}
+
+export function startTour(id) {
+  const plan = tours[id]
+  let step = 0,
+    progress = 0,
+    aligned = false
+  return function guide(dt, state, yaw, pitch) {
+    const { x, z, heading } = state
+    const distance = ([east, north]) => Math.hypot(east - x, north + z)
+    const last = plan.path.length - 1
+    while (step <= last && distance(plan.path[step]) < (step === last ? 5 : step === 0 ? 4 : 16)) step++
+    // Pull up at the far end and turn back towards the feature for a panorama.
+    const vista = step > last
+    const dest = vista ? plan.focus : plan.path[step]
+    const error = Math.atan2(dest[0] - x, dest[1] + z) - heading
+    const angle = Math.atan2(Math.sin(error), Math.cos(error))
+    const turn = Math.max(-1, Math.min(1, angle * 2.4))
+    const height = plan.path[Math.min(step, last)][2]
+    // On restart, climb before returning to camp. Settle into the
+    // approach at camp before committing to the narrow part of the arch.
+    const gate = step === 1 && id !== 'moon'
+    if (gate && Math.abs(angle) < 0.095 && state.altitude < 18) aligned = true
+    const wait = (gate && !aligned) || (step === 0 && state.altitude < 39)
+    const aim = vista ? -0.37 : step === 0 ? -0.15 : -0.065
+    const clearance = step === 0 ? Math.max(60, height) : height
+    const done =
+      vista &&
+      Math.abs(angle) < 0.025 &&
+      Math.abs(state.altitude - clearance) < 2 &&
+      Math.abs(aim - pitch) < 0.015
+    const previous = plan.path[Math.max(0, step - 1)]
+    const length = Math.max(1, Math.hypot(dest[0] - previous[0], dest[1] - previous[1]))
+    const fraction = vista ? 1 - Math.abs(angle) / Math.PI : Math.max(0, 1 - distance(dest) / length)
+    progress = done
+      ? 100
+      : Math.max(progress, Math.min(99, Math.floor((100 * (step + fraction)) / (last + 2))))
+    return {
+      yaw: yaw + turn * dt * 1.45,
+      pitch: pitch + (aim - pitch) * (1 - Math.exp(-dt * 2.6)),
+      turn,
+      forward: vista || wait ? 0 : Math.max(0, Math.cos(angle)) ** 3 * Math.min(0.86, distance(dest) / 24),
+      clearance,
+      done,
+      progress,
+    }
+  }
+}

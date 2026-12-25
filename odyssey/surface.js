@@ -2,7 +2,7 @@ import { cloudField, surfaceEntry } from './surface-entry.js'
 import { scatter } from './surface-scatter.js'
 import { outcrops, approach } from './surface-outcrops.js'
 import { addSea } from './surface-sea.js'
-import { landscape, landform, noise } from './surface-terrain.js'
+import { landscape, landform, noise, survey } from './surface-terrain.js'
 import { weatherCycle } from './surface-weather.js'
 import * as THREE from 'three'
 
@@ -60,6 +60,11 @@ function gritMap() {
 // This coarser, parallax-corrected layer fills the kilometre-scale gap
 // between the last traversable tile and the horizon during high flight.
 const highland = `
+  uniform float geology;
+  uniform sampler2D terrainChart;
+  float elevation(vec2 metres){
+    return texture2D(terrainChart,(metres+5.)/2560.).r*127.5-40.;
+  }
   float ridgeHeight(vec2 q){
     float ridge=1.-abs(2.*texture2D(grit,q).r-1.);
     return ridge*ridge*.72+.28*texture2D(grit,q*3.1+.37).g;
@@ -70,6 +75,30 @@ const highland = `
     float height=max(1.,cameraPosition.y);
     vec2 slope=ray.xz/max(.045,-ray.y);
     vec2 at=cameraPosition.xz+height*slope;
+    if(geology>0.){
+      float reach=length(at-cameraPosition.xz);
+      // Fade into low-frequency plains before reaching the rolling map edge.
+      float outer=smoothstep(640.,1060.,reach);
+      vec3 plain=mix(low,high,texture2D(grit,at*.000024).r)*vec3(.72,.79,.91);
+      vec3 illumination=mix(vec3(.25,.38,.74),vec3(1.),weather.y)*(1.-.62*weather.x*air);
+      float veil=fade*exp(-reach*(.00053+.0014*air*weather.x));
+      if(outer>=1.) return mix(haze,plain*illumination,veil);
+      // Full displacement folds back at near-vertical cliffs. Project the
+      // mean altitude, then use only a short offset for local relief.
+      float mean=geology==2.?29.:0.;
+      at-=slope*mean;
+      at-=slope*(elevation(at)-mean)*.22/max(1.,length(slope));
+      float h=elevation(at);
+      float light=clamp(.38+.7*(h-elevation(at+sun.xz*12.))/12.,0.,1.);
+      float gritTone=texture2D(grit,at*.00023).r;
+      float tone=.26+.48*gritTone+.2*smoothstep(-8.,20.,h);
+      vec3 base=mix(low,high,tone);
+      if(geology==3.) base=mix(vec3(.013,.12,.22),base,smoothstep(-14.,0.,h));
+      if(geology==2.) base*=.62+.57*smoothstep(4.,50.,h);
+      vec3 lightTint=vec3(.15,.21,.33)+vec3(1.,.87,.71)*light*2.;
+      vec3 rock=base*lightTint*(.68+.64*gritTone);
+      return mix(haze,mix(rock,plain,outer)*illumination,veil);
+    }
     vec2 q=at*.000019;
     q-=slope*ridgeHeight(q)*.00098;
     float h=ridgeHeight(q);
@@ -228,6 +257,19 @@ function groundMaterial(shared, rock) {
         vec3 albedo=mix(low,high,clamp(blend,0.,1.));
         albedo=mix(albedo,vec3(.93,.95,1.),earth*smoothstep(15.,26.,wp.y+field*9.));
         albedo*=tone*(.45+.33*detail.r+.39*grain.r+.31*rock.r+.11*grain.b);
+        // Exposed ice, bright ejecta and sediment beds follow actual relief.
+        if(geology==1.){
+          albedo*=.59+.53*smoothstep(-19.,3.,wp.y)+.43*smoothstep(5.,16.,wp.y);
+        }else if(geology==2.){
+          float bed=wp.y+.03*wp.x+.017*wp.z+field*2.4;
+          float ledge=smoothstep(.1,.44,sin(bed*.56)+.4*sin(bed*1.18));
+          albedo*=mix(vec3(.48,.32,.31),vec3(1.28,1.16,.96),ledge)*cliff+vec3(1.-cliff);
+          albedo*=.78+.41*smoothstep(-4.,38.,wp.y);
+        }else if(geology==3.){
+          float fracture=1.-smoothstep(-12.,-.8,wp.y+field*1.5);
+          albedo=mix(albedo,vec3(.015,.10,.19)*(.6+rock.r),fracture);
+          albedo+=vec3(.23,.32,.37)*smoothstep(3.,10.,wp.y);
+        }
         vec3 bump=grain.xyz+detail.yzx*.55+rock.zxy*.52-1.035;
         N=normalize(N+bump*(.72-.27*ice)+vec3(1.,0.,.37)*ripples*.068*near);
         vec3 cold=vec3(.02,.16,.28)*(.45+field);
@@ -459,6 +501,8 @@ export function createSurface(body, collected, sky, parentMesh) {
   const seaLevel = ['titan', 'earth', 'io'].includes(body.id) ? -1.2 : -999
   const relief = landform(seed % 253, ice, desert, seaLevel, body.id)
   const height = (x, z) => Math.max(seaLevel, relief(x, z))
+  const geology = body.id === 'moon' ? 1 : mars ? 2 : body.id === 'europa' ? 3 : 0
+  const chart = geology ? survey(relief) : null
 
   const sites = [
     [0, -21],
@@ -474,6 +518,8 @@ export function createSurface(body, collected, sky, parentMesh) {
     ice: { value: Number(ice) },
     earth: { value: Number(earth) },
     time: dome.material.uniforms.time,
+    geology: { value: geology },
+    terrainChart: { value: chart?.map ?? null },
     volcanic: { value: Number(body.id === 'io') },
     low: { value: new THREE.Color(dark) },
     high: { value: new THREE.Color(light) },
@@ -483,11 +529,12 @@ export function createSurface(body, collected, sky, parentMesh) {
     scanRadius: { value: 128 },
     relics: { value: sites.map((s) => new THREE.Vector4(s.x, s.y, s.z, 1)) },
   }
-  for (const name of ['climb', 'low', 'high', 'seaLevel']) dome.material.uniforms[name] = shared[name]
+  for (const name of ['climb', 'low', 'high', 'seaLevel', 'geology', 'terrainChart'])
+    dome.material.uniforms[name] = shared[name]
   const cycle = weatherCycle(body.id, scene, shared, dome.material, height)
   const glide = surfaceEntry(scene, camera, shared)
   if (seaLevel > -999) addSea(scene, shared, highland)
-  const stream = landscape(scene, relief, groundMaterial(shared, false))
+  const stream = landscape(scene, relief, groundMaterial(shared, false), chart)
   const obstacles = [],
     cliffs = []
   const decorate = scatter(scene, groundMaterial(shared, true), relief, shared, sites, ice, earth, texture)
@@ -503,7 +550,8 @@ export function createSurface(body, collected, sky, parentMesh) {
   const heading = target ? Math.atan2(target.x, -target.z) : 0
   // Hold an independently selected clearance over the terrain. The
   // setpoint is separate from world altitude and from the entry camera.
-  let clearance = 17,
+  let pinned = -1,
+    clearance = 17,
     climbRate = 0,
     landing = false,
     time = 0,
@@ -618,7 +666,10 @@ export function createSurface(body, collected, sky, parentMesh) {
     }
     scanning = scan
     shared.scanRadius.value = Math.min(128, shared.scanRadius.value + dt * 49)
+    if (input.pin !== undefined) pinned = sites[input.pin] ? input.pin : -1
+    if (collected.has(pinned)) pinned = -1
     let index = -1,
+      horizontal = Infinity,
       distance = Infinity,
       bearing = 0,
       aimPitch = 0
@@ -633,7 +684,12 @@ export function createSurface(body, collected, sky, parentMesh) {
       const x = s.x - player.x,
         z = s.z - player.z
       const d = Math.hypot(x, z, s.y - player.y)
-      if (d < distance) {
+      // Compare footprints while airborne. Climbing in place should never
+      // select a different relic simply because it sits on a higher ridge.
+      const range = Math.hypot(x, z)
+      const closer = hover || landing ? range < horizontal : d < distance
+      if (pinned >= 0 ? i === pinned : closer) {
+        horizontal = range
         index = i
         distance = d
         bearing = Math.atan2(x * cos + z * sin, x * sin - z * cos)
@@ -642,6 +698,10 @@ export function createSurface(body, collected, sky, parentMesh) {
     }
     return {
       index,
+      pinned: pinned >= 0,
+      site: sites[index],
+      heading: yaw,
+      horizontal,
       distance,
       bearing,
       aimPitch,
@@ -658,6 +718,7 @@ export function createSurface(body, collected, sky, parentMesh) {
   function dispose() {
     scene.remove(parent)
     phobos?.dispose()
+    chart?.map.dispose()
     const owned = new Set([grit, shared.shadows.value, map])
     scene.traverse((obj) => {
       if (obj.isInstancedMesh) owned.add(obj)
