@@ -1,15 +1,17 @@
 import * as THREE from 'three'
 import { regolith } from './lunar-geology.js'
+import { inscribeIce } from './europa-geology.js'
 import { floes } from './earth-floes.js'
 import { hash, noise } from './surface-terrain.js'
 const smooth = THREE.MathUtils.smoothstep
 // Static shadows share one map. Project each rock opposite the sun and add
 // a compact contact shadow at the base. No per-frame shadow pass is needed.
 export function scatter(scene, mat, height, shared, sites, ice, earth, texture) {
+  if (height.europa) inscribeIce(shared.grit.value)
   if (earth) floes(scene, height, shared)
   const basalt = height.venus,
     floe = height.pluto,
-    slab = basalt || floe
+    slab = basalt || floe || height.europa
   const size = height.mare ? 1536 : 768,
     density = size / 264,
     shade = new Uint8Array(size * size).fill(255)
@@ -90,7 +92,8 @@ export function scatter(scene, mat, height, shared, sites, ice, earth, texture) 
       const x = (i + rng() - 0.5) * 32,
         z = (j + rng() - 0.5) * 32
       if (basalt && noise(x / 7, z / 7) < 0.35 + family * 0.086) continue
-      let y = height.mare ? 0 : height(x, z)
+      if (height.europa && noise(x / 6, z / 8) < 0.28 + family * 0.05) continue
+      let y = height.mare || height.europa ? 0 : height(x, z)
       if (floe && (y > 4 || noise(x / 6, z / 6) < 0.52 + family * 0.036 + y * 0.09)) continue
       if (slab || height.mare) {
         // Seat low fragments on the actual near-grid triangles. Avoid

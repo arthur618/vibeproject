@@ -1,3 +1,4 @@
+import { createOcean, vents } from './europa-ocean.js'
 import { showers } from './diamond-flight.js'
 import { strikes } from './lunar-impact.js'
 import { earthOrbit, earthHome, earthStops } from './earth-orbit.js'
@@ -123,6 +124,11 @@ const plumeLog = new Set(
 const winds = new Set(
   Array.isArray(saved.winds) ? saved.winds.filter((i) => Number.isInteger(i) && !!vortices[i]) : [],
 )
+const ventLog = new Set(
+  Array.isArray(saved.vents) ? saved.vents.filter((i) => Number.isInteger(i) && vents[i]) : [],
+)
+let ocean = null,
+  iceFlight = null
 const diamonds = new Set(
   Array.isArray(saved.diamonds) ? saved.diamonds.filter((i) => Number.isInteger(i) && showers[i]) : [],
 )
@@ -166,6 +172,7 @@ function save() {
         winds: [...winds],
         lunar: [...lunarLog],
         diamonds: [...diamonds],
+        vents: [...ventLog],
         venus: survey.coverage.flatMap((v, i) => (v === 1 ? [i] : [])),
         plumes: [...plumeLog],
         storms: [...sightings],
@@ -371,7 +378,7 @@ function syncScene() {
   document.body.classList.toggle('pluto', !!surface && target.id === 'pluto')
   if (rings) document.body.classList.add('hovering')
   document.body.classList.toggle('deep', !!descent)
-  tips(!!surface, !!descent, false, !!rings)
+  tips(!!surface, !!descent, false, !!rings, !!ocean)
   $('tags').hidden = !!surface || !!descent || !!rings
   $('entry').style.opacity = 0
   lastHud = -1000
@@ -400,7 +407,38 @@ function enterRings(entry = null) {
   })
 }
 let orbitHeading
+// The pilot stays above the ice. Keep the terrain, landing site and
+// camera pose alive while remotely operating the ocean probe.
+function canLaunch() {
+  return target.id === 'europa' && hover && !nearby.pinned && (tour || nearby.distance > 5)
+}
+function deployOcean(id) {
+  transitions(() => {
+    iceFlight = { yaw, pitch, nearby }
+    ocean = createOcean(ventLog)
+    tour = targetClearance = null
+    yaw = bank = scan = 0
+    pitch = -0.15
+    if (id !== undefined) tour = ocean.course(id)
+    nearby = ocean.update(0, { aspect, yaw, pitch, touring: !!tour })
+    notice(
+      matchMedia('(pointer: coarse)').matches
+        ? '模拟冰下海洋 · 点寻访热泉，靠近后采样'
+        : '模拟冰下海洋 · L 寻访热泉，H 声呐，T 热成像',
+    )
+  })
+}
+function recallOcean() {
+  ocean.dispose()
+  ocean = null
+  ;({ yaw, pitch, nearby } = iceFlight)
+  iceFlight = tour = null
+  weatherCycle = false
+  bank = scan = 0
+  $('action').classList.remove('deploy')
+}
 function depart() {
+  if (ocean) recallOcean()
   radar = false
   capture = false
   $('action').classList.remove('deploy')
@@ -512,6 +550,7 @@ function approach() {
 let passage
 function returnToOrbit() {
   if (busy) return
+  if (ocean) recallOcean()
   if (surface) beginPassage(true)
   else if (descent || rings)
     transitions(() => {
@@ -571,41 +610,45 @@ function finishPassage(where) {
   } else {
     nearby = surface.update(0, { aspect, yaw, pitch, hover })
     notice(
-      target.id === 'moon' && hover
+      target.id === 'europa' && hover
         ? matchMedia('(pointer: coarse)').matches
-          ? '点追踪月陨，飞入喷流后捕获碎片'
-          : '静海 · L 追踪月陨，飞入喷流后按 F 捕获碎片'
-        : target.id === 'pluto' && hover
+          ? '点双脊穿行，或部署冰下潜航器'
+          : '木卫二 · L 双脊穿行，F 冰下潜航，B 锁定遗物'
+        : target.id === 'moon' && hover
           ? matchMedia('(pointer: coarse)').matches
-            ? '点追影巡游，拍摄冥卫一日食'
-            : '斯普特尼克平原 · L 追影巡游，F 定点观测日食'
-          : target.id === 'venus' && hover
+            ? '点追踪月陨，飞入喷流后捕获碎片'
+            : '静海 · L 追踪月陨，飞入喷流后按 F 捕获碎片'
+          : target.id === 'pluto' && hover
             ? matchMedia('(pointer: coarse)').matches
-              ? '点环测穹丘，开启雷达查看云下地形'
-              : '金星高地 · L 环测穹丘，F 切换穿云雷达'
-            : target.id === 'mars' && hover
+              ? '点追影巡游，拍摄冥卫一日食'
+              : '斯普特尼克平原 · L 追影巡游，F 定点观测日食'
+            : target.id === 'venus' && hover
               ? matchMedia('(pointer: coarse)').matches
-                ? '点追风穿峡 · 接近尘卷风时投放风标'
-                : '水手谷 · L 追风穿峡，接近尘卷风时按 F 投放风标'
-              : target.id === 'titan'
-                ? hover
-                  ? '克拉肯海 · 穿越雨幕，降到海面滑行'
-                  : '已着陆 · 靠近金色信标寻找遗物，L 穿越雨幕'
-                : target.id === 'enceladus'
-                  ? plumeLog.size === plumes.length
-                    ? '南极虎纹 · L 重游，J 查看冰羽图鉴'
-                    : '南极虎纹 · L 冰羽穿行，飞行中按 F 采集冰粒'
-                  : target.id === 'io'
-                    ? ioLog.size === ioSites.length
-                      ? '洛基火山口 · L 重游，J 查看火山图鉴'
-                      : '洛基火山口 · L 火山巡游，飞行中按 F 开启探测'
-                    : target.id === 'earth'
-                      ? hover
-                        ? '极地峡湾 · L 极光巡游，V 降落后按 H 冰下寻宝'
-                        : '极地峡湾 · H 冰下寻宝，L 极光巡游'
-                      : hover
-                        ? target.name + ' · E 上升，Q 下降，H 一键俯瞰'
-                        : '已着陆 · ' + target.region + '　靠近金色信标寻找遗物',
+                ? '点环测穹丘，开启雷达查看云下地形'
+                : '金星高地 · L 环测穹丘，F 切换穿云雷达'
+              : target.id === 'mars' && hover
+                ? matchMedia('(pointer: coarse)').matches
+                  ? '点追风穿峡 · 接近尘卷风时投放风标'
+                  : '水手谷 · L 追风穿峡，接近尘卷风时按 F 投放风标'
+                : target.id === 'titan'
+                  ? hover
+                    ? '克拉肯海 · 穿越雨幕，降到海面滑行'
+                    : '已着陆 · 靠近金色信标寻找遗物，L 穿越雨幕'
+                  : target.id === 'enceladus'
+                    ? plumeLog.size === plumes.length
+                      ? '南极虎纹 · L 重游，J 查看冰羽图鉴'
+                      : '南极虎纹 · L 冰羽穿行，飞行中按 F 采集冰粒'
+                    : target.id === 'io'
+                      ? ioLog.size === ioSites.length
+                        ? '洛基火山口 · L 重游，J 查看火山图鉴'
+                        : '洛基火山口 · L 火山巡游，飞行中按 F 开启探测'
+                      : target.id === 'earth'
+                        ? hover
+                          ? '极地峡湾 · L 极光巡游，V 降落后按 H 冰下寻宝'
+                          : '极地峡湾 · H 冰下寻宝，L 极光巡游'
+                        : hover
+                          ? target.name + ' · E 上升，Q 下降，H 一键俯瞰'
+                          : '已着陆 · ' + target.region + '　靠近金色信标寻找遗物',
     )
   }
   syncScene()
@@ -705,6 +748,21 @@ function action() {
     return
   }
   if (surface) {
+    if (ocean) {
+      if (ventLog.size === vents.length) return panel('journal')
+      const sample = ocean.sample()
+      if (sample) {
+        save()
+        tour = null
+        notice(
+          '已封存 · ' + sample.sample + '　' + ventLog.size + ' / 3' + (ventLog.size === 3 ? '　已集齐' : ''),
+        )
+      } else notice('声呐已发射 · 靠近热泉至 20 米内采样')
+      nearby = ocean.update(0, { yaw, pitch, aspect })
+      groundHUD()
+      return
+    }
+    if (canLaunch()) return deployOcean()
     if (lunarTarget()) {
       const { id, ready } = nearby.impact
       if (lunarLog.size === strikes.length) return panel('journal')
@@ -880,6 +938,13 @@ function toggleTour() {
     return
   }
   observing = false
+  if (ocean && !busy && !dialog.open) {
+    tour = tour ? null : ocean.course()
+    $('tour').style.setProperty('--travel', '0%')
+    notice(tour ? '潜航器接近热泉 · 移动可接管' : '已切回手动驾驶')
+    groundHUD()
+    return
+  }
   const plan = tours[target.id]
   if (!surface || !plan || busy || dialog.open) return
   if (tour) {
@@ -891,7 +956,8 @@ function toggleTour() {
     $('tour').style.setProperty('--travel', '0%')
     tour = startTour(target.id)
     if (
-      (target.id === 'moon' ||
+      (target.id === 'europa' ||
+        target.id === 'moon' ||
         target.id === 'io' ||
         target.id === 'enceladus' ||
         target.id === 'mars' ||
@@ -934,6 +1000,11 @@ function lift() {
   observing = false
   salvage = null
   if (busy || warp || descent || rings) return
+  if (ocean)
+    return transitions(() => {
+      recallOcean()
+      notice('已收回潜航器 · 返回冰原上空')
+    })
   if (!surface && target.id === 'saturn' && inOrbit()) {
     enterRings()
     return
@@ -983,6 +1054,11 @@ function changeAltitude() {
     return
   }
   if (!surface || busy || dialog.open) return
+  if (ocean) {
+    ocean.sonar()
+    notice('声呐脉冲 · ' + vents[nearby.index].name + '　' + Math.round(nearby.distance) + ' m')
+    return
+  }
   if (!hover) {
     if (!canSalvage()) return
     if (nearby.pinned) nearby = surface.update(0, { yaw, pitch, aspect, hover, pin: -1 })
@@ -1003,6 +1079,12 @@ function align() {
   if (!surface || nearby.index < 0 || busy) return
   tour = null
   radar = samplingIce = samplingIo = false
+  if (ocean) {
+    yaw += nearby.bearing
+    pitch = nearby.aimPitch
+    ocean.sonar()
+    return
+  }
   if (nearby.pinned) {
     nearby = surface.update(0, { yaw, pitch, aspect, hover, pin: -1 })
     notice('已解除锁定 · 追踪最近遗物')
@@ -1374,6 +1456,51 @@ function panel(type) {
     })
     if (atNeptune) content.prepend(gems)
     else gallery.after(gems)
+    const springs = document.createElement('section')
+    springs.id = 'ventLog'
+    springs.innerHTML = '<p>木卫二 · 冰下热泉模拟　' + ventLog.size + ' / 3　·　潜航至热泉 20 米内采样</p>'
+    const atEuropa = surface && target.id === 'europa'
+    vents.forEach(({ name, note, sample }, i) => {
+      const seen = ventLog.has(i)
+      const entry = observation(
+        'europa',
+        name,
+        seen,
+        sample + ' · ' + note,
+        './europa-vent-' + i + '.jpg',
+        true,
+      )
+      if (!seen)
+        entry.querySelector('span').textContent = atEuropa
+          ? ocean
+            ? '寻访热泉'
+            : hover
+              ? '部署并寻访'
+              : '起飞后可部署'
+          : '前往木卫二低空'
+      entry.title = atEuropa
+        ? seen
+          ? '返回木卫二'
+          : ocean || hover
+            ? '寻访' + name
+            : '低空起飞'
+        : '前往木卫二低空'
+      entry.onclick = () => {
+        dialog.close()
+        if (!atEuropa) navigate(byId.europa, 'hover')
+        else if (!seen && !busy) {
+          if (ocean) {
+            tour = ocean.course(i)
+            nearby = ocean.update(0, { aspect, yaw, pitch, touring: true })
+            notice('寻访热泉 · ' + name)
+          } else if (hover) deployOcean(i)
+          else lift()
+        }
+      }
+      springs.append(entry)
+    })
+    if (atEuropa) content.prepend(springs)
+    else hold.after(springs)
     if (rings) content.prepend(tracks)
   } else {
     content.innerHTML = `
@@ -1544,7 +1671,7 @@ function drawCraft(speed, throttle, boost, { status, transit, walk = 0 } = {}) {
       : 0
     ;[metric, value] = readout(surface, descent, rings, nearby, status, altitude)
   }
-  view.render(renderer, craftScene, craftCam, {
+  view.render(renderer, ocean?.craft.scene ?? craftScene, craftCam, {
     aspect,
     bank: transit?.roll ?? (rings ? status.roll : bank),
     throttle,
@@ -1895,6 +2022,60 @@ function groundHUD() {
               ? '水面浮航'
               : '地表探索',
   )
+  if (target.id === 'europa') {
+    label(
+      'surfaceTip',
+      ocean
+        ? ventLog.size === vents.length
+          ? '查看藏品'
+          : '声呐 / 采样'
+        : canLaunch()
+          ? '冰下潜航'
+          : '扫描 / 收集',
+    )
+    if (ocean) {
+      const done = ventLog.size === vents.length
+      const ready = nearby.distance <= 20 && !done
+      label('mode', tour ? '热泉导航' : '冰下潜航')
+      label('liftText', '收回潜航器')
+      label('tourText', tour ? '手动接管' : '寻访热泉')
+      label('summitText', '声呐脉冲')
+      $('summit').title = '发射声呐脉冲 · H'
+      label('alignText', '对准热泉')
+      label('height', '离底 ' + Math.round(nearby.altitude) + ' m')
+      $('flightLevel').style.setProperty('--level', clamp(nearby.level * 100, 0, 100) + '%')
+      label('caption', '冰下热泉模拟 · ' + ventLog.size + ' / 3')
+      label('name', vents[nearby.index].name)
+      label('en', '')
+      label(
+        'kind',
+        ready
+          ? '采样范围内'
+          : nearby.horizontal < 16 && Math.abs(nearby.dy) > 12
+            ? nearby.dy > 0
+              ? '上浮'
+              : '下潜'
+            : directionText(),
+      )
+      label('distance', Math.ceil(nearby.distance) + ' m')
+      $('action').classList.toggle('deploy', ready)
+      button(done ? '查看藏品' : ready ? '热泉采样' : '声呐探测', done ? 'gem' : 'scan')
+      return
+    }
+    if (canLaunch()) {
+      label('alignText', '锁定遗物')
+      label('caption', '木卫二 · 冰裂平原')
+      label(
+        'name',
+        tour ? (nearby.z > -65 ? '冰拱门' : nearby.z > -438 ? '双脊峡谷' : '冰原俯瞰') : '冰下海洋',
+      )
+      label('en', '')
+      label('kind', '热泉样本')
+      label('distance', ventLog.size + ' / 3')
+      button('冰下潜航', 'land')
+      return
+    }
+  }
   if (nearby.skimming) {
     label('mode', '水翼滑行')
     label('height', '水翼 · ' + nearby.speed.toFixed(1) + ' m/s')
@@ -2251,12 +2432,13 @@ function frame(now) {
       $('tour').style.setProperty('--travel', guide.progress + '%')
       if (guide.done) {
         tour = null
-        notice('已到达观景点 · 恢复手动驾驶')
+        notice(ocean ? '已到达热泉 · 可采样' : '已到达观景点 · 恢复手动驾驶')
       }
     }
     const wasAfloat = nearby.canDive
     const landing = nearby.descendingToLand
-    nearby = surface.update(dt, {
+    const local = ocean || surface
+    nearby = local.update(dt, {
       yaw,
       pitch,
       hover,
@@ -2271,7 +2453,7 @@ function frame(now) {
       pan: guide?.pan,
       radar,
       coverage: survey.coverage,
-      diveTarget: swim?.diveTarget,
+      diveTarget: guide?.diveTarget ?? swim?.diveTarget,
       forward: swim?.forward ?? guide?.forward ?? forward,
       right: steering ? 0 : right,
       boost,
@@ -2325,7 +2507,7 @@ function frame(now) {
     speed = nearby.speed
     if (weatherCycle) notice(target.name + ' · ' + nearby.weather)
     weatherCycle = false
-    renderer.render(surface.scene, surface.camera)
+    renderer.render(local.scene, local.camera)
     if (
       !nearby.underwater &&
       (hover || nearby.descendingToLand || nearby.skimming || (nearby.overSea && landing))
@@ -2347,7 +2529,8 @@ function frame(now) {
         -bank * 0.32,
         -bank + nearby.gust * 0.16 * Math.sin(elapsed * 7.4),
       )
-      ship.update(dt, Math.min(1, speed / 46), boost && speed > 1)
+      if (ocean) ocean.craft.update(dt, speed, bank, aspect, elapsed)
+      else ship.update(dt, Math.min(1, speed / 46), boost && speed > 1)
       trails(dt, 0)
       drawCraft(speed, Math.min(1, speed / 46), boost, { walk: touchdown })
     }
@@ -2389,7 +2572,7 @@ function frame(now) {
       surface ? (hover ? 102 : nearby.skimming ? 37 : 17) : 580 * spaceScale(),
       !!surface,
     )
-    drawRadar(camera.position, yaw, target, nearby)
+    drawRadar(camera.position, yaw, target, surface && !ocean && canLaunch() ? { index: -1 } : nearby)
   }
 }
 // The shared flight link starts on the ordinary approach. The main
@@ -2414,6 +2597,7 @@ if (location.hash === '#earth') {
   location.hash === '#titan' ||
   location.hash === '#mars' ||
   location.hash === '#venus' ||
+  location.hash === '#europa' ||
   location.hash === '#moon' ||
   location.hash === '#pluto'
 ) {

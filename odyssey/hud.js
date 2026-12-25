@@ -40,7 +40,7 @@ export function notice(msg) {
   $('notice').classList.add('show')
   timer = setTimeout(() => $('notice').classList.remove('show'), 2700)
 }
-export function tips(ground, deep = false, swimming = false, rings = false) {
+export function tips(ground, deep = false, swimming = false, rings = false, probing = false) {
   const key = (s) => '<kbd>' + s + '</kbd>'
   $('tips').innerHTML = (
     rings
@@ -72,7 +72,7 @@ export function tips(ground, deep = false, swimming = false, rings = false) {
                 [key('WASD'), '移动'],
                 [icon('drag'), '拖动视角'],
                 [key('Shift'), '加速'],
-                [key('V'), '起降'],
+                [key('V'), probing ? '收回' : '起降'],
                 [key('F'), '<span id="surfaceTip">扫描 / 收集</span>'],
               ]
             : [

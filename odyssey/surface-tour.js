@@ -1,3 +1,4 @@
+import { riftAxis } from './europa-geology.js'
 // Flight plans in local metres [east, north, clearance]. Fly the same terrain
 // and inertial model as the pilot. Never teleport to the route or move the camera alone.
 export const tours = {
@@ -157,23 +158,24 @@ export const tours = {
     ],
   },
   europa: {
-    title: '冰裂谷巡游',
-    focus: [-37, 258],
+    title: '双脊穿行',
+    focus: [riftAxis(345), 345],
     path: [
       [0, 0, 17],
       [-31, 62, 7],
       [-3, 89, 22],
-      [-24, 155, 18],
-      [-39, 212, 15],
-      [-36, 269, 16],
-      [-26, 334, 26],
-      [-32, 409, 132],
+      ...[136, 195, 250, 304, 365, 426, 472, 530].map((north, i) => [
+        riftAxis(north),
+        north,
+        [16, 12, 17, 12, 24, 15, 37, 152][i],
+      ]),
     ],
   },
 }
 
 // Pitch in radians, before the surface camera's altitude-dependent tilt.
 function cameraPitch(id, step, vista) {
+  if (id === 'europa') return vista ? -0.4 : step === 1 ? -0.086 : step < 9 ? -0.042 : -0.31
   if (id === 'moon')
     return vista
       ? -0.245
@@ -291,7 +293,8 @@ export function startTour(id) {
       forward:
         vista || wait
           ? 0
-          : Math.max(0, Math.cos(angle)) ** 3 * Math.min(id === 'moon' ? 0.57 : 0.86, distance(dest) / 24),
+          : Math.max(0, Math.cos(angle)) ** 3 *
+            Math.min(id === 'moon' ? 0.57 : id === 'europa' ? 0.63 : 0.86, distance(dest) / 24),
       clearance,
       done,
       progress,

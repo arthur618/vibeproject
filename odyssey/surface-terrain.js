@@ -3,6 +3,7 @@ import { kraken } from './kraken.js'
 import { tigerStripes } from './tiger-stripes.js'
 import { patera } from './io-caldera.js'
 import { marsChasm } from './mars-geology.js'
+import { europaRifts } from './europa-geology.js'
 import { sputnik } from './pluto-geology.js'
 import { venusPlains } from './venus-geology.js'
 import * as THREE from 'three'
@@ -22,35 +23,6 @@ export function noise(x, z) {
   x *= x * (3 - 2 * x)
   z *= z * (3 - 2 * z)
   return mix(mix(hash(i, j), hash(i + 1, j), x), mix(hash(i, j + 1), hash(i + 1, j + 1), x), z)
-}
-
-// The same height field drives the mesh, landing gear, rocks and relics.
-// Keep the large silhouettes independent of the generic mountain generator.
-function europaRifts(x, z, n) {
-  // Two compression ridges frame a sunken, navigable lane. Transverse
-  // fractures cut across older belts without filling the main trench.
-  const s = z + 85
-  const rough = n(13) * 2 + n(36) * 4
-  const offset = x - 0.15 * s - 15 * Math.sin(s / 70) + rough
-  const outer = smooth(Math.abs(offset), 43, 135)
-  const warp = offset + outer * (76 * n(183) + 16 * Math.sin((s + x) / 95))
-  const d = Math.abs(warp - 192 * Math.round(warp / 192)) / (1 + outer * n(123) * 0.72)
-  const cross = z + 0.55 * x + 21 * Math.sin(x / 97) + rough - 7
-  const band = Math.round(cross / 153)
-  const bend = (hash(band, 93) - 0.5) * 43 * Math.sin(x / 74) + 26 * n(95)
-  const e = Math.abs(cross - 153 * band + bend) / (0.56 + 0.76 * hash(band, 104))
-  const taper = smooth(n(118), -0.31, -0.01)
-  const strength = 1 - outer * smooth(n(134), 0.02, 0.41)
-  const bank = strength * smooth(d, 8, 21) * (1 - smooth(d, 21, 42))
-  const seam = taper * smooth(e, 4, 13) * (1 - smooth(e, 13, 28))
-  const fissure = strength * (1 - smooth(d, 5, 18))
-  const split = taper * (1 - smooth(e, 2, 11))
-  return (
-    bank * (12 + 8 * n(24) + rough) * (1 - split) +
-    seam * (7 + rough) * (1 - fissure) -
-    Math.max(fissure * 19, split * 10) +
-    4 * n(63)
-  )
 }
 
 // The glacier has carved two troughs around a central horn. Leave the
@@ -96,13 +68,13 @@ function fjord(x, north, n) {
 }
 
 export function landform(seed, ice, desert, seaLevel, id) {
-  const feature =
-    id === 'moon' ? lunarBasin : id === 'mars' ? marsChasm : id === 'europa' ? europaRifts : null
+  const feature = id === 'moon' ? lunarBasin : id === 'mars' ? marsChasm : null
   function height(x, z, coarse = false) {
     const n = (s) => noise(x / s + seed, z / s - seed) - 0.5
     if (id === 'pluto') return sputnik(x, z, n, coarse)
     if (id === 'venus') return venusPlains(x, z, n, coarse)
     const r = Math.sqrt(x * x + z * z)
+    if (id === 'europa' && r >= 109) return europaRifts(x, z, n, coarse)
     if (id === 'titan' && (r >= 107 || -z >= 78)) return kraken(x, -z, n)
     if (id === 'enceladus' && (r >= 108 || -z >= 76)) return tigerStripes(x, z, n)
     if (id === 'io' && (r >= 108 || -z >= 82)) return patera(x, z, n)
@@ -113,6 +85,12 @@ export function landform(seed, ice, desert, seaLevel, id) {
     let h = n(30) * 7 + n(11) * 2 + n(4) * 0.54 + n(1.5) * 0.19
     if (desert) h += Math.sin(x * 0.55 + z * 0.22 + n(9) * 1.8) * 0.18
     if (ice) h += Math.abs(n(14)) * 2.7
+    if (id === 'europa') {
+      // The old landing strip, specimen sites and gate retain their footing.
+      const apron = smooth(Math.abs(x) + Math.max(0, z, -z - 23), 2, 17)
+      const weight = smooth(r, 74, 109)
+      return mix(h * (0.2 + apron * 0.8), weight ? europaRifts(x, z, n, coarse) : 0, weight)
+    }
     if (feature) {
       const apron = smooth(Math.abs(x) + Math.max(0, z, -z - 23), 2, 17)
       // Leave the camp and arch footings intact as the new relief opens up.
@@ -167,6 +145,24 @@ export function landform(seed, ice, desert, seaLevel, id) {
     const ridge = 1 - 2 * Math.abs(n(74))
     h += smooth(r, 72, 173) * (ridge * ridge * 31 + 15 * n(23) + 7 * n(10) + 3 * n(4))
     return h + smooth(r, 180, 400) * (45 * (1 - 2 * Math.abs(n(146))) ** 2 + 33 * n(219))
+  }
+  if (id === 'europa') {
+    // Resolve arbitrary ground contacts on the same diagonal as topology().
+    // Integer mesh vertices and the rolling 10 m survey take the fast path.
+    function iceShell(x, z, coarse) {
+      const u = Math.floor(x),
+        v = Math.floor(z)
+      if (coarse || (x === u && z === v)) return height(x, z, coarse)
+      const a = x - u,
+        b = z - v
+      const east = height(u + 1, v),
+        south = height(u, v + 1)
+      return a + b <= 1
+        ? (1 - a - b) * height(u, v) + a * east + b * south
+        : (a + b - 1) * height(u + 1, v + 1) + (1 - b) * east + (1 - a) * south
+    }
+    iceShell.europa = true
+    return iceShell
   }
   if (id === 'moon') height.mare = true
   if (id === 'mars') height.canyon = true
@@ -272,7 +268,7 @@ const closeGrid = topology(27),
   basinGrid = topology(35),
   fjordGrid = topology(51)
 function fineRelief(height) {
-  return height.mare || height.fjord || height.canyon || height.venus || height.pluto
+  return height.europa || height.mare || height.fjord || height.canyon || height.venus || height.pluto
 }
 function tile(x, z, step, height, mat, chart) {
   const sample = chart?.sample ?? height

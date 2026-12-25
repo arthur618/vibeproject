@@ -1,3 +1,5 @@
+import { europaIce } from './europa-geology.js'
+import { europaSky } from './europa-sky.js'
 import { lunarRock } from './lunar-geology.js'
 import { lunarImpact, lunarSky, earthFromMoon } from './lunar-impact.js'
 import { plutoSky, charonSky } from './pluto-sky.js'
@@ -272,6 +274,7 @@ function groundMaterial(shared, rock) {
   return new THREE.ShaderMaterial({
     uniforms: shared,
     defines: {
+      ...(shared.geology.value === 3 ? { EUROPA: 1 } : {}),
       ...(shared.geology.value === 1 ? { LUNAR: 1 } : {}),
       ...(shared.geology.value === 9 ? { PLUTO: 1 } : {}),
       ...(shared.geology.value === 8 ? { VENUS: 1 } : {}),
@@ -387,10 +390,6 @@ function groundMaterial(shared, rock) {
           albedo=mix(albedo,stone,cement);
           float shore=1.-smoothstep(.3,3.,wp.y+.53*bed+.53*detail.b);
           albedo=mix(albedo,vec3(.043,.029,.024)*(.44+rock.g),.82*shore);
-        }else if(geology==3.){
-          float fracture=1.-smoothstep(-12.,-.8,wp.y+field*1.5);
-          albedo=mix(albedo,vec3(.015,.10,.19)*(.6+rock.r),fracture);
-          albedo+=vec3(.23,.32,.37)*smoothstep(3.,10.,wp.y);
         }
         vec3 bump=grain.xyz+detail.yzx*.55+rock.zxy*.52-1.035;
         N=normalize(N+bump*(.72-.27*ice)+vec3(1.,0.,.37)*ripples*.068*near);
@@ -430,6 +429,9 @@ function groundMaterial(shared, rock) {
             float melt=length(flash.xz)*(1.+.56*(detail.b-.5));
             color+=vec3(1.2,.26,.028)*step(0.,impact.w)*exp(-impact.w*.35)*exp(-melt*.14)*smoothstep(.3,.63,rock.b);
           #endif
+        #endif
+        #ifdef EUROPA
+          ${europaIce}
         #endif
         #ifdef PLUTO
           ${plutoIce}
@@ -692,6 +694,7 @@ export function createSurface(body, collected, sky, parentMesh, recovered = new 
   const [dark, light, hazeHex, topHex, air, gravity] = worlds[body.id] || worlds.moon
   const ice = ['europa', 'enceladus', 'titania', 'triton', 'pluto'].includes(body.id)
   const desert = ['mars', 'venus', 'titan'].includes(body.id)
+  const europa = body.id === 'europa'
   const pluto = body.id === 'pluto'
   const venus = body.id === 'venus'
   const titan = body.id === 'titan'
@@ -736,7 +739,13 @@ export function createSurface(body, collected, sky, parentMesh, recovered = new 
     )
     scene.add(parent)
   }
-  const globe = lunar && parentMesh?.children[0]?.isMesh ? earthFromMoon(parentMesh) : null
+  const globe = parentMesh?.children[0]?.isMesh
+    ? lunar
+      ? earthFromMoon(parentMesh)
+      : europa
+        ? europaSky(parentMesh)
+        : null
+    : null
   const seaLevel = ['titan', 'earth', 'io'].includes(body.id) ? -1.2 : -999
   const relief = landform(seed % 253, ice, desert, seaLevel, body.id)
   const height = (x, z) => Math.max(seaLevel, relief(x, z))
@@ -837,7 +846,7 @@ export function createSurface(body, collected, sky, parentMesh, recovered = new 
   const player = vec(0, height(0, 0), 0),
     v = vec(0, 0, 0)
   const target = sites.filter((_, i) => !collected.has(i)).sort((a, b) => a.lengthSq() - b.lengthSq())[0]
-  const heading = target && !pluto && !lunar ? Math.atan2(target.x, -target.z) : 0
+  const heading = target && !pluto && !lunar && !europa ? Math.atan2(target.x, -target.z) : 0
   // Hold an independently selected clearance over the terrain. The
   // setpoint is separate from world altitude and from the entry camera.
   let lastDepth = 0,
@@ -944,7 +953,7 @@ export function createSurface(body, collected, sky, parentMesh, recovered = new 
       const targetHeight = hover ? mix(Math.max(floor, ahead) + clearance, floor + 2.1, dive) : floor
       if (hover && onGround && phase === 1) {
         player.y = targetHeight
-        tilt = mars ? 0.196 : earth || io || jets || titan || pluto || lunar ? -0.028 : 0.113
+        tilt = mars ? 0.196 : earth || io || jets || titan || pluto || lunar || europa ? -0.028 : 0.113
       }
       const desiredY = mix(player.y, targetHeight, 1 - Math.exp(-dt * (5 + dive * 5)))
       // Limit touchdown speed when landing from the ceiling. Terrain wins
@@ -1014,7 +1023,11 @@ export function createSurface(body, collected, sky, parentMesh, recovered = new 
     tilt = mix(
       tilt,
       hover || landing
-        ? mix(mars ? 0.196 : earth || io || jets || titan || pluto || lunar ? -0.028 : 0.113, 0.453, lookout)
+        ? mix(
+            mars ? 0.196 : earth || io || jets || titan || pluto || lunar || europa ? -0.028 : 0.113,
+            0.453,
+            lookout,
+          )
         : 0,
       1 - Math.exp(-dt * 4),
     )
