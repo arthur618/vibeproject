@@ -1,3 +1,4 @@
+import { kraken } from './kraken.js'
 import { tigerStripes } from './tiger-stripes.js'
 import { patera } from './io-caldera.js'
 import * as THREE from 'three'
@@ -150,6 +151,7 @@ export function landform(seed, ice, desert, seaLevel, id) {
   function height(x, z, coarse = false) {
     const n = (s) => noise(x / s + seed, z / s - seed) - 0.5
     const r = Math.sqrt(x * x + z * z)
+    if (id === 'titan' && (r >= 107 || -z >= 78)) return kraken(x, -z, n)
     if (id === 'enceladus' && (r >= 108 || -z >= 76)) return tigerStripes(x, z, n)
     if (id === 'io' && (r >= 108 || -z >= 82)) return patera(x, z, n)
     if (id === 'earth' && (r >= 107 || -z >= 73)) return fjord(x, -z, n)
@@ -195,6 +197,10 @@ export function landform(seed, ice, desert, seaLevel, id) {
     if (id === 'earth') {
       const weight = Math.max(smooth(r, 74, 107), smooth(-z, 34, 73))
       return weight ? mix(h, fjord(x, -z, n), weight) : h
+    }
+    if (id === 'titan') {
+      const weight = Math.max(smooth(r, 76, 107), smooth(-z, 48, 78))
+      return weight ? mix(h, kraken(x, -z, n), weight) : h
     }
     if (id === 'titania') {
       const cut = Math.abs(x * 0.89 + n(63) * 36 + Math.sin(z * 0.021) * 21)

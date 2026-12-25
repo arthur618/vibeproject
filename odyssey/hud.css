@@ -932,3 +932,19 @@ body {
     min-width: 33px;
   }
 }
+/* Keep instructions clear of the chase camera ship on short screens. */
+@media (max-height: 590px), (pointer: coarse), (max-width: 850px) {
+  .ground:is(.hovering, .skimming):not(.cockpit) #notice {
+    bottom: 55%;
+    max-width: 48%;
+  }
+}
+
+.ground.skimming #jump {
+  display: none;
+}
+@media (max-width: 680px) and (orientation: portrait) {
+  .ground:is(.hovering, .skimming):not(.cockpit) #notice {
+    bottom: 51%;
+  }
+}

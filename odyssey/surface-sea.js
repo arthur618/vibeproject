@@ -1,3 +1,5 @@
+import { hydrocarbon } from './kraken.js'
+import { methaneMirror } from './titan-storm.js'
 import { lavaField } from './io-caldera.js'
 import * as THREE from 'three'
 import { seawater } from './underwater.js'
@@ -24,7 +26,13 @@ export function addSea(scene, shared, highland) {
   const earth = shared.earth.value
   if (earth) shared.coast = { value: shared.terrainChart.value.userData.coast }
   const mat = new THREE.ShaderMaterial({
-    defines: earth ? { FJORD: 1 } : shared.volcanic.value ? { LAVA: 1 } : {},
+    defines: shared.methaneRain
+      ? { METHANE: 1 }
+      : earth
+        ? { FJORD: 1 }
+        : shared.volcanic.value
+          ? { LAVA: 1 }
+          : {},
     uniforms: shared,
     vertexShader: `
     varying vec3 wp;
@@ -41,6 +49,7 @@ export function addSea(scene, shared, highland) {
     uniform sampler2D grit;
     ${highland}
     ${shared.volcanic.value ? lavaField : ''}
+    ${shared.methaneRain ? methaneMirror + hydrocarbon : ''}
     #ifdef FJORD
     uniform float polar;
     ${seawater}
@@ -134,6 +143,8 @@ export function addSea(scene, shared, highland) {
         return;
       }
       vec3 c=fjordWater(p,v,dist,a,b,wave);
+      #elif defined(METHANE)
+      vec3 c=methane(p,v,dist,a,b,wave);
       #elif defined(LAVA)
       vec3 c=molten(p);
       if(shield>.001){
@@ -162,7 +173,11 @@ export function addSea(scene, shared, highland) {
       float scan=abs(length(p-scanOrigin.xz)-scanRadius);
       c+=vec3(.15,.82,1.)*exp(-scan*1.2)*(1.-smoothstep(56.,117.,scanRadius));
       float fog=mix(.0039+.03*weather.x*weather.x,.0013+.0029*weather.x*weather.x,volcanic);
-      c=mix(c,haze,1.-exp(-dist*(fog-.76*climb*mix(.0039,.0013,volcanic))));
+      #ifdef METHANE
+        c=mix(c,haze,1.-exp(-dist*(.0029+.0065*weather.x*weather.x)*(1.-.76*climb)));
+      #else
+        c=mix(c,haze,1.-exp(-dist*(fog-.76*climb*mix(.0039,.0013,volcanic))));
+      #endif
       if(dist>315.) c=mix(c,beyond(-v),smoothstep(315.,565.,dist));
       gl_FragColor=vec4(c,1.);
       #include <colorspace_fragment>

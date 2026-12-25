@@ -44,7 +44,7 @@ export function outcrops(scene, id, height, mat, obstacles) {
   function spire(x, z, r, h, lean, seed, type = shape) {
     // Keep the camp headlands rooted in the seabed even when their
     // inland side sits on a steep fjord wall.
-    const base = id === 'earth' ? Math.min(2, height(x, z)) : height(x, z)
+    const base = id === 'earth' || id === 'titan' ? Math.min(2, height(x, z)) : height(x, z)
     const obstacle = { x, z, r: r * 0.96, h }
     if (id === 'earth') {
       // Bound the actual footprint, including the flared underwater skirt.
@@ -68,7 +68,7 @@ export function outcrops(scene, id, height, mat, obstacles) {
       let w = 0.97 - 0.17 * u
       if (type === 'scarp' || type === 'mesa')
         w += Math.sin(u * 48) * 0.055 + Math.cos(u * 23) * 0.065 + 0.12 * Math.floor(u * 4)
-      if (type === 'stack') w += 0.21 * Math.sin(19 * u) + 0.12 * Math.cos(7 * u)
+      if (type === 'stack') w += 0.096 * Math.sin(19 * u) + 0.077 * Math.cos(7 * u) - 0.22 * u
       if (type === 'vent' || type === 'ridge' || type === 'rim') w *= 1.08 - 0.87 * u
       if (sharp) w = 1 - 0.44 * u
       w *= r * (0.71 + 0.49 * noise(c * 2 + seed, s * 2) + fracture * 0.24)

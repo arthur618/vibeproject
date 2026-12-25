@@ -1,6 +1,25 @@
 // Flight plans in local metres [east, north, clearance]. Fly the same terrain
 // and inertial model as the pilot. Never teleport to the route or move the camera alone.
 export const tours = {
+  titan: {
+    title: '穿越雨幕',
+    focus: [-28, 250],
+    path: [
+      [0, 0, 17],
+      [0, 55, 7],
+      [-3, 94, 4],
+      [-18, 136, 4],
+      [-31, 188, 4],
+      [-28, 249, 4],
+      [-25, 300, 5],
+      [-5, 346, 16],
+      [32, 360, 55],
+      [84, 335, 100],
+      [112, 270, 133],
+      [105, 200, 137],
+      [75, 133, 125],
+    ],
+  },
   enceladus: {
     title: '冰羽穿行',
     focus: [16, 238],
@@ -111,6 +130,32 @@ export const tours = {
   },
 }
 
+// Pitch in radians, before the surface camera's altitude-dependent tilt.
+function cameraPitch(id, step, vista) {
+  if (id === 'titan') {
+    if (vista) return -0.335
+    if (step === 0) return -0.18
+    if (step <= 6) return 0.038
+    return step <= 9 ? 0.09 : -0.2
+  }
+  if (id === 'enceladus') {
+    if (vista) return 0.051
+    if (step === 0) return -0.16
+    if (step <= 3) return 0.085
+    if (step <= 6) return 0.04
+    return step <= 9 ? -0.018 : -0.13
+  }
+  if (id === 'io') {
+    if (vista) return -0.27
+    if (step === 0) return -0.18
+    if (step <= 4) return 0.085
+    if (step <= 6) return 0.04
+    return step <= 9 ? -0.05 : -0.17
+  }
+  if (id === 'earth') return vista ? 0.285 : step === 0 ? -0.08 : 0.057
+  return vista ? -0.37 : step === 0 ? -0.15 : -0.065
+}
+
 export function startTour(id) {
   const plan = tours[id]
   let step = 0,
@@ -137,42 +182,7 @@ export function startTour(id) {
     const gate = step === 1 && (id === 'mars' || id === 'europa')
     if (gate && Math.abs(angle) < 0.095 && state.altitude < 18) aligned = true
     const wait = (gate && !aligned) || (step === 0 && state.altitude < 39)
-    const aim =
-      id === 'enceladus'
-        ? vista
-          ? 0.051
-          : step === 0
-            ? -0.16
-            : step <= 3
-              ? 0.085
-              : step <= 6
-                ? 0.04
-                : step <= 9
-                  ? -0.018
-                  : -0.13
-        : id === 'io'
-          ? vista
-            ? -0.27
-            : step === 0
-              ? -0.18
-              : step <= 4
-                ? 0.085
-                : step <= 6
-                  ? 0.04
-                  : step <= 9
-                    ? -0.05
-                    : -0.17
-          : id === 'earth'
-            ? vista
-              ? 0.285
-              : step === 0
-                ? -0.08
-                : 0.057
-            : vista
-              ? -0.37
-              : step === 0
-                ? -0.15
-                : -0.065
+    const aim = cameraPitch(id, step, vista)
     const clearance = step === 0 ? Math.max(60, height) : height
     const done =
       vista &&

@@ -50,7 +50,7 @@ export function weatherCycle(id, scene, shared, sky, height) {
   const haze = shared.haze.value
   const normal = haze.clone()
   const murk = new THREE.Color(
-    { enceladus: 0x324869, mars: 0xaa5030, earth: 0x859cba, titan: 0x8e6154, venus: 0x91765e, io: 0x884943 }[
+    { enceladus: 0x324869, mars: 0xaa5030, earth: 0x859cba, titan: 0x786773, venus: 0x91765e, io: 0x884943 }[
       id
     ] || 0x83bada,
   )
@@ -62,7 +62,8 @@ export function weatherCycle(id, scene, shared, sky, height) {
     index = 0,
     manual = false,
     touring = false
-  if ((air && id !== 'venus') || (vent && id !== 'io' && id !== 'enceladus'))
+  if (id === 'titan') sky.defines.TITAN = 1
+  if ((air && id !== 'venus' && id !== 'titan') || (vent && id !== 'io' && id !== 'enceladus'))
     particles(scene, shared, id, height, vent)
   if (id === 'io') particles(scene, shared, 'ash', height, false)
   return (dt, advance, onTour) => {
@@ -106,8 +107,7 @@ export function weatherCycle(id, scene, shared, sky, height) {
 // Wind-driven particles use a wrapping world-space volume. Vents use a
 // ballistic arc instead, with one fixed source below the horizon line.
 function particles(scene, shared, id, height, vent) {
-  const rain = id === 'titan',
-    dust = id === 'mars',
+  const dust = id === 'mars',
     ash = id === 'ash'
   const geo = new THREE.BufferGeometry()
   const pos = new Float32Array((vent ? 2300 : 3100) * 3)
@@ -116,7 +116,7 @@ function particles(scene, shared, id, height, vent) {
   const source = new THREE.Vector3(-16, height(-16, -34), -34)
   const mat = new THREE.ShaderMaterial({
     uniforms: { ...shared, source: { value: source } },
-    defines: vent ? { PLUME: 1 } : rain ? { RAIN: 1 } : dust ? { SAND: 1 } : ash ? { ASH: 1 } : {},
+    defines: vent ? { PLUME: 1 } : dust ? { SAND: 1 } : ash ? { ASH: 1 } : {},
     transparent: true,
     depthWrite: false,
     blending: vent ? THREE.AdditiveBlending : THREE.NormalBlending,
@@ -138,10 +138,6 @@ function particles(scene, shared, id, height, vent) {
      #else
        vec3 wind=vec3(4.,-1.5,1.);
        size=29.*(.4+q.y);
-       #ifdef RAIN
-         wind=vec3(4.,-12.,1.);
-         size=122.*(.58+q.y);
-       #endif
        #ifdef SAND
          wind=vec3(13.,-.3,1.5);
          size=21.+q.x*42.;
@@ -166,9 +162,6 @@ function particles(scene, shared, id, height, vent) {
    void main(){
       vec2 p=gl_PointCoord-.5;
       vec3 color=mix(vec3(.69,.89,1.),vec3(1.,.24,.035),volcanic);
-      #ifdef RAIN
-        p.x=(p.x-.23*p.y)*8.;
-      #endif
       #ifdef SAND
         color=vec3(1.,.53,.27);
         p.y*=2.8;

@@ -145,7 +145,7 @@ export function surfaceEntry(scene, camera, shared) {
     shared.climb.value = THREE.MathUtils.smoothstep(altitude, 31, 188)
     if (vapor) {
       vapor.visible = blend > 0
-      vapor.material.uniforms.strength.value = blend * (0.52 + 0.36 * air)
+      vapor.material.uniforms.strength.value = blend * (shared.methaneRain ? 0.18 : 0.52 + 0.36 * air)
     }
     const dt = shared.time.value - lastTime
     const trail = dust.material.uniforms.trail.value

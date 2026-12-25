@@ -1,3 +1,4 @@
+import { addTitanStorm, methaneSky } from './titan-storm.js'
 import { addIceJets } from './ice-jets.js'
 import { jetSources, stripeMaterial } from './tiger-stripes.js'
 import { addEruptions } from './io-eruption.js'
@@ -99,6 +100,7 @@ const highland = `
       float gritTone=texture2D(grit,at*.00023).r;
       float tone=.26+.48*gritTone+.2*smoothstep(-8.,20.,h);
       vec3 base=mix(low,high,tone);
+      if(geology==7.) base=mix(vec3(.033,.044,.061),base*.83,smoothstep(-2.,2.,h));
       if(geology==6.) base=mix(vec3(.004,.085,.14),base*.56,smoothstep(-19.,6.,h));
       if(geology==3.) base=mix(vec3(.013,.12,.22),base,smoothstep(-14.,0.,h));
       if(geology==4.) {
@@ -159,6 +161,9 @@ function atmosphere(sky, top, haze, air, sun, grit, earth) {
       uniform vec3 low,high;
       uniform vec3 weather;
       ${highland}
+      #ifdef TITAN
+        ${methaneSky}
+      #endif
       float clouds(vec2 p){
         float a=texture2D(grit,p).r;
         float b=texture2D(grit,p*2.37+.27).r;
@@ -215,6 +220,9 @@ function atmosphere(sky, top, haze, air, sun, grit, earth) {
         #endif
         // Beyond the last terrain tiles the sky below the horizon should
         // approach the same colour as the terrain's distance fog.
+        #ifdef TITAN
+          c=titanSky(c,d);
+        #endif
         c=mix(c,beyond(d),smoothstep(0.,.08,-d.y));
         gl_FragColor=vec4(c,1.);
         #include <colorspace_fragment>
@@ -323,6 +331,15 @@ function groundMaterial(shared, rock) {
           float ledge=smoothstep(.1,.44,sin(bed*.56)+.4*sin(bed*1.18));
           albedo*=mix(vec3(.48,.32,.31),vec3(1.28,1.16,.96),ledge)*cliff+vec3(1.-cliff);
           albedo*=.78+.41*smoothstep(-4.,38.,wp.y);
+        }else if(geology==7.){
+          // Exposed water ice and dark organic sediment on the lake margins.
+          float band=wp.y+.018*wp.z+.7*field+.33*rock.r;
+          float bed=sin(2.72*band)+.54*sin(5.2*band)+.36*sin(10.1*band);
+          vec3 stone=mix(vec3(.051,.034,.037),vec3(.33,.17,.069),smoothstep(-.9,1.6,bed+rock.g));
+          float cement=smoothstep(.3,.92,cliff)*(.35+.34*field);
+          albedo=mix(albedo,stone,cement);
+          float shore=1.-smoothstep(.3,3.,wp.y+.53*bed+.53*detail.b);
+          albedo=mix(albedo,vec3(.043,.029,.024)*(.44+rock.g),.82*shore);
         }else if(geology==3.){
           float fracture=1.-smoothstep(-12.,-.8,wp.y+field*1.5);
           albedo=mix(albedo,vec3(.015,.10,.19)*(.6+rock.r),fracture);
@@ -395,6 +412,7 @@ function groundMaterial(shared, rock) {
         color+=vec3(.15,.82,1.)*exp(-scan*1.2)*(1.-smoothstep(56.,117.,scanRadius));
         float gust=texture2D(grit,wp.xz*.00008+time*vec2(.001,.0001)).r;
         float fog=1.-exp(-dist*((.0015+air*.0025-earth*.00255)*(1.-.76*climb)+weather.x*weather.x*(air+.055)*(.013+.034*gust)));
+        if(geology==7.) fog=1.-exp(-dist*(.0029+.0065*weather.x*weather.x)* (1.-.76*climb));
         fog=max(fog,smoothstep(355.,565.,dist));
         vec3 farTone=haze;
         if(dist>315.) farTone=mix(haze,beyond(delta/dist),smoothstep(315.,565.,dist));
@@ -576,6 +594,7 @@ export function createSurface(body, collected, sky, parentMesh, recovered = new 
   const [dark, light, hazeHex, topHex, air, gravity] = worlds[body.id] || worlds.moon
   const ice = ['europa', 'enceladus', 'titania', 'triton', 'pluto'].includes(body.id)
   const desert = ['mars', 'venus', 'titan'].includes(body.id)
+  const titan = body.id === 'titan'
   const earth = body.id === 'earth'
   const io = body.id === 'io'
   const jets = body.id === 'enceladus'
@@ -609,15 +628,31 @@ export function createSurface(body, collected, sky, parentMesh, recovered = new 
   const phobos = mars && parentMesh?.children[0]?.isMesh ? phobosInHaze(parentMesh.children[0]) : null
   if (parentMesh) {
     parent.add(parentMesh)
-    if (jets) parentMesh.rotation.set(0.13, 0, -0.183, 'ZXY')
-    parent.scale.setScalar(jets ? 76 : earth ? 16 : mars ? 16.5 : body.parent === 'saturn' ? 50 : 60)
+    if (jets || titan) parentMesh.rotation.set(0.13, 0, -0.183, 'ZXY')
+    parent.scale.setScalar(
+      jets ? 76 : titan ? 59 : earth ? 16 : mars ? 16.5 : body.parent === 'saturn' ? 50 : 60,
+    )
     scene.add(parent)
   }
   const seaLevel = ['titan', 'earth', 'io'].includes(body.id) ? -1.2 : -999
   const relief = landform(seed % 253, ice, desert, seaLevel, body.id)
   const height = (x, z) => Math.max(seaLevel, relief(x, z))
   const geology =
-    body.id === 'moon' ? 1 : mars ? 2 : body.id === 'europa' ? 3 : earth ? 4 : io ? 5 : jets ? 6 : 0
+    body.id === 'moon'
+      ? 1
+      : mars
+        ? 2
+        : body.id === 'europa'
+          ? 3
+          : earth
+            ? 4
+            : io
+              ? 5
+              : jets
+                ? 6
+                : titan
+                  ? 7
+                  : 0
   const chart = geology ? survey(relief) : null
 
   const sites = [
@@ -652,12 +687,17 @@ export function createSurface(body, collected, sky, parentMesh, recovered = new 
   for (const name of ['climb', 'low', 'high', 'seaLevel', 'geology', 'terrainChart'])
     dome.material.uniforms[name] = shared[name]
   const cycle = weatherCycle(body.id, scene, shared, dome.material, height)
+  const updateStorm = titan ? addTitanStorm(scene, shared) : null
+  if (titan) {
+    shared.saturn = { value: vec(0, 0, 0) }
+    shared.hull = { value: new THREE.Vector4() }
+  }
   if (jets) addIceJets(scene, shared, jetSources(height))
   if (io) addEruptions(scene, shared)
   const moon =
     earth && parentMesh?.children[0]?.isMesh ? polarMoon(parentMesh.children[0], shared.polar) : null
   const glide = surfaceEntry(scene, camera, shared)
-  const wake = earth ? makeWake(shared) : null
+  const wake = earth || titan ? makeWake(shared) : null
   if (seaLevel > -999) addSea(scene, shared, highland)
   const diveEye = earth ? diveControl(seaLevel, chart.sample) : null
   const ocean = earth ? createUnderwater(scene, shared, relief) : null
@@ -685,6 +725,7 @@ export function createSurface(body, collected, sky, parentMesh, recovered = new 
   // setpoint is separate from world altitude and from the entry camera.
   let lastDepth = 0,
     underwater = false,
+    skimming = false,
     immersion = 0,
     pinned = -1,
     clearance = 17,
@@ -707,7 +748,7 @@ export function createSurface(body, collected, sky, parentMesh, recovered = new 
     const surfacing = input.hover && underwater
     const hover = !!input.hover && !surfacing
     const advance = input.weatherCycle
-    const weather = cycle(dt, advance, (earth || io || jets) && !!input.touring)
+    const weather = cycle(dt, advance, (earth || io || jets || titan) && !!input.touring)
     const vertical = hover ? clamp(input.vertical || 0, -1, 1) : 0
     if (hover && !vertical && Number.isFinite(input.setAltitude)) {
       clearance += clamp(clamp(input.setAltitude, 3, 260) - clearance, -dt * 66, dt * 66)
@@ -717,18 +758,19 @@ export function createSurface(body, collected, sky, parentMesh, recovered = new 
       const rate = 18 + 43 * THREE.MathUtils.smoothstep(clearance, 8, 82)
       clearance = clamp(clearance + dt * vertical * rate * (boost ? 1.8 : 1), 3, 260)
     }
-    const walk = mix(boost ? 17 : 7.4, boost ? 8.2 : 3.8, immersion)
+    const sailing = skimming && !hover
+    const walk = sailing ? (boost ? 37 : 16) : mix(boost ? 17 : 7.4, boost ? 8.2 : 3.8, earth ? immersion : 0)
     const speed = (hover ? (boost ? 102 : 44) : walk) / Math.max(1, Math.hypot(forward, right))
     const sin = Math.sin(yaw),
       cos = Math.cos(yaw),
-      grip = 1 - Math.exp(-dt * 13)
+      grip = 1 - Math.exp(-dt * (sailing ? 3.7 : 13))
     v.x = mix(v.x, (forward * sin + right * cos) * speed, grip)
     v.z = mix(v.z, (-forward * cos + right * sin) * speed, grip)
     const prevX = player.x,
       prevZ = player.z
     player.x += v.x * dt
     player.z += v.z * dt
-    if (!hover && jump && !jumping && onGround && immersion < 0.35) {
+    if (!hover && jump && !jumping && onGround && !sailing && immersion < 0.35) {
       v.y = Math.sqrt(2 * gravity * (1.1 + 8 / gravity))
       onGround = false
     }
@@ -771,7 +813,7 @@ export function createSurface(body, collected, sky, parentMesh, recovered = new 
       const targetHeight = hover ? mix(Math.max(floor, ahead) + clearance, floor + 2.1, dive) : floor
       if (hover && onGround && phase === 1) {
         player.y = targetHeight
-        tilt = earth || io || jets ? -0.028 : 0.113
+        tilt = earth || io || jets || titan ? -0.028 : 0.113
       }
       const desiredY = mix(player.y, targetHeight, 1 - Math.exp(-dt * (5 + dive * 5)))
       // Limit touchdown speed when landing from the ceiling. Terrain wins
@@ -793,23 +835,29 @@ export function createSurface(body, collected, sky, parentMesh, recovered = new 
     if (dt > 0) climbRate = mix(climbRate, (player.y - oldY) / dt, 1 - Math.exp(-dt * 7))
     if (onGround) climbRate = 0
     const rate =
-      earth && onGround && dt ? Math.hypot(player.x - prevX, player.z - prevZ) / dt : Math.hypot(v.x, v.z)
+      (earth || titan) && onGround && dt
+        ? Math.hypot(player.x - prevX, player.z - prevZ) / dt
+        : Math.hypot(v.x, v.z)
     stride += dt * rate * 1.58
     camera.position.copy(player)
     const footsteps = onGround ? 0.037 * Math.sin(stride) * Math.min(rate / 6, 1) : 0
     let floating = false
-    if (earth) {
+    if (earth || titan) {
       const water = onGround && floor === seaLevel ? seaLevel - relief(player.x, player.z) : 0
       const buoyancy = THREE.MathUtils.smoothstep(water, 0.04, 0.82)
-      floating = buoyancy > 0.32
       immersion = mix(immersion, buoyancy, 1 - Math.exp(-dt * 6))
+      floating = buoyancy > 0.32
+      skimming = titan && floating
       if (!underwater) wake(player.x, player.z, time, buoyancy, rate)
+      if (titan) shared.hull.value.set(player.x, player.z, floating ? v.x : 0, floating ? v.z : 0)
     }
     const shield = onGround ? lift : 0
     shared.shield.value = shield
     camera.position.y += mix(
       1.85 + footsteps * (1 - shield) + shield * 0.048 * Math.sin(3.6 * time),
-      1.18 + 0.068 * Math.sin(time * 2.47),
+      titan
+        ? 1.56 + Math.min(rate * 0.015, 0.38) + Math.sin(time * 3.1) * (0.04 + 0.075 * shared.weather.value.x)
+        : 1.18 + 0.068 * Math.sin(time * 2.47),
       immersion,
     )
     const waterState = diveEye?.update(
@@ -834,7 +882,7 @@ export function createSurface(body, collected, sky, parentMesh, recovered = new 
     const lookout = THREE.MathUtils.smoothstep(player.y - floor, 20, 210)
     tilt = mix(
       tilt,
-      hover || landing ? mix(earth || io || jets ? -0.028 : 0.113, 0.453, lookout) : 0,
+      hover || landing ? mix(earth || io || jets || titan ? -0.028 : 0.113, 0.453, lookout) : 0,
       1 - Math.exp(-dt * 4),
     )
     const rise = glide(phase, yaw, clamp(pitch - tilt, -1.54, 1.54), floor, height)
@@ -846,10 +894,15 @@ export function createSurface(body, collected, sky, parentMesh, recovered = new 
       camera.updateProjectionMatrix()
     }
     input.view?.(camera)
+    const localRain = updateStorm?.(camera.position)
     dome.position.copy(camera.position)
     upperFog.position.copy(camera.position)
     upperFog.material.opacity =
       (0.029 + 0.94 * Math.pow(shared.weather.value.x, 1.6)) * air * (1 - 0.4 * shared.climb.value)
+    if (titan)
+      upperFog.material.opacity =
+        (0.18 + 0.64 * Math.max(shared.weather.value.x ** 2, localRain ** 2)) *
+        (1 - 0.72 * shared.climb.value)
     upperFog.visible = !underwater && upperFog.material.opacity > 0.01
     parent.position
       .set(
@@ -859,6 +912,7 @@ export function createSurface(body, collected, sky, parentMesh, recovered = new 
       )
       .multiplyScalar(355)
       .add(camera.position)
+    if (titan) shared.saturn.value.subVectors(parent.position, camera.position).normalize()
     if (earth) dome.material.uniforms.moonDirection.value.subVectors(parent.position, camera.position)
     if (scan && (!scanning || shared.scanRadius.value >= 120)) {
       shared.scanOrigin.value.copy(underwater ? camera.position : player)
@@ -915,6 +969,9 @@ export function createSurface(body, collected, sky, parentMesh, recovered = new 
       clearance,
       descendingToLand: landing && !hover,
       weather,
+      localRain,
+      skimming,
+      overSea: titan && deck === seaLevel,
       jetPower: jets ? shared.jetPower.value : undefined,
       floating,
       shield,

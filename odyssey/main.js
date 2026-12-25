@@ -301,7 +301,7 @@ function depart() {
     $('beaconPin').hidden = true
     surface.dispose()
     surface = nearby = null
-    document.body.classList.remove('hovering', 'swimming', 'salvaging')
+    document.body.classList.remove('hovering', 'swimming', 'salvaging', 'skimming')
   }
   velocity = bank = scan = 0
   yaw = orbitHeading.yaw
@@ -418,21 +418,25 @@ function finishPassage(where) {
   } else {
     nearby = surface.update(0, { aspect, yaw, pitch, hover })
     notice(
-      target.id === 'enceladus'
-        ? plumeLog.size === plumes.length
-          ? '南极虎纹 · L 重游，J 查看冰羽图鉴'
-          : '南极虎纹 · L 冰羽穿行，飞行中按 F 采集冰粒'
-        : target.id === 'io'
-          ? ioLog.size === ioSites.length
-            ? '洛基火山口 · L 重游，J 查看火山图鉴'
-            : '洛基火山口 · L 火山巡游，飞行中按 F 开启探测'
-          : target.id === 'earth'
-            ? hover
-              ? '极地峡湾 · L 极光巡游，V 降落后按 H 冰下寻宝'
-              : '极地峡湾 · H 冰下寻宝，L 极光巡游'
-            : hover
-              ? target.name + ' · E 上升，Q 下降，H 一键俯瞰'
-              : '已着陆 · ' + target.region + '　靠近金色信标寻找遗物',
+      target.id === 'titan'
+        ? hover
+          ? '克拉肯海 · 穿越雨幕，降到海面滑行'
+          : '已着陆 · 靠近金色信标寻找遗物，L 穿越雨幕'
+        : target.id === 'enceladus'
+          ? plumeLog.size === plumes.length
+            ? '南极虎纹 · L 重游，J 查看冰羽图鉴'
+            : '南极虎纹 · L 冰羽穿行，飞行中按 F 采集冰粒'
+          : target.id === 'io'
+            ? ioLog.size === ioSites.length
+              ? '洛基火山口 · L 重游，J 查看火山图鉴'
+              : '洛基火山口 · L 火山巡游，飞行中按 F 开启探测'
+            : target.id === 'earth'
+              ? hover
+                ? '极地峡湾 · L 极光巡游，V 降落后按 H 冰下寻宝'
+                : '极地峡湾 · H 冰下寻宝，L 极光巡游'
+              : hover
+                ? target.name + ' · E 上升，Q 下降，H 一键俯瞰'
+                : '已着陆 · ' + target.region + '　靠近金色信标寻找遗物',
     )
   }
   syncScene()
@@ -651,7 +655,9 @@ function lift() {
           : '已取消起飞'
         : hover
           ? 'E 上升，Q 下降，H 一键俯瞰'
-          : '正在着陆 · 靠近信标后按 F 收集',
+          : nearby.overSea
+            ? '正在降至海面 · 按住加速滑行'
+            : '正在着陆 · 靠近信标后按 F 收集',
     )
     groundHUD()
   } else if (target.region) {
@@ -1339,7 +1345,10 @@ function groundHUD() {
   $('satellite').hidden = true
   $('lift').hidden = false
   label('liftText', hover ? '降落步行' : nearby.descendingToLand ? '中止降落' : '低空起飞')
-  label('weatherText', nearby.weather)
+  label('weatherText', nearby.localRain > 0.42 && nearby.weather === '薄霾' ? '局地甲烷雨' : nearby.weather)
+  document.body.classList.toggle('skimming', !!nearby.skimming)
+  if (nearby.overSea && hover) label('liftText', '降至海面')
+  else if (nearby.skimming) label('liftText', '离水起飞')
   const wet = nearby.underwater
   const swimming = !hover && (nearby.canDive || wet)
   if (document.body.classList.contains('swimming') !== swimming) {
@@ -1414,6 +1423,10 @@ function groundHUD() {
               ? '水面浮航'
               : '地表探索',
   )
+  if (nearby.skimming) {
+    label('mode', '水翼滑行')
+    label('height', '水翼 · ' + nearby.speed.toFixed(1) + ' m/s')
+  }
   if (nearby.shield > 0.1) {
     label('mode', '隔热悬浮')
     label('height', '离熔岩 ' + nearby.shield.toFixed(1) + ' m')
@@ -1511,7 +1524,7 @@ function frame(now) {
   if (dialog.open || document.hidden) return
   elapsed += dt
   refreshInstruments = now - lastHud > 48
-  view.update(dt, !!passage || !surface || hover || !!nearby?.descendingToLand)
+  view.update(dt, !!passage || !surface || hover || !!nearby?.descendingToLand || !!nearby?.skimming)
   const forward = clamp(down('KeyW') - down('KeyS') + stickY, -1, 1)
   const right = clamp(down('KeyD') - down('KeyA') + stickX, -1, 1)
   const boost = !!(down('ShiftLeft') || down('ShiftRight'))
@@ -1573,7 +1586,8 @@ function frame(now) {
   }
   if (surface) {
     scan -= dt
-    if (hover) yaw += right * dt * 1.43
+    const steering = hover || nearby.skimming
+    if (steering) yaw += right * dt * 1.43
     const vertical = down('KeyE') - down('KeyQ')
     if (vertical) targetClearance = null
     if (
@@ -1642,7 +1656,7 @@ function frame(now) {
       touring: !!guide,
       diveTarget: swim?.diveTarget,
       forward: swim?.forward ?? guide?.forward ?? forward,
-      right: hover ? 0 : right,
+      right: steering ? 0 : right,
       boost,
       jump: down('Space'),
       scan: scan > 0,
@@ -1675,15 +1689,19 @@ function frame(now) {
     }
     if (nearby.canDive && !wasAfloat && !salvage) notice('Q 下潜 · E 上浮 · H ' + salvageTitle())
     if (nearby.clearance === targetClearance) targetClearance = null
-    if (landing && !hover && !nearby.descendingToLand)
+    if (!hover && nearby.skimming && !steering) notice('水翼滑行 · 转向穿过雨幕')
+    else if (landing && !hover && !nearby.descendingToLand && !nearby.overSea)
       notice((nearby.floating ? '已入水 · ' : '已着陆 · ') + target.region)
     speed = nearby.speed
     if (weatherCycle) notice(target.name + ' · ' + nearby.weather)
     weatherCycle = false
     renderer.render(surface.scene, surface.camera)
-    if (!nearby.underwater && (hover || nearby.descendingToLand)) {
+    if (
+      !nearby.underwater &&
+      (hover || nearby.descendingToLand || nearby.skimming || (nearby.overSea && landing))
+    ) {
       const verticalTilt = clamp(nearby.climbRate / 55, -1, 1)
-      const touchdown = hover ? 0 : 1 - T.MathUtils.smoothstep(nearby.altitude, 1, 11)
+      const touchdown = hover || nearby.overSea ? 0 : 1 - T.MathUtils.smoothstep(nearby.altitude, 1, 11)
       bank = damp(bank, (guide?.turn ?? right) * 0.42, 5, dt)
       const d = Math.max(35, 20 / aspect)
       ship.model.position.set(0, (-0.179 - 0.5 * touchdown + 0.003 * Math.sin(elapsed * 2)) * d, -d)
@@ -1717,7 +1735,7 @@ function frame(now) {
     instruments(
       surface ? nearby.heading : yaw,
       surface ? speed : speed * 600,
-      surface ? (hover ? 102 : 17) : 348000,
+      surface ? (hover ? 102 : nearby.skimming ? 37 : 17) : 348000,
       !!surface,
     )
     radar(camera.position, yaw, target, nearby)
@@ -1725,8 +1743,8 @@ function frame(now) {
 }
 // The shared flight link starts on the ordinary approach. The main
 // entry and the reset button keep their original solar starting point.
-if (location.hash === '#enceladus') {
-  target = byId.enceladus
+if (location.hash === '#enceladus' || location.hash === '#titan') {
+  target = byId[location.hash.slice(1)]
   camera.position.copy(orbitPosition(target))
   land(true)
 }
