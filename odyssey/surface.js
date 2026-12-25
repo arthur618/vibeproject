@@ -1,3 +1,5 @@
+import { addIceJets } from './ice-jets.js'
+import { jetSources, stripeMaterial } from './tiger-stripes.js'
 import { addEruptions } from './io-eruption.js'
 import { createUnderwater, seabedLight } from './underwater.js'
 import { caches, diveControl, salvageSites } from './ice-dive.js'
@@ -22,7 +24,7 @@ const worlds = {
   europa: [0x68818b, 0xffedd4, 0xb7ced2, 0x030614, 0.03, 4],
   io: [0x281e24, 0xecad55, 0x8a4545, 0x060718, 0.035, 4.3],
   titan: [0x533122, 0xd09242, 0xffc266, 0x662716, 0.85, 4],
-  enceladus: [0x647e96, 0xe7fcff, 0xb0e3fd, 0x031025, 0.05, 2.7],
+  enceladus: [0x445e72, 0xd1f3ff, 0x37587b, 0x010819, 0.014, 2.7],
   titania: [0x434350, 0xb4bfbe, 0x7cbac7, 0x041017, 0.04, 3.5],
   triton: [0x927794, 0xe8e1e7, 0x9ba4dc, 0x0d0c1e, 0.1, 3.5],
   pluto: [0x754f4a, 0xe9cbc0, 0x99addd, 0x080717, 0.11, 3.2],
@@ -97,6 +99,7 @@ const highland = `
       float gritTone=texture2D(grit,at*.00023).r;
       float tone=.26+.48*gritTone+.2*smoothstep(-8.,20.,h);
       vec3 base=mix(low,high,tone);
+      if(geology==6.) base=mix(vec3(.004,.085,.14),base*.56,smoothstep(-19.,6.,h));
       if(geology==3.) base=mix(vec3(.013,.12,.22),base,smoothstep(-14.,0.,h));
       if(geology==4.) {
         base=mix(base,vec3(.73,.84,.94),smoothstep(17.,65.,h+gritTone*12.));
@@ -223,7 +226,11 @@ function atmosphere(sky, top, haze, air, sun, grit, earth) {
 function groundMaterial(shared, rock) {
   return new THREE.ShaderMaterial({
     uniforms: shared,
-    defines: { ...(rock ? { BOULDER: 1 } : {}), ...(shared.earth.value ? { FJORD: 1 } : {}) },
+    defines: {
+      ...(shared.geology.value === 6 ? { STRIPES: 1 } : {}),
+      ...(rock ? { BOULDER: 1 } : {}),
+      ...(shared.earth.value ? { FJORD: 1 } : {}),
+    },
     vertexShader: `
       varying vec3 wp,n;
       varying float tone;
@@ -246,6 +253,7 @@ function groundMaterial(shared, rock) {
       uniform sampler2D grit,shadows;
       uniform vec2 shadowCenter;
       uniform vec3 sun,low,high,haze,scanOrigin,weather;
+      uniform float jetPower;
       uniform float climb,air,ice,scanRadius,earth,volcanic,time,seaLevel,polar,eruption;
       uniform vec4 relics[3];
       #ifdef FJORD
@@ -348,6 +356,9 @@ function groundMaterial(shared, rock) {
           light=mix(light,lunar,polar);
         }
         vec3 color=albedo*light*(.44+.56*shadow);
+        #ifdef STRIPES
+          ${stripeMaterial}
+        #endif
         #ifdef OUTCROP
           color*=.8;
           color+=ice*vec3(.05,.17,.23)*seam*field*field;
@@ -387,6 +398,10 @@ function groundMaterial(shared, rock) {
         fog=max(fog,smoothstep(355.,565.,dist));
         vec3 farTone=haze;
         if(dist>315.) farTone=mix(haze,beyond(delta/dist),smoothstep(315.,565.,dist));
+        #ifdef STRIPES
+          color=color/(1.+color*.67);
+          fog=max(fog,1.-exp(-.0021*dist));
+        #endif
         color=mix(color,farTone,fog*smoothstep(0.,mix(42.,11.,weather.x),dist));
         color*=1.-.14*cliff*seam*(1.-fog);
         #ifdef FJORD
@@ -563,6 +578,7 @@ export function createSurface(body, collected, sky, parentMesh, recovered = new 
   const desert = ['mars', 'venus', 'titan'].includes(body.id)
   const earth = body.id === 'earth'
   const io = body.id === 'io'
+  const jets = body.id === 'enceladus'
   let seed = 1
   for (const char of body.id) seed = (Math.imul(seed, 31) + char.charCodeAt(0)) >>> 0
   const rng = () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296
@@ -593,13 +609,15 @@ export function createSurface(body, collected, sky, parentMesh, recovered = new 
   const phobos = mars && parentMesh?.children[0]?.isMesh ? phobosInHaze(parentMesh.children[0]) : null
   if (parentMesh) {
     parent.add(parentMesh)
-    parent.scale.setScalar(earth ? 16 : mars ? 16.5 : body.parent === 'saturn' ? 50 : 60)
+    if (jets) parentMesh.rotation.set(0.13, 0, -0.183, 'ZXY')
+    parent.scale.setScalar(jets ? 76 : earth ? 16 : mars ? 16.5 : body.parent === 'saturn' ? 50 : 60)
     scene.add(parent)
   }
   const seaLevel = ['titan', 'earth', 'io'].includes(body.id) ? -1.2 : -999
   const relief = landform(seed % 253, ice, desert, seaLevel, body.id)
   const height = (x, z) => Math.max(seaLevel, relief(x, z))
-  const geology = body.id === 'moon' ? 1 : mars ? 2 : body.id === 'europa' ? 3 : earth ? 4 : io ? 5 : 0
+  const geology =
+    body.id === 'moon' ? 1 : mars ? 2 : body.id === 'europa' ? 3 : earth ? 4 : io ? 5 : jets ? 6 : 0
   const chart = geology ? survey(relief) : null
 
   const sites = [
@@ -620,6 +638,7 @@ export function createSurface(body, collected, sky, parentMesh, recovered = new 
     geology: { value: geology },
     terrainChart: { value: chart?.map ?? null },
     volcanic: { value: Number(io) },
+    jetPower: { value: 1 },
     eruption: { value: io ? 0.43 : 0 },
     shield: { value: 0 },
     low: { value: new THREE.Color(dark) },
@@ -633,6 +652,7 @@ export function createSurface(body, collected, sky, parentMesh, recovered = new 
   for (const name of ['climb', 'low', 'high', 'seaLevel', 'geology', 'terrainChart'])
     dome.material.uniforms[name] = shared[name]
   const cycle = weatherCycle(body.id, scene, shared, dome.material, height)
+  if (jets) addIceJets(scene, shared, jetSources(height))
   if (io) addEruptions(scene, shared)
   const moon =
     earth && parentMesh?.children[0]?.isMesh ? polarMoon(parentMesh.children[0], shared.polar) : null
@@ -687,7 +707,7 @@ export function createSurface(body, collected, sky, parentMesh, recovered = new 
     const surfacing = input.hover && underwater
     const hover = !!input.hover && !surfacing
     const advance = input.weatherCycle
-    const weather = cycle(dt, advance, (earth || io) && !!input.touring)
+    const weather = cycle(dt, advance, (earth || io || jets) && !!input.touring)
     const vertical = hover ? clamp(input.vertical || 0, -1, 1) : 0
     if (hover && !vertical && Number.isFinite(input.setAltitude)) {
       clearance += clamp(clamp(input.setAltitude, 3, 260) - clearance, -dt * 66, dt * 66)
@@ -751,7 +771,7 @@ export function createSurface(body, collected, sky, parentMesh, recovered = new 
       const targetHeight = hover ? mix(Math.max(floor, ahead) + clearance, floor + 2.1, dive) : floor
       if (hover && onGround && phase === 1) {
         player.y = targetHeight
-        tilt = earth || io ? -0.028 : 0.113
+        tilt = earth || io || jets ? -0.028 : 0.113
       }
       const desiredY = mix(player.y, targetHeight, 1 - Math.exp(-dt * (5 + dive * 5)))
       // Limit touchdown speed when landing from the ceiling. Terrain wins
@@ -814,7 +834,7 @@ export function createSurface(body, collected, sky, parentMesh, recovered = new 
     const lookout = THREE.MathUtils.smoothstep(player.y - floor, 20, 210)
     tilt = mix(
       tilt,
-      hover || landing ? mix(earth || io ? -0.028 : 0.113, 0.453, lookout) : 0,
+      hover || landing ? mix(earth || io || jets ? -0.028 : 0.113, 0.453, lookout) : 0,
       1 - Math.exp(-dt * 4),
     )
     const rise = glide(phase, yaw, clamp(pitch - tilt, -1.54, 1.54), floor, height)
@@ -833,8 +853,8 @@ export function createSurface(body, collected, sky, parentMesh, recovered = new 
     upperFog.visible = !underwater && upperFog.material.opacity > 0.01
     parent.position
       .set(
-        Math.min(mars ? 0.19 : io ? 0.59 : 0.46, aspect * 0.32),
-        mars ? 0.276 : earth ? 0.462 : io ? 0.39 : 0.36,
+        Math.min(mars ? 0.19 : io ? 0.59 : jets ? 0.48 : 0.46, aspect * 0.32),
+        mars ? 0.276 : earth ? 0.462 : io ? 0.39 : jets ? 0.274 : 0.36,
         -1,
       )
       .multiplyScalar(355)
@@ -895,6 +915,7 @@ export function createSurface(body, collected, sky, parentMesh, recovered = new 
       clearance,
       descendingToLand: landing && !hover,
       weather,
+      jetPower: jets ? shared.jetPower.value : undefined,
       floating,
       shield,
       altitude: player.y - floor + rise,

@@ -1,6 +1,31 @@
 // Flight plans in local metres [east, north, clearance]. Fly the same terrain
 // and inertial model as the pilot. Never teleport to the route or move the camera alone.
 export const tours = {
+  enceladus: {
+    title: '冰羽穿行',
+    focus: [16, 238],
+    path: [
+      [0, 0, 17],
+      [0, 49, 13],
+      [-8, 95, 10],
+      [-8, 133, 12],
+      [5, 178, 18],
+      [16, 222, 37],
+      [16, 257, 42],
+      [1, 306, 51],
+      [-16, 356, 62],
+      [-17, 397, 69],
+      [1, 464, 87],
+      [60, 494, 102],
+      [116, 460, 115],
+      [154, 402, 118],
+      [166, 327, 103],
+      [162, 230, 81],
+      [138, 145, 89],
+      [99, 68, 98],
+      [70, 11, 93],
+    ],
+  },
   io: {
     title: '火山巡游',
     focus: [26, 257],
@@ -102,36 +127,52 @@ export function startTour(id) {
     const error = Math.atan2(dest[0] - x, dest[1] + z) - heading
     const angle = Math.atan2(Math.sin(error), Math.cos(error))
     const turn = Math.max(-1, Math.min(1, angle * 2.4))
-    const height = plan.path[Math.min(step, last)][2]
+    let height = plan.path[Math.min(step, last)][2]
+    // During the weak phase the usable column contracts. Follow the
+    // evolving jet instead of sailing above the last two inlets.
+    if (id === 'enceladus' && step >= 4 && step <= 9)
+      height *= Math.min(1, 0.48 + 0.52 * (state.jetPower ?? 1))
     // On restart, climb before returning to camp. Settle into the
     // approach at camp before committing to the narrow part of the arch.
     const gate = step === 1 && (id === 'mars' || id === 'europa')
     if (gate && Math.abs(angle) < 0.095 && state.altitude < 18) aligned = true
     const wait = (gate && !aligned) || (step === 0 && state.altitude < 39)
     const aim =
-      id === 'io'
+      id === 'enceladus'
         ? vista
-          ? -0.27
+          ? 0.051
           : step === 0
-            ? -0.18
-            : step <= 4
+            ? -0.16
+            : step <= 3
               ? 0.085
               : step <= 6
                 ? 0.04
                 : step <= 9
-                  ? -0.05
-                  : -0.17
-        : id === 'earth'
+                  ? -0.018
+                  : -0.13
+        : id === 'io'
           ? vista
-            ? 0.285
+            ? -0.27
             : step === 0
-              ? -0.08
-              : 0.057
-          : vista
-            ? -0.37
-            : step === 0
-              ? -0.15
-              : -0.065
+              ? -0.18
+              : step <= 4
+                ? 0.085
+                : step <= 6
+                  ? 0.04
+                  : step <= 9
+                    ? -0.05
+                    : -0.17
+          : id === 'earth'
+            ? vista
+              ? 0.285
+              : step === 0
+                ? -0.08
+                : 0.057
+            : vista
+              ? -0.37
+              : step === 0
+                ? -0.15
+                : -0.065
     const clearance = step === 0 ? Math.max(60, height) : height
     const done =
       vista &&

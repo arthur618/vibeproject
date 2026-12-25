@@ -14,7 +14,7 @@ const profiles = {
   io: ['vent', 15, 14, 5],
   europa: ['shard', 16, 3, 5],
   titan: ['stack', 12, 5, 6],
-  enceladus: ['shard', 24, 6, 8],
+  enceladus: ['shard', 17, 5, 22],
   titania: ['scarp', 26, 12, 5],
   triton: ['shard', 14, 9, 4],
   pluto: ['ridge', 19, 19, 3],
@@ -127,6 +127,11 @@ export function outcrops(scene, id, height, mat, obstacles) {
     const side = i % 2 === 0 ? -1 : 1
     let x = side * (19 + R + hash(i, 34) * 22),
       z = -36 - hash(i, 15) * 47
+    if (id === 'enceladus') {
+      // Grow narrow fins on the two banks, away from the survey corridor.
+      z = -52 - i * 19 - 12 * hash(i, 135)
+      x = 16.5 * Math.cos((z + 238) * 0.0218) + side * (25 + 15 * hash(i, 29))
+    }
     if (id === 'mars') x += side * 15
     if (id === 'titan' && side === 1) z -= 41
     if (id === 'io' && side === -1) z = -72 - i * 8

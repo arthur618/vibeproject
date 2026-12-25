@@ -1,3 +1,4 @@
+import { tigerStripes } from './tiger-stripes.js'
 import { patera } from './io-caldera.js'
 import * as THREE from 'three'
 const { lerp: mix, smoothstep: smooth } = THREE.MathUtils
@@ -149,6 +150,7 @@ export function landform(seed, ice, desert, seaLevel, id) {
   function height(x, z, coarse = false) {
     const n = (s) => noise(x / s + seed, z / s - seed) - 0.5
     const r = Math.sqrt(x * x + z * z)
+    if (id === 'enceladus' && (r >= 108 || -z >= 76)) return tigerStripes(x, z, n)
     if (id === 'io' && (r >= 108 || -z >= 82)) return patera(x, z, n)
     if (id === 'earth' && (r >= 107 || -z >= 73)) return fjord(x, -z, n)
     // The 10 m horizon samples omit grain and small ripples.
@@ -199,8 +201,8 @@ export function landform(seed, ice, desert, seaLevel, id) {
       h += smooth(cut, 31, 46) * (19 + n(16) * 7 + Math.cos(z * 0.23) * 1.6)
     }
     if (id === 'enceladus') {
-      const crack = Math.abs(Math.sin(x * 0.069 + z * 0.047 + n(47) * 1.4))
-      h += smooth(r, 18, 32) * (1 - smooth(crack, 0.04, 0.33)) * (4 + 5 * n(11))
+      const weight = Math.max(smooth(r, 74, 108), smooth(-z, 30, 76))
+      return weight ? mix(h, tigerStripes(x, z, n), weight) : h
     }
     if (id === 'pluto') h += Math.abs(n(47)) ** 0.5 * 4 * smooth(r, 18, 42)
     if (id === 'triton') h += Math.sin(z * 0.16 + n(41) * 7) * 1.2 * smooth(r, 17, 57)

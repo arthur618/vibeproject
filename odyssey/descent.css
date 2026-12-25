@@ -481,17 +481,17 @@
   border-color: #ffcd82;
   color: #ffdb9b;
 }
-:is(#ioLog, #coreLog, #stormLog, #solarLog, #salvageLog, #ringLog) {
+:is(#plumeLog, #ioLog, #coreLog, #stormLog, #solarLog, #salvageLog, #ringLog) {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
   margin-bottom: 18px;
 }
-:is(#ioLog, #coreLog, #stormLog, #solarLog, #salvageLog, #ringLog) p {
+:is(#plumeLog, #ioLog, #coreLog, #stormLog, #solarLog, #salvageLog, #ringLog) p {
   grid-column: 1/-1;
   margin: 0 0 5px;
 }
-:is(#ioLog, #coreLog, #stormLog, #solarLog, #salvageLog, #ringLog) button {
+:is(#plumeLog, #ioLog, #coreLog, #stormLog, #solarLog, #salvageLog, #ringLog) button {
   min-width: 0;
   height: auto;
   min-height: 68px;
@@ -501,16 +501,16 @@
   text-align: left;
   justify-content: stretch;
 }
-:is(#ioLog, #coreLog, #stormLog, #solarLog, #salvageLog, #ringLog) b {
+:is(#plumeLog, #ioLog, #coreLog, #stormLog, #solarLog, #salvageLog, #ringLog) b {
   font-size: 14px;
   font-weight: 500;
 }
-:is(#ioLog, #coreLog, #stormLog, #solarLog, #salvageLog, #ringLog) span {
+:is(#plumeLog, #ioLog, #coreLog, #stormLog, #solarLog, #salvageLog, #ringLog) span {
   color: #c1d7eb;
   font-size: 12px;
   line-height: 1.6;
 }
-:is(#ioLog, #coreLog, #stormLog, #solarLog, #salvageLog, #ringLog) .recorded b,
+:is(#plumeLog, #ioLog, #coreLog, #stormLog, #solarLog, #salvageLog, #ringLog) .recorded b,
 #storm.recorded:not(.guided) {
   color: #ffdc9b;
 }
@@ -533,7 +533,7 @@
   }
 }
 @media (max-width: 560px) {
-  :is(#ioLog, #coreLog, #stormLog, #solarLog, #salvageLog, #ringLog) {
+  :is(#plumeLog, #ioLog, #coreLog, #stormLog, #solarLog, #salvageLog, #ringLog) {
     grid-template-columns: 1fr;
   }
 }
@@ -552,9 +552,31 @@
     position: static;
   }
 }
-:is(#ioLog, #coreLog, #stormLog, #solarLog, #salvageLog, #ringLog) img {
+:is(#plumeLog, #ioLog, #coreLog, #stormLog, #solarLog, #salvageLog, #ringLog) img {
   width: 100%;
   aspect-ratio: 2.1;
   object-fit: cover;
   border-radius: 5px;
+}
+
+#action:has(#plumeGauge:not([hidden])) {
+  position: relative;
+  overflow: hidden;
+  gap: 6px;
+  letter-spacing: 0;
+}
+#action:has(#plumeGauge:not([hidden])) > i { display: none; }
+#plumePercent {
+  color: #ffdf9c;
+  display: inline-block;
+  min-width: 2.5em;
+}
+#plumeGauge i {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 100%;
+  height: 4px;
+  background: linear-gradient(90deg, #ffc979 var(--fill), transparent var(--fill)),
+    linear-gradient(90deg, #78f6ff8c var(--flux), #39566888 var(--flux));
 }

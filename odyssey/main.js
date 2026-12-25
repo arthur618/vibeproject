@@ -1,3 +1,4 @@
+import { plumes, collector } from './tiger-stripes.js'
 import { createPilotView } from './pilot-view.js'
 import { readout } from './flight-dials.js'
 import { ioSites, ioSurvey } from './io-caldera.js'
@@ -106,6 +107,11 @@ const ringLog = new Set(
 const ioLog = new Set(
   Array.isArray(saved.io) ? saved.io.filter((i) => Number.isInteger(i) && ioSites[i]) : [],
 )
+const plumeLog = new Set(
+  Array.isArray(saved.plumes) ? saved.plumes.filter((i) => Number.isInteger(i) && plumes[i]) : [],
+)
+const scoop = collector(plumeLog)
+let samplingIce = false
 let samplingIo = false
 let rings = null
 let salvage = null
@@ -130,6 +136,7 @@ function save() {
         salvage: [...recovered],
         rings: [...ringLog],
         io: [...ioLog],
+        plumes: [...plumeLog],
         storms: [...sightings],
         cores: [...cores],
         sunLoops: [...passes],
@@ -276,6 +283,8 @@ function enterRings(entry = null) {
 }
 let orbitHeading
 function depart() {
+  samplingIce = false
+  $('plumeGauge').hidden = true
   samplingIo = false
   if (rings) {
     rings.dispose()
@@ -409,17 +418,21 @@ function finishPassage(where) {
   } else {
     nearby = surface.update(0, { aspect, yaw, pitch, hover })
     notice(
-      target.id === 'io'
-        ? ioLog.size === ioSites.length
-          ? '洛基火山口 · L 重游，J 查看火山图鉴'
-          : '洛基火山口 · L 火山巡游，飞行中按 F 开启探测'
-        : target.id === 'earth'
-          ? hover
-            ? '极地峡湾 · L 极光巡游，V 降落后按 H 冰下寻宝'
-            : '极地峡湾 · H 冰下寻宝，L 极光巡游'
-          : hover
-            ? target.name + ' · E 上升，Q 下降，H 一键俯瞰'
-            : '已着陆 · ' + target.region + '　靠近金色信标寻找遗物',
+      target.id === 'enceladus'
+        ? plumeLog.size === plumes.length
+          ? '南极虎纹 · L 重游，J 查看冰羽图鉴'
+          : '南极虎纹 · L 冰羽穿行，飞行中按 F 采集冰粒'
+        : target.id === 'io'
+          ? ioLog.size === ioSites.length
+            ? '洛基火山口 · L 重游，J 查看火山图鉴'
+            : '洛基火山口 · L 火山巡游，飞行中按 F 开启探测'
+          : target.id === 'earth'
+            ? hover
+              ? '极地峡湾 · L 极光巡游，V 降落后按 H 冰下寻宝'
+              : '极地峡湾 · H 冰下寻宝，L 极光巡游'
+            : hover
+              ? target.name + ' · E 上升，Q 下降，H 一键俯瞰'
+              : '已着陆 · ' + target.region + '　靠近金色信标寻找遗物',
     )
   }
   syncScene()
@@ -503,6 +516,13 @@ function action() {
     return
   }
   if (surface) {
+    if (canScoop()) {
+      if (plumeLog.size === plumes.length) return panel('journal')
+      samplingIce = !samplingIce
+      notice(samplingIce ? '集粒器已打开 · 穿过冰羽或在其中悬停' : '集粒器已关闭')
+      groundHUD()
+      return
+    }
     if (canProbeIo()) {
       if (ioLog.size === ioSites.length) return panel('journal')
       samplingIo = !samplingIo
@@ -597,13 +617,15 @@ function toggleTour() {
     targetClearance = null
     $('tour').style.setProperty('--travel', '0%')
     tour = startTour(target.id)
-    if (target.id === 'io' && nearby.pinned)
+    if ((target.id === 'io' || target.id === 'enceladus') && nearby.pinned)
       nearby = surface.update(0, { yaw, pitch, aspect, hover, pin: -1 })
     notice(
       plan.title +
-        (target.id === 'io' && !samplingIo && ioLog.size < ioSites.length
-          ? ' · 按 F 开启火山探测'
-          : ' · 移动或拖动视角即可接管'),
+        (target.id === 'enceladus' && !samplingIce && plumeLog.size < plumes.length
+          ? ' · 按 F 打开集粒器'
+          : target.id === 'io' && !samplingIo && ioLog.size < ioSites.length
+            ? ' · 按 F 开启火山探测'
+            : ' · 移动或拖动视角即可接管'),
     )
   }
   groundHUD()
@@ -620,7 +642,7 @@ function lift() {
     targetClearance = null
     tour = null
     hover = !hover
-    if (!hover) samplingIo = false
+    if (!hover) samplingIce = samplingIo = false
     pitch = bank = 0
     notice(
       nearby.underwater
@@ -676,7 +698,7 @@ function align() {
   salvage = null
   if (!surface || nearby.index < 0 || busy) return
   tour = null
-  samplingIo = false
+  samplingIce = samplingIo = false
   if (nearby.pinned) {
     nearby = surface.update(0, { yaw, pitch, aspect, hover, pin: -1 })
     notice('已解除锁定 · 追踪最近遗物')
@@ -941,7 +963,32 @@ function panel(type) {
       }
       volcano.append(entry)
     })
-    log.after(tracks, hold, arches, gallery, nuclei, volcano)
+    const ice = document.createElement('section')
+    ice.id = 'plumeLog'
+    const iceHint = plumeLog.size === plumes.length ? '已集齐 · L 重游' : 'L 穿行，F 打开集粒器'
+    ice.innerHTML = '<p>土卫二冰羽　' + plumeLog.size + ' / ' + plumes.length + '　·　' + iceHint + '</p>'
+    const atIce = !!surface && target.id === 'enceladus'
+    plumes.forEach(({ name, note }, i) => {
+      const entry = document.createElement('button')
+      const seen = plumeLog.has(i)
+      entry.classList.toggle('recorded', seen)
+      entry.innerHTML =
+        (seen ? '<img src="./plume-' + i + '.jpg" alt="冰羽采样点 ' + (i + 1) + '">' : '') +
+        '<b>' +
+        name +
+        '</b><span>' +
+        (seen ? note : atIce ? '沿虎纹裂谷穿过冰羽' : '未采集 · 前往土卫二低空') +
+        '</span>'
+      entry.onclick = () => {
+        dialog.close()
+        if (atIce) {
+          if (!tour) toggleTour()
+        } else navigate(byId.enceladus, 'hover')
+      }
+      ice.append(entry)
+    })
+    log.after(tracks, hold, arches, gallery, nuclei, volcano, ice)
+    if (atIce) content.prepend(ice)
     if (here) content.prepend(volcano)
     if (descent && coreNotes[target.id]) content.prepend(nuclei)
     if (rings) content.prepend(tracks)
@@ -952,7 +999,7 @@ function panel(type) {
       <div class="option"><label for="quality">渲染精度</label><select id="quality"><option value="auto">自适应</option><option value="high">高清</option><option value="low">流畅</option></select></div>
       <div class="option"><label for="volume">音乐音量</label><input type="range" min="0" max="1" step=".01" id="volume"></div>
       <div class="option"><span>回到太阳起点，保留藏品</span><button id="home">返回起点</button></div>
-      <p>飞行 · W / S 前进和倒退，A / D 转向，方向键调整航向，Shift 加力，空格制动。巡航时按 F 取消。<br>地表 · V 起降，E 爬升，Q 下降，松开保持离地高度。H 切换高低空。T 切换天气或光照，B 对准并锁定遗物，再按解除。地球、火星、月球、木卫一和木卫二按 L 自动巡游，移动或单指、左键拖动即可接管。木卫一按 L 穿过喷发柱，飞行中按 F 开启火山探测。手动飞行时按 B 可切回遗物追踪。地球着陆后在营地按 H 引导入水，水中按 Q 下潜、E 上浮，松开定深。B 对准宝物，F 打捞，V 出水起飞。地球可按 T 切换极光夜、极昼晴空、阵雪和暴风雪。WASD 移动，拖动视角，Shift 奔跑，空格跳跃。F 扫描，在 5 米内按 F 收集，R 返回飞船。<br>触屏 · 左摇杆移动，拖动画面转向，长按双箭头加速。<br>太阳 · L 巡游日珥，穿过弧下自动记录。按住 W 继续下潜，空格保持深度，Q 上浮，E 下潜。<br>视角 · X 切换跟随、驾驶舱与舷外。右键或双指拖动环视，松手回正，巡游继续。Z 切换 1、2、4 倍，滚轮或双指捏合连续变焦。<br>快捷键 · P 隐藏或显示界面，M 星图，J 藏品，Esc 暂停或关闭。</p>
+      <p>飞行 · W / S 前进和倒退，A / D 转向，方向键调整航向，Shift 加力，空格制动。巡航时按 F 取消。<br>地表 · V 起降，E 爬升，Q 下降，松开保持离地高度。H 切换高低空。T 切换天气或光照，B 对准并锁定遗物，再按解除。地球、火星、月球、木卫一、木卫二和土卫二按 L 自动巡游，移动或单指、左键拖动即可接管。土卫二按 L 沿裂谷飞行，F 打开集粒器。穿过冰羽或在其中悬停，T 切换喷发强度，J 查看冰粒。木卫一按 L 穿过喷发柱，飞行中按 F 开启火山探测。手动飞行时按 B 可切回遗物追踪。地球着陆后在营地按 H 引导入水，水中按 Q 下潜、E 上浮，松开定深。B 对准宝物，F 打捞，V 出水起飞。地球可按 T 切换极光夜、极昼晴空、阵雪和暴风雪。WASD 移动，拖动视角，Shift 奔跑，空格跳跃。F 扫描，在 5 米内按 F 收集，R 返回飞船。<br>触屏 · 左摇杆移动，拖动画面转向，长按双箭头加速。<br>太阳 · L 巡游日珥，穿过弧下自动记录。按住 W 继续下潜，空格保持深度，Q 上浮，E 下潜。<br>视角 · X 切换跟随、驾驶舱与舷外。右键或双指拖动环视，松手回正，巡游继续。Z 切换 1、2、4 倍，滚轮或双指捏合连续变焦。<br>快捷键 · P 隐藏或显示界面，M 星图，J 藏品，Esc 暂停或关闭。</p>
       <p>土星环 · 土星近轨按 V 穿越星环，F 开启探测，在环面上下 18 米内飞过 A 环、卡西尼缝和 B 环可自动记录。L 切换巡游，移动或拖动接管，W/S 进退，A/D 转向，E/Q 升降，H 贴近或俯瞰，T 切换日食，G 飞入大气，R 返轨。</p>
       <p>深部 · W / S 下潜与上浮，左右转向。按住空格保持深度平飞，Q / E 单独升降。升至顶部持续上浮可返航。点击右侧层位自动前往，F 采样，R 返航。<br>巨行星 · L 飞入风暴，靠近中心后自动记录。再按 L 回到云顶，移动或拖动视角可接管。按 B 环绕、穿越和回望星心。进入深层后 L 或左侧按钮也可开启环航。星心与风暴距离为场景米，磁场与深部为模拟成像，J 查看图鉴。</p>
       <p>星体内部采用简化模型，飞船耐压与地层穿透为科幻设定。为便于探索，薄层在航程中会放大，深度按模型换算。藏品与采样保存在本机浏览器中。</p>
@@ -1205,7 +1252,9 @@ function fly(dt, forward, right, boost, travelTime) {
       camera.position.copy(w.pos).addScaledVector(delta.normalize(), safe)
       if (!warp && Math.abs(dir.dot(delta)) > 0.98) velocity = 0
     }
-    if (!warp && d < w.r * 3.3 && target !== w && d / w.r < camera.position.distanceTo(target.pos) / target.r)
+    // Parent and satellite approach zones overlap. Compare surface gaps in
+    // the same units so Saturn cannot steal the target at Enceladus arrival.
+    if (!warp && d < w.r * 3.3 && target !== w && d - w.r < camera.position.distanceTo(target.pos) - target.r)
       target = w
     w.mesh.userData.advance?.(dt, d / w.r)
     planetDetail(w, d / view.zoom)
@@ -1274,10 +1323,17 @@ function flightHUD() {
     tag.style.top = y + 'px'
   }
 }
+function canScoop() {
+  return (
+    target.id === 'enceladus' && hover && !nearby.pinned && (!!tour || samplingIce || nearby.distance > 5)
+  )
+}
 function canProbeIo() {
   return target.id === 'io' && hover && !nearby.pinned && (!!tour || samplingIo || nearby.distance > 5)
 }
 function groundHUD() {
+  const gauge = $('plumeGauge')
+  gauge.hidden = true
   $('direct').hidden = false
   label('directText', '地层探针')
   $('satellite').hidden = true
@@ -1383,6 +1439,23 @@ function groundHUD() {
     label('en', '')
     label('distance', '')
     button('手动接管', 'focus')
+    return
+  }
+  if (canScoop()) {
+    const hit = scoop.target(nearby)
+    label('alignText', '锁定遗物')
+    label('caption', '土卫二 · 冰羽采样 ' + plumeLog.size + ' / 3')
+    label('name', hit ? hit.site.name : '冰羽图鉴')
+    label('en', '')
+    label('kind', hit ? '离地 3–' + hit.top + ' m' : '采样完成')
+    label('distance', hit?.guide ?? 'J 查看记录')
+    button(!hit ? '查看图鉴' : samplingIce ? '关闭集粒器' : '打开集粒器', 'scan')
+    if (samplingIce && hit) {
+      gauge.hidden = false
+      gauge.style.setProperty('--fill', hit.percent + '%')
+      gauge.style.setProperty('--flux', Math.round(100 * hit.density) + '%')
+      label('plumePercent', hit.percent + '%')
+    }
     return
   }
   if (canProbeIo()) {
@@ -1575,6 +1648,16 @@ function frame(now) {
       scan: scan > 0,
       aspect,
     })
+    if (samplingIce && canScoop()) {
+      const captured = scoop.sample(nearby, dt)
+      if (captured) {
+        save()
+        scan = 1.5
+        const full = plumeLog.size === plumes.length
+        if (full) samplingIce = false
+        notice('已封存 · ' + captured.name + (full ? '　J 查看冰羽图鉴' : '　' + plumeLog.size + ' / 3'))
+      }
+    }
     if (samplingIo) {
       const sample = ioSurvey(nearby, ioLog)
       if (sample?.inside) {
@@ -1639,5 +1722,12 @@ function frame(now) {
     )
     radar(camera.position, yaw, target, nearby)
   }
+}
+// The shared flight link starts on the ordinary approach. The main
+// entry and the reset button keep their original solar starting point.
+if (location.hash === '#enceladus') {
+  target = byId.enceladus
+  camera.position.copy(orbitPosition(target))
+  land(true)
 }
 requestAnimationFrame(frame)

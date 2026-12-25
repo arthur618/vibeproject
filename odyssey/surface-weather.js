@@ -12,7 +12,7 @@ const cycles = {
   io: ['熔岩潮', '火山喷发', '火山灰'],
   europa: ['星夜', '木星反照', '冰粒喷流'],
   titan: ['薄霾', '甲烷阵雨', '甲烷风暴'],
-  enceladus: ['星夜', '冰粒喷流', '冰羽'],
+  enceladus: ['冰羽', '潮汐强喷', '静夜'],
   titania: ['晨光', '日照', '星夜'],
   triton: ['薄霾', '氮冰喷流', '冰尘'],
   pluto: ['晨光', '蓝霾', '星夜'],
@@ -27,6 +27,9 @@ export function weatherCycle(id, scene, shared, sky, height) {
   const air = atmospheres.has(id)
   const vent = vents.has(id)
   const daylight = {
+    冰羽: 0.83,
+    潮汐强喷: 1,
+    静夜: 0.2,
     熔岩潮: 0.72,
     火山喷发: 0.42,
     火山灰: 0.22,
@@ -47,7 +50,9 @@ export function weatherCycle(id, scene, shared, sky, height) {
   const haze = shared.haze.value
   const normal = haze.clone()
   const murk = new THREE.Color(
-    { mars: 0xaa5030, earth: 0x859cba, titan: 0x8e6154, venus: 0x91765e, io: 0x884943 }[id] || 0x83bada,
+    { enceladus: 0x324869, mars: 0xaa5030, earth: 0x859cba, titan: 0x8e6154, venus: 0x91765e, io: 0x884943 }[
+      id
+    ] || 0x83bada,
   )
   const nightHaze = new THREE.Color(0x244665)
   const polar = (shared.polar = sky.uniforms.polar = { value: Number(id === 'earth') })
@@ -57,7 +62,8 @@ export function weatherCycle(id, scene, shared, sky, height) {
     index = 0,
     manual = false,
     touring = false
-  if ((air && id !== 'venus') || (vent && id !== 'io')) particles(scene, shared, id, height, vent)
+  if ((air && id !== 'venus') || (vent && id !== 'io' && id !== 'enceladus'))
+    particles(scene, shared, id, height, vent)
   if (id === 'io') particles(scene, shared, 'ash', height, false)
   return (dt, advance, onTour) => {
     if (!onTour) elapsed += dt
@@ -81,6 +87,7 @@ export function weatherCycle(id, scene, shared, sky, height) {
           : names[index] === '蓝霾'
             ? 0.36
             : 0
+    if (id === 'enceladus') shared.jetPower.value += ([1, 1.4, 0.26][index] - shared.jetPower.value) * k
     if (id === 'io') shared.eruption.value += ([0.43, 1, 0.13][index] - shared.eruption.value) * k
     state.x += (density - state.x) * k
     state.y += ((daylight[names[index]] ?? 1) - state.y) * k
