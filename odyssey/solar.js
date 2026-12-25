@@ -1,4 +1,6 @@
 import * as T from 'three'
+import { solarAltitude } from './solar-route.js'
+import { plasmaArches, closeSurface, solarRadius, granulation } from './solar-plasma.js'
 
 const globeVert = `
   varying vec3 point,normalV,view;
@@ -32,20 +34,20 @@ const globeFrag = `
 const starMap = new T.TextureLoader().load('./assets/planets/sun.jpg')
 starMap.wrapS = starMap.wrapT = T.RepeatWrapping
 const clock = { value: 0 }
-function photosphere() {
+function photosphere(near = false) {
   return new T.Mesh(
     new T.SphereGeometry(1, 128, 88),
     new T.ShaderMaterial({
       uniforms: { albedo: { value: starMap }, seconds: clock },
       vertexShader: globeVert,
-      fragmentShader: globeFrag,
+      fragmentShader: near ? closeSurface : globeFrag,
     }),
   )
 }
 
 // Curtains of individual field lines. Their footpoints stay anchored while
 // the bundles arch, twist and brighten as plasma travels along them.
-function prominences(near) {
+function prominences() {
   const positions = [],
     coordinates = [],
     indices = []
@@ -96,28 +98,16 @@ function prominences(near) {
       }
     }
   }
-  if (near) {
-    for (const [x, z, h, w] of [
-      [0.095, -0.26, 0.14, 0.078],
-      [-0.18, -0.41, 0.19, 0.095],
-      [0.38, -0.55, 0.26, 0.16],
-      [-0.035, 0.19, 0.11, 0.06],
-      [-0.16, -0.06, 0.09, 0.046],
-    ]) {
-      bundle(new T.Vector3(x, 1, z).normalize(), new T.Vector3(1, 0, 0.3), h, w, 32)
-    }
-  } else {
-    for (let i = 0; i < 39; i++) {
-      const a = (i * tau) / 39
-      const h = [4, 15, 25, 37].includes(i) ? 0.16 : 0.012 + roll() ** 3 * 0.08
-      bundle(
-        new T.Vector3(Math.cos(a), Math.sin(a), 0.26 + 0.29 * roll()).normalize(),
-        new T.Vector3(-Math.sin(a), Math.cos(a), 0.4),
-        h,
-        h * 0.76,
-        h > 0.1 ? 24 : 9,
-      )
-    }
+  for (let i = 0; i < 39; i++) {
+    const a = (i * tau) / 39
+    const h = [4, 15, 25, 37].includes(i) ? 0.16 : 0.012 + roll() ** 3 * 0.08
+    bundle(
+      new T.Vector3(Math.cos(a), Math.sin(a), 0.26 + 0.29 * roll()).normalize(),
+      new T.Vector3(-Math.sin(a), Math.cos(a), 0.4),
+      h,
+      h * 0.76,
+      h > 0.1 ? 24 : 9,
+    )
   }
   const geo = new T.BufferGeometry()
   geo.setAttribute('position', new T.Float32BufferAttribute(positions, 3))
@@ -157,7 +147,7 @@ function prominences(near) {
 export function createSun() {
   const root = new T.Group()
   const disk = photosphere()
-  disk.add(prominences(false))
+  disk.add(prominences())
   root.add(disk)
   const corona = new T.Mesh(
     new T.PlaneGeometry(5.7, 5.7),
@@ -208,12 +198,13 @@ export function createSun() {
 export function createSolarFlight() {
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(57, 1, 0.1, 6000)
-  const globe = photosphere(),
-    arcs = prominences(true)
+  const globe = photosphere(true),
+    arcs = plasmaArches(clock, starMap)
+  globe.material.uniforms.granulesMap = { value: granulation() }
   globe.add(arcs)
   scene.add(globe)
-  globe.scale.setScalar(1150)
-  globe.position.y = -1150
+  globe.scale.setScalar(solarRadius)
+  globe.position.y = -solarRadius
   const u = {
     seconds: clock,
     plasma: { value: starMap },
@@ -238,7 +229,7 @@ export function createSolarFlight() {
     uniform mat3 axes; uniform vec3 offset;
     void main(){
       vec3 ray=axes*normalize(vec3((uv0*2.-1.)*vec2(ratio,1.)*.543,-1.));
-      vec2 p=vec2(atan(ray.z,ray.x)/6.283185,.5+asin(clamp(ray.y,-1.,1.))/3.14159);
+      vec2 p=ray.xy*.34+ray.z*vec2(.23,.15);
       float t=seconds*.014;
       vec2 wander=offset.xz*.00045+vec2(-t,t*.24);
       float gas=texture2D(plasma,p*.5+wander).g;
@@ -289,7 +280,7 @@ export function createSolarFlight() {
       light+=vec3(.72,.47,1.)*cool*(1.-core)*(.029/(d*d+.057));
       light+=vec3(.26,.76,1.)*pulse*exp(-abs(d-.45)*59.);
       vec3 c=1.-exp(-light*1.42);
-      float blend=smoothstep(.23,.335,depth);
+      float blend=smoothstep(.23,.312,depth);
       gl_FragColor=vec4(mix(upper,c,blend),mix(veil,1.,blend));
     }`,
     }),
@@ -328,18 +319,24 @@ export function createSolarFlight() {
   sparks.renderOrder = 6
   sparks.frustumCulled = false
   scene.add(sparks)
-  function update(dt, { depth, x, z, yaw, pitch, aspect, scan }) {
+  function update(dt, { depth, x, z, yaw, pitch, aspect, scan, eruption = 0 }) {
     clock.value += dt
-    const alt = 105 - 334 * depth
+    const alt = solarAltitude(depth)
     // Follow a curved path, without ever driving off the surface patch.
-    const a = z / 1150,
-      b = x / 1150
+    const a = z / solarRadius,
+      b = x / solarRadius
     camera.position.set(x, alt, z)
-    globe.position.set(x, -1150, z)
+    globe.position.set(x, -solarRadius, z)
     globe.rotation.set(-a, 0, b)
-    globe.visible = depth < 0.34
-    arcs.material.uniforms.fade.value = 1 - T.MathUtils.smoothstep(depth, 0.22, 0.32)
-    camera.rotation.set(pitch - 0.16 * (1 - T.MathUtils.smoothstep(depth, 0.17, 0.34)), -yaw, 0, 'YXZ')
+    globe.visible = depth < 0.312
+    arcs.material.uniforms.eruption.value = eruption
+    arcs.material.uniforms.fade.value = 1 - T.MathUtils.smoothstep(depth, 0.22, 0.31)
+    camera.rotation.set(
+      pitch - 0.16 * (1 - T.MathUtils.smoothstep(depth, 0.17, 0.34)),
+      -yaw,
+      0,
+      'YXZ',
+    )
     if (camera.aspect !== aspect) {
       camera.aspect = aspect
       camera.updateProjectionMatrix()
@@ -352,10 +349,12 @@ export function createSolarFlight() {
     u.pulse.value = scan ? 1 : 0
   }
   function dispose() {
-    for (const obj of [globe, arcs, sparks, volume]) {
+    globe.material.uniforms.granulesMap.value.dispose()
+    scene.traverse((obj) => {
+      if (!obj.isMesh && !obj.isPoints) return
       obj.geometry.dispose()
       obj.material.dispose()
-    }
+    })
     scene.clear()
   }
   return { scene, camera, update, dispose }
