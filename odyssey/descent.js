@@ -1,3 +1,5 @@
+import { diamondRain } from './diamond-rain.js'
+import { diamondCourse, rising, bandAt, showers, halfWidth } from './diamond-flight.js'
 import { lightCourse, solarLayers } from './light-flight.js'
 import { lightTrace } from './light-trace.js'
 import { lightningCourse } from './storm-chase.js'
@@ -48,6 +50,7 @@ export function createDescent(
   passes = new Set(),
   cores = new Set(),
   album = null,
+  diamonds = new Set(),
 ) {
   const solar = body.id === 'sun'
   const giant = !body.region && !solar
@@ -55,6 +58,8 @@ export function createDescent(
   const trace = solar ? lightTrace(world.scene) : null
   const site = stormSites[body.id]
   const core = world.core
+  const neptune = body.id === 'neptune'
+  const rain = neptune ? diamondRain(world.scene) : null
   const jupiter = body.id === 'jupiter'
   const touch = globalThis.matchMedia?.('(pointer: coarse)').matches
   let chase = null,
@@ -62,7 +67,7 @@ export function createDescent(
     elapsed = 0
   let cruise = null
   const coreRange = () => Math.hypot(core.x - x, core.z - z, 1250 * (1 - depth))
-  const nearCore = () => giant && (!!cruise || (!route && depth >= 0.45))
+  const nearCore = () => giant && (!!cruise || (!route && !chase && depth >= 0.45))
   const stormName = stormNotes[body.id]?.[0]
   const { controls, read } = scaleFor(body, profile)
   const nodes = profile.layers.map((layer, i) => {
@@ -108,13 +113,18 @@ export function createDescent(
     }
   }
   function toggleChase() {
-    if (solar) {
+    if (neptune || solar) {
       if (scanning) return
       const stop = !!chase
       cancelStorm()
       goal = null
       if (stop) notice('已切回手动驾驶')
-      else {
+      else if (neptune) {
+        elapsed = 0
+        chase = diamondCourse(x, z, depth)
+        phase = chase.outbound ? '上浮至云顶' : '潜入钻石雨'
+        notice('钻石雨假说 · ' + (touch ? '点慢镜观测，晶雨中点捕获' : 'T 慢镜观测，晶雨中按 F 捕获'))
+      } else {
         elapsed = 0
         chase = lightCourse(x, z, depth)
         phase = chase.outbound ? '追光升空' : '潜入日心'
@@ -140,7 +150,7 @@ export function createDescent(
     slow = !slow
     hud()
   }
-  if (jupiter || solar) {
+  if (jupiter || solar || neptune) {
     $('chase').onclick = toggleChase
     $('slowStorm').onclick = slowStorm
   }
@@ -203,6 +213,24 @@ export function createDescent(
     return finish
   }
   function interact() {
+    if (neptune && chase) {
+      if (diamonds.size === showers.length) return 'journal'
+      const band = bandAt(depth)
+      if (band < 0 || diamonds.has(band)) return
+      diamonds.add(band)
+      rain.capture()
+      save()
+      notice(
+        '已捕获 · ' +
+          showers[band].name +
+          '　' +
+          diamonds.size +
+          ' / 3' +
+          (diamonds.size === 3 ? '　查看藏品' : ''),
+      )
+      hud()
+      return
+    }
     if (solar && chase && album) return 'capture'
     cancelStorm()
     if (goal !== null) {
@@ -365,7 +393,18 @@ export function createDescent(
       }
       if (frame?.arrived && chase) {
         cancelStorm()
-        notice(touch ? '已绕行大红斑 · 可返回云顶或点右侧星心下潜' : '已绕行大红斑 · L 返回云顶，B 深入星心')
+        if (neptune)
+          notice(
+            depth === 0
+              ? '已返回云顶 · 可再次潜航'
+              : touch
+                ? '抵达星心 · 点上浮至云顶可补采'
+                : '抵达星心 · H 上浮补采，J 查看藏品',
+          )
+        else
+          notice(
+            touch ? '已绕行大红斑 · 可返回云顶或点右侧星心下潜' : '已绕行大红斑 · L 返回云顶，B 深入星心',
+          )
       } else if (frame?.arrived) {
         cancelStorm()
         notice(depth === 1 ? '已抵达星心 · 可采样或开启星心环航' : '环航完成 · 已恢复手动驾驶，可定深平飞')
@@ -377,11 +416,15 @@ export function createDescent(
         notice(
           returning
             ? '已返回云顶 · 恢复手动驾驶'
-            : jupiter && sightings.has(body.id)
+            : neptune && sightings.has(body.id)
               ? touch
-                ? '已收录大红斑 · 点追逐闪电环飞'
-                : '大红斑已收录 · H 追逐闪电，J 查看图鉴'
-              : '已到达' + stormName + '中心 · W 继续下潜',
+                ? '暗斑已收录 · 点潜入钻石雨'
+                : '暗斑已收录 · H 潜入钻石雨，J 查看图鉴'
+              : jupiter && sightings.has(body.id)
+                ? touch
+                  ? '已收录大红斑 · 点追逐闪电环飞'
+                  : '大红斑已收录 · H 追逐闪电，J 查看图鉴'
+                : '已到达' + stormName + '中心 · W 继续下潜',
         )
       }
       if (!sightings.has(body.id)) {
@@ -394,6 +437,7 @@ export function createDescent(
       }
     }
     const wobble = shear * (Math.sin(time * 3.4) * 0.006 + Math.sin(time * 5.31) * 0.003)
+    rain?.update(dt, depth, input.quality, input.aspect)
     world.update(dt, {
       ...input,
       frameDt,
@@ -429,8 +473,19 @@ export function createDescent(
     const { i, layer, km } = current
     const depthKm = Math.abs(km).toLocaleString('en-US', { maximumFractionDigits: km < 10 ? 2 : 1 })
     let mode = '定深巡航'
-    if (jupiter || solar) {
-      label('chaseText', solar ? (depth >= solarLayers.at(-1) ? '追光升空' : '潜入日心') : '追逐闪电')
+    if (jupiter || solar || neptune) {
+      label(
+        'chaseText',
+        neptune
+          ? rising(depth)
+            ? '上浮至云顶'
+            : '潜入钻石雨'
+          : solar
+            ? depth >= solarLayers.at(-1)
+              ? '追光升空'
+              : '潜入日心'
+            : '追逐闪电',
+      )
       $('chase').hidden = !!chase || !!cruise || (jupiter && depth > 0.16)
       $('chase').disabled = scanning
       $('slowStorm').hidden = !chase
@@ -522,6 +577,37 @@ export function createDescent(
     })
     finishButton.classList.toggle('here', depth === 1)
     finishButton.classList.toggle('chosen', goal === finish || !!cruise)
+    if (neptune) $('action').classList.remove('catchable')
+    if (neptune) label('deepTip', chase ? (diamonds.size === 3 ? '藏品' : '捕获') : '采样')
+    if (neptune && chase) {
+      const id = bandAt(depth),
+        done = diamonds.size === showers.length
+      label('count', '已捕获 ' + diamonds.size + ' / 3')
+      label('kind', '钻石雨假说')
+      button(
+        done
+          ? '查看藏品'
+          : id < 0
+            ? (depth < 0.46 && !chase.outbound) || (depth > 0.83 && chase.outbound)
+              ? '接近晶雨'
+              : depth > 0.83 || depth < 0.46
+                ? '已离开晶雨'
+                : '等待晶雨'
+            : diamonds.has(id)
+              ? '已捕获'
+              : '捕获' + showers[id].name,
+        'gem',
+      )
+      const action = $('action')
+      action.disabled = !done && (id < 0 || diamonds.has(id))
+      if (!done && !action.disabled) {
+        const remaining = 0.5 + ((showers[id].center - depth) * (chase.outbound ? -1 : 1)) / (halfWidth * 2)
+        action.style.setProperty('--crystal', showers[id].color)
+        action.style.setProperty('--window', remaining * 100 + '%')
+        action.classList.add('catchable')
+      }
+      return
+    }
     if (shooting) button(album.has(i) ? '重拍此层' : '拍摄此层', 'camera')
     else if (goal !== null) button('停止导航', 'close')
     else if (scanning) button('采样 ' + Math.round(progress * 100) + '%', 'scan')
@@ -534,15 +620,17 @@ export function createDescent(
   }
   function dispose() {
     $('action').disabled = false
+    if (neptune) $('action').classList.remove('catchable')
     $('pulse').classList.remove('active')
     if (solar) $('stormArrow').style.visibility = ''
-    if (solar || jupiter) {
+    if (solar || jupiter || neptune) {
       $('chase').hidden = $('slowStorm').hidden = true
       $('chase').onclick = $('slowStorm').onclick = null
     }
     $('storm').hidden = true
     $('storm').onclick = null
     rail.replaceChildren()
+    rain?.dispose()
     world.dispose()
   }
   return {

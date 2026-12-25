@@ -1,3 +1,4 @@
+import { neptuneGusts, neptuneVortex } from './neptune-vortex.js'
 import { redSpot } from './red-spot.js'
 import { jovianLightning } from './jovian-lightning.js'
 import * as T from 'three'
@@ -97,7 +98,7 @@ const fullscreen = `
     vUv=uv;
     gl_Position=vec4(position.xy,1.,1.);
   }`
-const clouds = (jupiter) => `
+const clouds = (planet) => `
   precision highp sampler3D;
   uniform sampler3D field;
   uniform vec3 origin, shade, cloud, belt, sky, bolt;
@@ -114,9 +115,11 @@ const clouds = (jupiter) => `
   }
 
   ${
-    jupiter
+    planet === 0
       ? redSpot
-      : `
+      : planet === 3
+        ? neptuneVortex
+        : `
   // Intersect a fixed cloud deck. Shear winds the noise into spiral filaments.
   // The eye cuts a tapered shaft through the deck, exposing its lit inner wall.
   vec3 cyclone(vec3 rd,vec3 bg,float glare){
@@ -129,7 +132,7 @@ const clouds = (jupiter) => `
     float transmit=1.;
     vec3 result=vec3(0.);
     float jitter=hash(gl_FragCoord.xy);
-    float rate=planet==3.?-.32:planet==2.?-.18:-.21;
+    float rate=planet==2.?-.18:-.21;
     float spin=time*rate;
     for(int i=0;i<36;i++){
       // Large steps for the distant banks but retain fine detail close
@@ -163,11 +166,6 @@ const clouds = (jupiter) => `
       float wall=(.39-r)*98.+p.y*.3-thickness*.46;
       float jet=sin(p.y*.28+u.x*3.5+4.*n.b+spin);
       wall+=jet*4.;
-      float companion=0.;
-      if(planet==3.){
-        companion=1.-smoothstep(.1,.6,length((a-vec2(.67,-.47))*vec2(.75,1.6)));
-        deck+=companion*25.;
-      }
       float gap=max(p.y-deck,wall);
       // A second, deeper convective layer closes off the shaft.
       gap=min(gap,91.+p.y-thickness);
@@ -199,7 +197,6 @@ const clouds = (jupiter) => `
       else pigment=mix(vec3(.035,.033,.21),vec3(.12,.28,.71),fleck);
       vec3 rim=mix(pigment,cloud,smoothstep(.48,.99,arm*.41+fleck*.62+.12*filament));
       if(planet==1.) rim=mix(rim,cloud,.83*smoothstep(.66,.82,r));
-      if(planet==3.) rim=mix(rim,cloud,companion*.94);
       tint=mix(tint,rim,1.-smoothstep(.91,1.17,r));
       vec3 c=mix(shade,tint,.23+.8*light);
       c+=cloud*(.29*pow(max(m.g,n.g),4.)+.15*filament*fleck);
@@ -297,6 +294,7 @@ const clouds = (jupiter) => `
     vec3 haze=mix(cloud,belt,.46);
     vec3 bg=mix(sky,haze,horizon)+vec3(1.,.84,.66)*(.009/(s*s+.015));
     bg+=.32*exp(-s*23.)+1.-smoothstep(.018,.022,s);
+    ${planet === 3 ? 'if(top>0.) bg=neptuneSky(rd,s);' : ''}
     // Oblique ring plane seen from the upper atmosphere. Several fine
     // optical-depth bands on Saturn, very narrow dark arcs on Uranus.
     if((planet==1.||planet==2.) && top>.0){
@@ -321,9 +319,9 @@ const clouds = (jupiter) => `
     vec3 under=mix(shade*.36,cloud*.72,exp(-abs(rd.y)*8.)*.65);
     under+=vec3(.43,.53,.81)*(.035/(s*s+.11));
     bg=mix(bg,under,storm);
-    float transition=smoothstep(.112,.162,depth);
+    float transition=${planet === 3 ? 'smoothstep(.123,.167,depth)' : 'smoothstep(.112,.162,depth)'};
     vec3 rgb=vec3(0.);
-    if(transition<1.) rgb=${jupiter ? 'greatRedSpot' : 'cyclone'}(rd,bg,.004/(s*s+.01));
+    if(transition<1.) rgb=${planet === 0 ? 'greatRedSpot' : 'cyclone'}(rd,bg,.004/(s*s+.01));
     float deep=smoothstep(.32,.42,depth);
     if(transition>0. && deep<1.) rgb=mix(rgb,interior(rd,bg,s,storm),transition);
     if(deep>0.) rgb=mix(rgb,currentsAt(rd),deep);
@@ -335,7 +333,8 @@ const clouds = (jupiter) => `
 // Fine condensate trails orbit the fixed shaft. The arc drifts faster
 // near the core. Fade the near ends before they reach the cockpit.
 function gusts(uniforms) {
-  const geometry = new T.InstancedBufferGeometry().copy(new T.PlaneGeometry(1, 1, 5))
+  const neptune = uniforms.planet.value === 3
+  const geometry = new T.InstancedBufferGeometry().copy(new T.PlaneGeometry(1, 1, neptune ? 8 : 5))
   geometry.instanceCount = 420
   const material = new T.ShaderMaterial({
     uniforms,
@@ -347,13 +346,13 @@ function gusts(uniforms) {
     vertexShader: `
       uniform vec3 center;
       uniform vec2 radii;
-      uniform float time,planet;
+      uniform float time;
       varying float alpha;
       void main(){
         float k=float(gl_InstanceID);
         float seed=fract(k*.619);
         float radius=.17+.77*fract(k*.3981);
-        float speed=(planet==3.?.55:.38)/(.37+radius);
+        float speed=.38/(.37+radius);
         float theta=k*2.4+speed*time-(1.-uv.x)*(.08+.35*seed);
         vec2 offset=radii*radius*vec2(cos(theta),sin(theta));
         float y=82.*(fract(k*.731)-.5)+3.*sin(3.*theta+k);
@@ -368,6 +367,7 @@ function gusts(uniforms) {
       uniform vec3 cloud;
       varying float alpha;
       void main(){gl_FragColor=vec4(cloud,alpha);}`,
+    ...(neptune && neptuneGusts),
   })
   const trails = new T.Mesh(geometry, material)
   trails.frustumCulled = false
@@ -616,7 +616,7 @@ export function createAbyss(body) {
       depthTest: false,
       depthWrite: false,
       vertexShader: fullscreen,
-      fragmentShader: clouds(planet === 0),
+      fragmentShader: clouds(planet),
     }),
   )
   volumePass.frustumCulled = false
@@ -632,10 +632,18 @@ export function createAbyss(body) {
       uniform sampler2D frame;
       varying vec2 vUv;
       void main(){
+        ${planet === 3 ? `
+        // A separable 1:2:1 kernel from four bilinear samples smooths
+        // the stratified ray offsets without blurring the icy rim.
+        vec2 d=.5/vec2(textureSize(frame,0));
+        vec3 rgb=.25*(texture2D(frame,vUv+d).rgb+texture2D(frame,vUv-d).rgb+
+          texture2D(frame,vUv+vec2(-d.x,d.y)).rgb+texture2D(frame,vUv+vec2(d.x,-d.y)).rgb);
+        ` : `
         vec2 d=.71/vec2(textureSize(frame,0));
         vec3 rgb=texture2D(frame,vUv).rgb*.32;
         rgb+=.17*(texture2D(frame,vUv+d).rgb+texture2D(frame,vUv-d).rgb+
           texture2D(frame,vUv+vec2(-d.x,d.y)).rgb+texture2D(frame,vUv+vec2(d.x,-d.y)).rgb);
+        `}
         float grain=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
         gl_FragColor=vec4(rgb+(.5-grain)*.009,1.);
       }`,
@@ -645,10 +653,12 @@ export function createAbyss(body) {
   backdrop.renderOrder = -100
   const drops = precipitation(planet >= 2, currents),
     lightning = discharge()
-  const hail = condensates(planet >= 2)
+  // Neptune's mantle has its own diamond rain in the descent scene.
+  const hail = planet === 3 ? null : condensates(planet >= 2)
   const trails = gusts(uniforms)
   const traces = thermalTraces(uniforms)
-  scene.add(backdrop, drops, lightning, hail, trails, traces)
+  scene.add(backdrop, drops, lightning, trails, traces)
+  if (hail) scene.add(hail)
   const size = new T.Vector2()
   let budget = 0,
     coarse = false,
@@ -731,8 +741,11 @@ export function createAbyss(body) {
     drift.z -= dt
     particles.rain.value = rain
     particles.thermal.value = thermal
-    particles.mantle.value = smooth(depth, 0.43, 0.6) * (1 - smooth(depth, 0.79, 0.9))
+    const mantle = smooth(depth, 0.43, 0.6) * (1 - smooth(depth, 0.79, 0.9))
+    if (hail) particles.mantle.value = mantle
+    else drops.geometry.setDrawRange(0, Math.round(drops.geometry.attributes.position.count * (1 - 0.7 * mantle)))
     particles.boost.value = Number(boost)
+    if (!hail) return
     const lowerLimit = planet === 0 ? smooth(depth, 0.56, 0.69) : smooth(depth, 0.76, 0.85)
     const opacity = smooth(depth, 0.36, 0.5) * (1 - lowerLimit)
     hail.visible = opacity > 0.001
@@ -751,10 +764,11 @@ export function createAbyss(body) {
     trails.material.dispose()
     traces.geometry.dispose()
     traces.material.dispose()
-    hail.dispose()
-    hail.geometry.dispose()
+    hail?.dispose()
+    hail?.geometry.dispose()
+    hail?.material.dispose()
     lightning.geometry.dispose()
-    for (const mesh of [drops, hail, lightning, backdrop, volumePass]) mesh.material.dispose()
+    for (const mesh of [drops, lightning, backdrop, volumePass]) mesh.material.dispose()
     scene.clear()
     effect.clear()
   }

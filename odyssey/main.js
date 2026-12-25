@@ -1,3 +1,4 @@
+import { showers } from './diamond-flight.js'
 import { strikes } from './lunar-impact.js'
 import { earthOrbit, earthHome, earthStops } from './earth-orbit.js'
 import { earthWeather } from './earth-weather.js'
@@ -122,6 +123,9 @@ const plumeLog = new Set(
 const winds = new Set(
   Array.isArray(saved.winds) ? saved.winds.filter((i) => Number.isInteger(i) && !!vortices[i]) : [],
 )
+const diamonds = new Set(
+  Array.isArray(saved.diamonds) ? saved.diamonds.filter((i) => Number.isInteger(i) && showers[i]) : [],
+)
 const lunarLog = new Set(
   Array.isArray(saved.lunar) ? saved.lunar.filter((i) => Number.isInteger(i) && strikes[i]) : [],
 )
@@ -161,6 +165,7 @@ function save() {
         io: [...ioLog],
         winds: [...winds],
         lunar: [...lunarLog],
+        diamonds: [...diamonds],
         venus: survey.coverage.flatMap((v, i) => (v === 1 ? [i] : [])),
         plumes: [...plumeLog],
         storms: [...sightings],
@@ -446,6 +451,7 @@ function dive() {
     passes,
     cores,
     album,
+    diamonds,
   )
   syncScene()
   notice(
@@ -459,7 +465,11 @@ function dive() {
           ? matchMedia('(pointer: coarse)').matches
             ? '点追逐闪电环飞 · 拖动画面可接管'
             : 'H 追逐闪电 · L 飞入大红斑 · B 星心环航'
-          : '穿入' + target.name + '云层 · L 飞入风暴，B 星心环航',
+          : target.id === 'neptune'
+            ? matchMedia('(pointer: coarse)').matches
+              ? '点潜入钻石雨 · 晶雨亮起时点捕获'
+              : 'H 潜入钻石雨 · F 捕获晶体 · L 飞入暗斑'
+            : '穿入' + target.name + '云层 · L 飞入风暴，B 星心环航',
   )
 }
 function requestDive(w = target) {
@@ -690,6 +700,7 @@ function action() {
   if (descent) {
     const intent = descent.interact()
     if (intent === 'exit') returnToOrbit()
+    if (intent === 'journal') return panel('journal')
     if (intent === 'capture') capture = true
     return
   }
@@ -1176,7 +1187,8 @@ function panel(type) {
     gallery.id = 'stormLog'
     gallery.innerHTML = '<p>风暴图鉴　' + sightings.size + ' / 4　·　进入风暴中心自动记录</p>'
     for (const [id, [name, note]] of Object.entries(stormNotes)) {
-      const photo = id === 'jupiter' ? './jupiter-vortex.jpg' : './storm-' + id + '.jpg'
+      const photo =
+        id === 'jupiter' || id === 'neptune' ? './' + id + '-vortex.jpg' : './storm-' + id + '.jpg'
       gallery.append(observation(id, name, sightings.has(id), note, photo))
     }
     const arches = document.createElement('section')
@@ -1343,6 +1355,25 @@ function panel(type) {
     if (atIce) content.prepend(ice)
     if (here) content.prepend(volcano)
     if (descent && coreNotes[target.id]) content.prepend(nuclei)
+    const gems = document.createElement('section')
+    gems.id = 'diamondLog'
+    gems.innerHTML =
+      '<p>海王星 · 钻石雨假说　' +
+      diamonds.size +
+      ' / 3　·　' +
+      (matchMedia('(pointer: coarse)').matches ? '点潜入钻石雨，晶雨中点捕获' : 'H 潜航，F 捕获') +
+      '</p>'
+    const atNeptune = descent && target.id === 'neptune'
+    showers.forEach(({ name, note }, i) => {
+      const entry = observation('neptune', name, diamonds.has(i), note, './neptune-' + i + '.jpg', true)
+      if (atNeptune) {
+        entry.title = '返回飞船'
+        if (!diamonds.has(i)) entry.querySelector('span').textContent = '未捕获 · 潜航时留意晶雨'
+      }
+      gems.append(entry)
+    })
+    if (atNeptune) content.prepend(gems)
+    else gallery.after(gems)
     if (rings) content.prepend(tracks)
   } else {
     content.innerHTML = `
@@ -2374,8 +2405,8 @@ if (location.hash === '#earth') {
 } else if (location.hash === '#fusion') {
   dive()
   descent.toggleChase()
-} else if (location.hash === '#jupiter') {
-  target = byId.jupiter
+} else if (location.hash === '#jupiter' || location.hash === '#neptune') {
+  target = byId[location.hash.slice(1)]
   camera.position.copy(orbitPosition(target))
   dive()
 } else if (
