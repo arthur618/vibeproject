@@ -948,3 +948,23 @@ body {
     bottom: 51%;
   }
 }
+
+/* Keep the Charon contact points visible while the pilot takes photos. */
+.ground.pluto.hovering #hud #notice {
+  bottom: 14%;
+  max-width: 52%;
+}
+@media (max-height: 590px) {
+  .ground.pluto.hovering #hud #notice {
+    bottom: 6%;
+    max-width: 44%;
+    padding: 7px 11px;
+    font-size: 12px;
+  }
+}
+@media (orientation: portrait) {
+  .ground.pluto.hovering #hud #notice {
+    bottom: 21%;
+    max-width: 80%;
+  }
+}

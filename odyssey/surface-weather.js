@@ -65,9 +65,15 @@ export function weatherCycle(id, scene, shared, sky, height) {
   if ((air && id !== 'venus' && id !== 'titan') || (vent && id !== 'io' && id !== 'enceladus'))
     particles(scene, shared, id, height, vent)
   if (id === 'io') particles(scene, shared, 'ash', height, false)
-  return (dt, advance, onTour) => {
+  return (dt, advance, onTour, observe) => {
     if (!onTour) elapsed += dt
-    if (onTour && !touring && !advance) {
+    // Keep a stationary observation in daylight for the full transit,
+    // even when the automatic cycle was about to switch to night.
+    if (id === 'pluto' && observe) {
+      elapsed = 0
+      if (index === 2) index = 0
+      manual = true
+    } else if (onTour && !touring && !advance) {
       elapsed = 0
       index = id === 'io' || id === 'venus' ? 1 : 0
       manual = false

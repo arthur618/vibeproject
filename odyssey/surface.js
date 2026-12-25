@@ -1,3 +1,5 @@
+import { plutoSky, charonSky } from './pluto-sky.js'
+import { plutoIce } from './pluto-geology.js'
 import { venusSky, venusAtmosphere } from './venus-clouds.js'
 import { venusRock } from './venus-geology.js'
 import { radarImage } from './venus-radar.js'
@@ -73,9 +75,12 @@ function gritMap() {
 // between the last traversable tile and the horizon during high flight.
 const highland = `
   uniform float geology;
+  #ifdef PLUTO
+    uniform vec3 occultation;
+  #endif
   uniform sampler2D terrainChart;
   float elevation(vec2 metres){
-    return texture2D(terrainChart,(metres+5.)/2560.).r*(geology==4.?255.:127.5)-40.;
+    return texture2D(terrainChart,(metres+5.)/2560.).r*((geology==4.||geology==9.)?255.:127.5)-40.;
   }
   float ridgeHeight(vec2 q){
     float ridge=1.-abs(2.*texture2D(grit,q).r-1.);
@@ -93,6 +98,9 @@ const highland = `
       float outer=smoothstep(640.,1060.,reach);
       vec3 plain=mix(low,high,texture2D(grit,at*.000024).r)*vec3(.72,.79,.91);
       vec3 illumination=mix(vec3(.25,.38,.74),vec3(1.),weather.y)*(1.-.62*weather.x*air);
+      #ifdef PLUTO
+        illumination*=mix(vec3(1.),vec3(.035,.096,.25),occultation.y);
+      #endif
       float veil=fade*exp(-reach*(.00053+.0014*air*weather.x));
       if(outer>=1.) return mix(haze,plain*illumination,veil);
       // Full displacement folds back at near-vertical cliffs. Project the
@@ -169,6 +177,9 @@ function atmosphere(sky, top, haze, air, sun, grit, earth) {
       uniform vec3 low,high;
       uniform vec3 weather;
       ${highland}
+      #ifdef PLUTO
+        ${charonSky}
+      #endif
       #ifdef TITAN
         ${methaneSky}
       #endif
@@ -182,6 +193,9 @@ function atmosphere(sky, top, haze, air, sun, grit, earth) {
       void main(){
         vec3 d=normalize(ray);
         vec2 uv=vec2(atan(d.z,d.x)*.159155+.5,asin(d.y)*.31831+.5);
+        #ifdef PLUTO
+          vec3 c=twilight(d,uv);
+        #else
         float height=max(d.y,0.);
         vec3 c=topColor+texture2D(galaxy,uv).rgb*pow(1.-air,2.)*.63;
         float fog=exp(-height*4.)*air+exp(-height*40.)*(1.-air)*.33;
@@ -230,6 +244,7 @@ function atmosphere(sky, top, haze, air, sun, grit, earth) {
         #ifdef VENUS
           ${venusSky}
         #endif
+        #endif
         c=mix(c,beyond(d),smoothstep(0.,.08,-d.y));
         #ifdef VENUS
           if(d.y<0.) c=mix(c,vec3(.002,.019,.046),radar);
@@ -245,6 +260,7 @@ function groundMaterial(shared, rock) {
   return new THREE.ShaderMaterial({
     uniforms: shared,
     defines: {
+      ...(shared.geology.value === 9 ? { PLUTO: 1 } : {}),
       ...(shared.geology.value === 8 ? { VENUS: 1 } : {}),
       ...(shared.geology.value === 2 ? { MARS: 1 } : {}),
       ...(shared.geology.value === 6 ? { STRIPES: 1 } : {}),
@@ -387,6 +403,9 @@ function groundMaterial(shared, rock) {
           light=mix(light,lunar,polar);
         }
         vec3 color=albedo*light*(.44+.56*shadow);
+        #ifdef PLUTO
+          ${plutoIce}
+        #endif
         #ifdef VENUS
           ${venusRock}
         #endif
@@ -429,6 +448,10 @@ function groundMaterial(shared, rock) {
         float dist=length(delta);
         vec3 halfDir=normalize(sun-normalize(delta));
         color+=pow(max(0.,dot(N,halfDir)),48.)*(.046+ice*.39+wet*.93)*shadow;
+        #ifdef PLUTO
+          float umbra=1.-smoothstep(.113,.167,abs(occultation.x+.019*clamp((wp.x-cameraPosition.x)/112.,-1.,1.)));
+          color*=mix(vec3(1.),vec3(.044,.12,.31),umbra);
+        #endif
         for(int i=0;i<3;i++){
           vec3 d=wp-relics[i].xyz;
           color+=relics[i].w*vec3(.91,.44,.065)*exp(-dot(d,d)*.27);
@@ -442,6 +465,11 @@ function groundMaterial(shared, rock) {
         float fog=1.-exp(-dist*((.0015+air*.0025-earth*.00255)*(1.-.76*climb)+weather.x*weather.x*(air+.055)*(.013+.034*gust)));
         if(geology==2.) fog=1.-exp(-dist*(.0022+.011*weather.x*weather.x*(.66+.68*gust))*(1.-.76*climb));
         if(geology==8.) fog=1.-exp(-dist*(.0023+.0058*weather.x*weather.x)*(1.-.35*climb));
+        #ifdef PLUTO
+          float mist=exp(-abs(wp.y-7.)*.035);
+          float sheet=.5+.5*sin(wp.y*.67+3.*gust+time*.27);
+          fog=1.-exp(-dist*(.00132+.009*weather.x*(.42+.61*mist+.4*sheet))*(1.-.56*climb));
+        #endif
         if(geology==7.) fog=1.-exp(-dist*(.0029+.0065*weather.x*weather.x)* (1.-.76*climb));
         fog=max(fog,smoothstep(355.,565.,dist));
         vec3 farTone=haze;
@@ -473,7 +501,7 @@ function radiance() {
   return texture(data, 128, THREE.RGBAFormat)
 }
 
-function beacon(site, map, rng, venus) {
+function beacon(site, map, rng, venus, pluto) {
   const root = new THREE.Group()
   root.position.copy(site)
   const jewel = new THREE.Group()
@@ -550,8 +578,8 @@ function beacon(site, map, rng, venus) {
   return {
     root,
     animate(t, scan, passive) {
-      if (venus) {
-        beam.scale.y = passive ? 0.24 : 1.5
+      if (venus || pluto) {
+        beam.scale.y = pluto ? (scan ? 0.58 : 0.16) : passive ? 0.24 : 1.5
         beam.position.y = 11 * beam.scale.y
       }
       jewel.position.y = 1.93 + 0.16 * Math.sin(t * 2)
@@ -631,6 +659,7 @@ export function createSurface(body, collected, sky, parentMesh, recovered = new 
   const [dark, light, hazeHex, topHex, air, gravity] = worlds[body.id] || worlds.moon
   const ice = ['europa', 'enceladus', 'titania', 'triton', 'pluto'].includes(body.id)
   const desert = ['mars', 'venus', 'titan'].includes(body.id)
+  const pluto = body.id === 'pluto'
   const venus = body.id === 'venus'
   const titan = body.id === 'titan'
   const earth = body.id === 'earth'
@@ -675,8 +704,9 @@ export function createSurface(body, collected, sky, parentMesh, recovered = new 
   const seaLevel = ['titan', 'earth', 'io'].includes(body.id) ? -1.2 : -999
   const relief = landform(seed % 253, ice, desert, seaLevel, body.id)
   const height = (x, z) => Math.max(seaLevel, relief(x, z))
-  const geology =
-    body.id === 'moon'
+  const geology = pluto
+    ? 9
+    : body.id === 'moon'
       ? 1
       : mars
         ? 2
@@ -732,8 +762,10 @@ export function createSurface(body, collected, sky, parentMesh, recovered = new 
     dome.material.uniforms.radar = shared.radar = { value: 0 }
     shared.coverage = { value: new THREE.Vector4(0, 0, 0, 0) }
   }
+  const eclipse = pluto ? plutoSky(shared, dome.material) : null
   const clouds = venus ? venusAtmosphere(scene, shared) : null
-  let pan = 0
+  let pan = 0,
+    framing = 0
   const devils = mars ? martianWeather(scene, shared, height, winds) : null
   const updateStorm = titan ? addTitanStorm(scene, shared) : null
   if (titan) {
@@ -759,16 +791,16 @@ export function createSurface(body, collected, sky, parentMesh, recovered = new 
   const passage = outcrops(scene, body.id, height, cliffMat, cliffs)
   function floorAt(x, z) {
     const h = height(x, z)
-    return earth || venus ? earthHeadlands(cliffs, x, z, h) : h
+    return earth || venus || pluto ? earthHeadlands(cliffs, x, z, h) : h
   }
   const map = radiance()
   const finds = earth ? salvageSites(scene, shared, relief, map, recovered) : null
-  const beacons = sites.map((s) => beacon(s, map, rng, venus))
+  const beacons = sites.map((s) => beacon(s, map, rng, venus, pluto))
   beacons.forEach((b) => scene.add(b.root))
   const player = vec(0, height(0, 0), 0),
     v = vec(0, 0, 0)
   const target = sites.filter((_, i) => !collected.has(i)).sort((a, b) => a.lengthSq() - b.lengthSq())[0]
-  const heading = target ? Math.atan2(target.x, -target.z) : 0
+  const heading = target && !pluto ? Math.atan2(target.x, -target.z) : 0
   // Hold an independently selected clearance over the terrain. The
   // setpoint is separate from world altitude and from the entry camera.
   let lastDepth = 0,
@@ -796,10 +828,17 @@ export function createSurface(body, collected, sky, parentMesh, recovered = new 
     const surfacing = input.hover && underwater
     const hover = !!input.hover && !surfacing
     const advance = input.weatherCycle
-    const weather = cycle(dt, advance, (earth || io || jets || titan || venus) && !!input.touring)
-    if (venus) {
+    const weather = cycle(
+      dt,
+      advance,
+      (earth || io || jets || titan || venus || pluto) && !!input.touring,
+      input.observe,
+    )
+    if (pluto || venus) {
       const offset = (input.pan ?? 0) - pan
-      pan += Math.atan2(Math.sin(offset), Math.cos(offset)) * (1 - Math.exp(-dt * 3.3))
+      pan += Math.atan2(Math.sin(offset), Math.cos(offset)) * (input.tracking ? 1 : 1 - Math.exp(-dt * 3.3))
+    }
+    if (venus) {
       if (input.coverage) shared.coverage.value.fromArray(input.coverage)
       shared.radar.value += clamp(Number(!!input.radar) - shared.radar.value, -dt * 2.1, dt * 2.1)
       clouds(dt, weather)
@@ -868,7 +907,7 @@ export function createSurface(body, collected, sky, parentMesh, recovered = new 
       const targetHeight = hover ? mix(Math.max(floor, ahead) + clearance, floor + 2.1, dive) : floor
       if (hover && onGround && phase === 1) {
         player.y = targetHeight
-        tilt = mars ? 0.196 : earth || io || jets || titan ? -0.028 : 0.113
+        tilt = mars ? 0.196 : earth || io || jets || titan || pluto ? -0.028 : 0.113
       }
       const desiredY = mix(player.y, targetHeight, 1 - Math.exp(-dt * (5 + dive * 5)))
       // Limit touchdown speed when landing from the ceiling. Terrain wins
@@ -938,19 +977,23 @@ export function createSurface(body, collected, sky, parentMesh, recovered = new 
     tilt = mix(
       tilt,
       hover || landing
-        ? mix(mars ? 0.196 : earth || io || jets || titan ? -0.028 : 0.113, 0.453, lookout)
+        ? mix(mars ? 0.196 : earth || io || jets || titan || pluto ? -0.028 : 0.113, 0.453, lookout)
         : 0,
       1 - Math.exp(-dt * 4),
     )
-    const rise = glide(phase, yaw + pan, clamp(pitch - tilt, -1.54, 1.54), floor, height)
+    // Leave the narrow middle of the portrait HUD clear for the disc.
+    const narrow = 1 - THREE.MathUtils.smoothstep(aspect, 0.56, 1)
+    framing += (Number(!!input.tracking) * narrow - framing) * (1 - Math.exp(-dt * 4))
+    const rise = glide(phase, yaw + pan, clamp(pitch - tilt + framing * 0.15, -1.54, 1.54), floor, height)
     cruiseFov = mix(cruiseFov, 66 + (boost ? 5 : 0), grip)
-    const fov = cruiseFov + 8 * Math.sin(Math.PI * phase)
+    const fov = cruiseFov + 8 * Math.sin(Math.PI * phase) + 11 * framing
     if (camera.aspect !== aspect || Math.abs(camera.fov - fov) > 0.001) {
       camera.aspect = aspect
       camera.fov = fov
       camera.updateProjectionMatrix()
     }
     input.view?.(camera)
+    const observation = eclipse?.(dt, input.observe, camera)
     const dust = devils?.(camera)
     const gust = dust ? Math.max(...dust.map((v) => v.strength)) : 0
     if (gust > 0) {
@@ -968,6 +1011,7 @@ export function createSurface(body, collected, sky, parentMesh, recovered = new 
         (1 - 0.72 * shared.climb.value)
     if (venus)
       upperFog.material.opacity = (0.025 + 0.23 * shared.weather.value.x ** 2) * (1 - shared.radar.value)
+    if (pluto) upperFog.material.opacity = 0
     if (mars) upperFog.material.opacity = Math.min(0.78, upperFog.material.opacity + gust * 0.22)
     upperFog.visible = !underwater && upperFog.material.opacity > 0.01
     parent.position
@@ -1035,6 +1079,7 @@ export function createSurface(body, collected, sky, parentMesh, recovered = new 
       clearance,
       descendingToLand: landing && !hover,
       weather,
+      observation,
       radar: shared.radar?.value,
       localRain,
       dust,

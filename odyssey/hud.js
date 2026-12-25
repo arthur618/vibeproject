@@ -73,7 +73,7 @@ export function tips(ground, deep = false, swimming = false, rings = false) {
                 [icon('drag'), '拖动视角'],
                 [key('Shift'), '加速'],
                 [key('V'), '起降'],
-                [key('F'), '扫描 / 收集'],
+                [key('F'), '<span id="surfaceTip">扫描 / 收集</span>'],
               ]
             : [
                 [key('W') + key('S'), '进退'],

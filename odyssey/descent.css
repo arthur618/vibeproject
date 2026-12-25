@@ -634,18 +634,18 @@
   }
 }
 
-#lightLog {
+:is(#lightLog, #eclipseLog) {
   margin: 15px 0 20px;
   color: #ffdfb9;
   font-size: 15px;
 }
-#lightLog p { margin: 5px 0 12px; color: #afc3d6; font-size: 13px; }
-#lightLog > div {
+:is(#lightLog, #eclipseLog) p { margin: 5px 0 12px; color: #afc3d6; font-size: 13px; }
+:is(#lightLog, #eclipseLog) > div {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(130px,100%),1fr));
   gap: 9px;
 }
-#lightLog :is(a,span) {
+:is(#lightLog, #eclipseLog) :is(a,span) {
   background: #07192b;
   border: 1px solid #385069;
   border-radius: 8px;
@@ -657,8 +657,9 @@
   text-decoration: none;
   color: #ffe3bd;
 }
-#lightLog span { color: #a4b2c2; text-align: center; }
-#lightLog a:hover { border-color: #ffce8c; }
-#lightLog img { width:100%; aspect-ratio:1.6; object-fit:cover; }
-#lightLog strong { font-size: 13px; margin: 8px 8px 0; }
-#lightLog small { color: #97b9cd; margin: 4px 5px 0 8px; font-size: 11px; letter-spacing: 0; white-space: nowrap; }
+:is(#lightLog, #eclipseLog) span { color: #a4b2c2; text-align: center; }
+:is(#lightLog, #eclipseLog) a:hover { border-color: #ffce8c; }
+:is(#lightLog, #eclipseLog) img { width:100%; aspect-ratio:1.6; object-fit:cover; }
+:is(#lightLog, #eclipseLog) strong { font-size: 13px; margin: 8px 8px 0; }
+:is(#lightLog, #eclipseLog) small { color: #97b9cd; margin: 4px 5px 0 8px; font-size: 11px; letter-spacing: 0; white-space: nowrap; }
+#eclipseLog img { object-position: 50% 40%; }

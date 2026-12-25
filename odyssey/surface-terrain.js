@@ -2,6 +2,7 @@ import { kraken } from './kraken.js'
 import { tigerStripes } from './tiger-stripes.js'
 import { patera } from './io-caldera.js'
 import { marsChasm } from './mars-geology.js'
+import { sputnik } from './pluto-geology.js'
 import { venusPlains } from './venus-geology.js'
 import * as THREE from 'three'
 const { lerp: mix, smoothstep: smooth } = THREE.MathUtils
@@ -135,6 +136,7 @@ export function landform(seed, ice, desert, seaLevel, id) {
     id === 'moon' ? lunarBasin : id === 'mars' ? marsChasm : id === 'europa' ? europaRifts : null
   function height(x, z, coarse = false) {
     const n = (s) => noise(x / s + seed, z / s - seed) - 0.5
+    if (id === 'pluto') return sputnik(x, z, n, coarse)
     if (id === 'venus') return venusPlains(x, z, n, coarse)
     const r = Math.sqrt(x * x + z * z)
     if (id === 'titan' && (r >= 107 || -z >= 78)) return kraken(x, -z, n)
@@ -196,7 +198,6 @@ export function landform(seed, ice, desert, seaLevel, id) {
       const weight = Math.max(smooth(r, 74, 108), smooth(-z, 30, 76))
       return weight ? mix(h, tigerStripes(x, z, n), weight) : h
     }
-    if (id === 'pluto') h += Math.abs(n(47)) ** 0.5 * 4 * smooth(r, 18, 42)
     if (id === 'triton') h += Math.sin(z * 0.16 + n(41) * 7) * 1.2 * smooth(r, 17, 57)
     const ridge = 1 - 2 * Math.abs(n(74))
     h += smooth(r, 72, 173) * (ridge * ridge * 31 + 15 * n(23) + 7 * n(10) + 3 * n(4))
@@ -204,6 +205,7 @@ export function landform(seed, ice, desert, seaLevel, id) {
   }
   if (id === 'mars') height.canyon = true
   if (id === 'venus') height.venus = true
+  if (id === 'pluto') height.pluto = true
   if (id !== 'earth') return height
   // Preserve beaches, shallows, the three camp sites and the waterline.
   // Glacial erosion cuts deeper troughs into the submerged valley.
@@ -222,7 +224,7 @@ export function landform(seed, ice, desert, seaLevel, id) {
 // A rolling 64 KiB height map carries the real terrain into the high-flight
 // horizon shader. Crossing 40 m ordinarily replaces just four edge columns.
 export function survey(height) {
-  const horizon = rollingMap(height, 10, height.fjord ? 1 : 2)
+  const horizon = rollingMap(height, 10, height.fjord || height.pluto ? 1 : 2)
   if (!height.fjord) return horizon
   // A metre-scale survey resolves small coves and reefs close to the pilot.
   const coast = rollingMap(height, 1, 4)
@@ -303,13 +305,16 @@ const closeGrid = topology(27),
   farGrid = topology(19),
   basinGrid = topology(35),
   fjordGrid = topology(51)
+function fineRelief(height) {
+  return height.fjord || height.canyon || height.venus || height.pluto
+}
 function tile(x, z, step, height, mat, chart) {
   const sample = chart?.sample ?? height
   // Keep valleys and crater rings sampled across the 240 m flight view.
   let grid = step < 4 ? closeGrid : farGrid
   if (chart && step === 4) grid = closeGrid
   if (chart && step === 8) grid = basinGrid
-  if (height.fjord || height.canyon || height.venus) {
+  if (fineRelief(height)) {
     if (step === 8) grid = fjordGrid
     if (step === 16) grid = basinGrid
   }
@@ -374,9 +379,9 @@ export function landscape(scene, height, mat, chart) {
       active = new Set()
     function visit(i, j, step) {
       const size = cells * step
-      // Fjord and canyon levels 8 and 4 use the same spacing. Split a level 8
+      // Fine relief levels 8 and 4 use the same spacing. Split a level 8
       // tile only when at least one of its children requires level 2.
-      const threshold = (height.fjord || height.canyon || height.venus) && step === 8 ? 0.83 : 1.16
+      const threshold = fineRelief(height) && step === 8 ? 0.83 : 1.16
       if (step > 1 && Math.max(Math.abs(px / size - i - 0.5), Math.abs(pz / size - j - 0.5)) < threshold) {
         visit(2 * i, 2 * j, step / 2)
         visit(2 * i + 1, 2 * j, step / 2)

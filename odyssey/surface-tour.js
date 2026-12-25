@@ -1,6 +1,26 @@
 // Flight plans in local metres [east, north, clearance]. Fly the same terrain
 // and inertial model as the pilot. Never teleport to the route or move the camera alone.
 export const tours = {
+  pluto: {
+    title: '追影巡游',
+    focus: [87, 255],
+    path: [
+      [0, 0, 17],
+      [0, 56, 8],
+      [6, 118, 7],
+      [24, 168, 9],
+      [24, 220, 10],
+      [0, 270, 16],
+      [-20, 330, 30],
+      [-16, 390, 46],
+      [10, 455, 87],
+      [85, 460, 145],
+      [130, 366, 180],
+      [140, 250, 189],
+      [118, 129, 180],
+      [80, 60, 95],
+    ],
+  },
   venus: {
     title: '环测穹丘',
     focus: [45, 276],
@@ -151,6 +171,10 @@ export const tours = {
 
 // Pitch in radians, before the surface camera's altitude-dependent tilt.
 function cameraPitch(id, step, vista) {
+  if (id === 'pluto') {
+    if (vista) return 0.135
+    return step === 0 ? -0.08 : step < 7 ? 0.05 : step < 9 ? 0.12 : step < 13 ? -0.38 : -0.21
+  }
   if (id === 'venus') {
     if (vista) return -0.44
     if (step < 5) return step ? 0.095 : -0.1
@@ -190,6 +214,7 @@ export function startTour(id) {
   const plan = tours[id]
   let step = 0,
     progress = 0,
+    observing = false,
     aligned = false
   return function guide(dt, state, yaw, pitch) {
     const { x, z, heading } = state
@@ -231,7 +256,16 @@ export function startTour(id) {
       const delta = Math.atan2(30 - x, 240 + z) - heading
       pan = Math.atan2(Math.sin(delta), Math.cos(delta))
     }
+    // Only begin the accelerated eclipse after returning to the northern pass.
+    const observe = id === 'pluto' && step === 1 && !observing && Math.abs(angle) < 0.11
+    if (observe) observing = true
+    if (id === 'pluto' && step >= 1 && step <= 8) {
+      const delta = 0.05 - heading - turn * dt * 1.45
+      pan = Math.atan2(Math.sin(delta), Math.cos(delta))
+    }
     return {
+      observe,
+      tracking: id === 'pluto' && observing && step <= 8,
       pan,
       yaw: yaw + turn * dt * 1.45,
       pitch: pitch + (aim - pitch) * (1 - Math.exp(-dt * 2.6)),

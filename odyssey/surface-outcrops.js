@@ -1,3 +1,4 @@
+import { floatingBlocks } from './pluto-geology.js'
 import * as THREE from 'three'
 import { noise, hash } from './surface-terrain.js'
 
@@ -17,7 +18,7 @@ const profiles = {
   enceladus: ['shard', 17, 5, 22],
   titania: ['scarp', 26, 12, 5],
   triton: ['shard', 14, 9, 4],
-  pluto: ['ridge', 19, 19, 3],
+  pluto: ['floe', 0, 0, 0],
 }
 
 export function outcrops(scene, id, height, mat, obstacles) {
@@ -125,6 +126,7 @@ export function outcrops(scene, id, height, mat, obstacles) {
       spire(a + sign * r * 0.33, b - 2, r * 0.26, h * 0.82, sign * 2, 2)
     }
   }
+  if (id === 'pluto') floatingBlocks(sweep, height, obstacles)
   if (id === 'venus') {
     // Oblique fault blocks. The skirt is buried and the cap leans with
     // the joint, leaving deep notches between slabs, never floating ledges.
@@ -223,7 +225,7 @@ export function outcrops(scene, id, height, mat, obstacles) {
 // heights. Keep a short margin for a skimmer crossing between frames.
 export function earthHeadlands(cliffs, x, z, floor) {
   for (const rock of cliffs) {
-    if (rock.basalt) {
+    if (rock.basalt || rock.floe) {
       // A short ramp around the same footprint used by walking collision.
       let outside = 0
       for (const e of rock.hull)

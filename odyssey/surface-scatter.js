@@ -6,13 +6,16 @@ const smooth = THREE.MathUtils.smoothstep
 // a compact contact shadow at the base. No per-frame shadow pass is needed.
 export function scatter(scene, mat, height, shared, sites, ice, earth, texture) {
   if (earth) floes(scene, height, shared)
-  const basalt = height.venus
+  const basalt = height.venus,
+    floe = height.pluto,
+    slab = basalt || floe
   const size = 768,
     density = size / 264,
     shade = new Uint8Array(size * size).fill(255)
-  const sun = shared.sun.value,
-    length = Math.hypot(sun.x, sun.z)
-  const dx = -sun.x / length,
+  const sun = shared.sun.value
+  let lastSunX = sun.x,
+    length = Math.hypot(sun.x, sun.z),
+    dx = -sun.x / length,
     dz = -sun.z / length
 
   function mark(x, z, w, h) {
@@ -20,8 +23,9 @@ export function scatter(scene, mat, height, shared, sites, ice, earth, texture) 
     const extent = Math.ceil((w + reach) * density + 1)
     const a = (x - center.x + 132) * density,
       b = (z - center.y + 132) * density
+    const left = Math.max(0, Math.floor(a + (Math.min(0, dx * reach) - w) * density) - 1)
     for (let j = Math.max(0, Math.floor(b - w * density) - 1); j <= Math.min(size - 1, b + extent); j++) {
-      for (let i = Math.max(0, Math.floor(a - w * density) - 1); i <= Math.min(size - 1, a + extent); i++) {
+      for (let i = left; i <= Math.min(size - 1, a + extent); i++) {
         const u = (i + 0.5 - a) / density,
           v = (j + 0.5 - b) / density
         const axial = (u * dx + v * dz - reach * 0.5) / (w + reach * 0.5)
@@ -41,7 +45,7 @@ export function scatter(scene, mat, height, shared, sites, ice, earth, texture) 
   for (let family = 0; family < (earth ? 5 : 4); family++) {
     const shards = ice && family < 2,
       grass = family === 4
-    const geometry = basalt
+    const geometry = slab
       ? new THREE.CylinderGeometry(0.84, 1, 2, 7 - family, 1).toNonIndexed()
       : grass
         ? blades()
@@ -55,7 +59,7 @@ export function scatter(scene, mat, height, shared, sites, ice, earth, texture) 
           y = p.getY(i),
           z = p.getZ(i)
         const scale = 0.69 + 0.53 * noise(8 * x + 3 * y, 6 * z + family)
-        if (basalt) p.setXYZ(i, x * scale + y * 0.11, y + 0.23 * x, z * scale)
+        if (slab) p.setXYZ(i, x * scale + y * 0.11, y + 0.23 * x, z * scale)
         else p.setXYZ(i, x * scale, (y + 0.09 * x) * scale, z * scale)
       }
     if (!grass) geometry.computeVertexNormals()
@@ -83,9 +87,10 @@ export function scatter(scene, mat, height, shared, sites, ice, earth, texture) 
         z = (j + rng() - 0.5) * 32
       if (basalt && noise(x / 7, z / 7) < 0.35 + family * 0.086) continue
       let y = height(x, z)
-      if (basalt) {
+      if (floe && (y > 4 || noise(x / 6, z / 6) < 0.52 + family * 0.036 + y * 0.09)) continue
+      if (slab) {
         // Seat low fragments on the actual near-grid triangles. Avoid
-        // perching them along the steep leading edges of the lava domes.
+        // perching them along the steep edges of lava domes or ice blocks.
         if (y > 15) continue
         const u = Math.floor(x),
           v = Math.floor(z)
@@ -127,7 +132,7 @@ export function scatter(scene, mat, height, shared, sites, ice, earth, texture) 
           sites.some((s) => (x - s.x) ** 2 + (z - s.z) ** 2 < (w + 3.4) ** 2))
       )
         continue
-      const h = basalt ? w * (0.18 + rng() * 0.19) : w * (0.41 + rng() * 0.74) * (shards ? 2.1 : 1)
+      const h = slab ? w * (0.18 + rng() * 0.19) : w * (0.41 + rng() * 0.74) * (shards ? 2.1 : 1)
       obj.position.set(x, y - w * (grass ? 0.03 : 0.11), z)
       obj.scale.set(w, h, w * (0.58 + rng() * 0.74))
       if (basalt) obj.rotation.set((rng() - 0.5) * 0.19, 0.45 + rng() * 0.9, (rng() - 0.5) * 0.27)
@@ -147,7 +152,16 @@ export function scatter(scene, mat, height, shared, sites, ice, earth, texture) 
   return (x, z, obstacles, cliffs) => {
     const cx = Math.round(x / 32),
       cz = Math.round(z / 32)
-    if (cx === prevX && cz === prevZ) return
+    // During a Charon transit the light crosses both sides of the valley.
+    // Reuse the same meshes and mask, refreshing roughly once per degree.
+    const moved = floe && Math.abs(lastSunX - sun.x) > 0.016
+    if (cx === prevX && cz === prevZ && !moved) return
+    if (floe) {
+      lastSunX = sun.x
+      length = Math.hypot(sun.x, sun.z)
+      dx = -sun.x / length
+      dz = -sun.z / length
+    }
     prevX = cx
     prevZ = cz
     const active = new Set()
