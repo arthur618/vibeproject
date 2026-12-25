@@ -1,3 +1,5 @@
+import { lunarRock } from './lunar-geology.js'
+import { lunarImpact, lunarSky, earthFromMoon } from './lunar-impact.js'
 import { plutoSky, charonSky } from './pluto-sky.js'
 import { plutoIce } from './pluto-geology.js'
 import { venusSky, venusAtmosphere } from './venus-clouds.js'
@@ -25,7 +27,7 @@ const worlds = {
   mercury: [0x897569, 0xdac2a6, 0xb59c87, 0x03050d, 0.04, 6],
   venus: [0x914324, 0xe6aa54, 0xffb955, 0x6e2c16, 1, 12],
   earth: [0x232f34, 0x8296a4, 0x99bfde, 0x1350a3, 1, 13],
-  moon: [0x686970, 0xc7c4bc, 0x8294ae, 0x03050c, 0.02, 4],
+  moon: [0x686970, 0xc7c4bc, 0x353642, 0x03050c, 0, 4],
   mars: [0x7b3426, 0xe39059, 0xffb085, 0x451e2d, 0.79, 7],
   phobos: [0x443c3a, 0xa48a78, 0xad7465, 0x030510, 0.01, 2.6],
   ceres: [0x464145, 0xbcb9b8, 0x9295ad, 0x02030e, 0.01, 3],
@@ -94,6 +96,14 @@ const highland = `
     vec2 at=cameraPosition.xz+height*slope;
     if(geology>0.){
       float reach=length(at-cameraPosition.xz);
+      #ifdef LUNAR
+        // The selenographic horizon should not magnify the 10 m survey
+        // texels into vertical stripes when looking down from the rim.
+        float plainTone=.72*texture2D(grit,at*.000027).r+.28*texture2D(grit,at*.00015).r;
+        vec3 lunarPlain=mix(vec3(.032,.032,.038),vec3(.164,.156,.15),plainTone);
+        lunarPlain*=mix(vec3(.32,.51,.85),vec3(1.),smoothstep(.38,1.,weather.y));
+        return mix(haze,lunarPlain,fade*exp(-reach*.00072));
+      #endif
       // Fade into low-frequency plains before reaching the rolling map edge.
       float outer=smoothstep(640.,1060.,reach);
       vec3 plain=mix(low,high,texture2D(grit,at*.000024).r)*vec3(.72,.79,.91);
@@ -195,6 +205,8 @@ function atmosphere(sky, top, haze, air, sun, grit, earth) {
         vec2 uv=vec2(atan(d.z,d.x)*.159155+.5,asin(d.y)*.31831+.5);
         #ifdef PLUTO
           vec3 c=twilight(d,uv);
+        #elif defined(LUNAR)
+          ${lunarSky}
         #else
         float height=max(d.y,0.);
         vec3 c=topColor+texture2D(galaxy,uv).rgb*pow(1.-air,2.)*.63;
@@ -260,6 +272,7 @@ function groundMaterial(shared, rock) {
   return new THREE.ShaderMaterial({
     uniforms: shared,
     defines: {
+      ...(shared.geology.value === 1 ? { LUNAR: 1 } : {}),
       ...(shared.geology.value === 9 ? { PLUTO: 1 } : {}),
       ...(shared.geology.value === 8 ? { VENUS: 1 } : {}),
       ...(shared.geology.value === 2 ? { MARS: 1 } : {}),
@@ -287,6 +300,10 @@ function groundMaterial(shared, rock) {
       varying vec3 wp,n;
       varying float tone;
       uniform sampler2D grit,shadows;
+      #ifdef LUNAR
+        uniform sampler2D lunarDust;
+        uniform vec4 impact;
+      #endif
       uniform vec2 shadowCenter;
       uniform vec3 sun,low,high,haze,scanOrigin,weather;
       uniform float jetPower;
@@ -403,6 +420,17 @@ function groundMaterial(shared, rock) {
           light=mix(light,lunar,polar);
         }
         vec3 color=albedo*light*(.44+.56*shadow);
+        #ifdef LUNAR
+          ${lunarRock}
+          vec3 flash=impact.xyz-wp;
+          float flashDist=length(flash);
+          float energy=exp(-max(0.,impact.w)*4.7)*step(0.,impact.w);
+          color+=vec3(1.,.53,.18)*energy*(.18+.82*max(0.,dot(N,normalize(flash))))*4./(1.+flashDist*flashDist*.0012);
+          #ifndef BOULDER
+            float melt=length(flash.xz)*(1.+.56*(detail.b-.5));
+            color+=vec3(1.2,.26,.028)*step(0.,impact.w)*exp(-impact.w*.35)*exp(-melt*.14)*smoothstep(.3,.63,rock.b);
+          #endif
+        #endif
         #ifdef PLUTO
           ${plutoIce}
         #endif
@@ -446,8 +474,10 @@ function groundMaterial(shared, rock) {
         #endif
         vec3 delta=wp-cameraPosition;
         float dist=length(delta);
+        #ifndef LUNAR
         vec3 halfDir=normalize(sun-normalize(delta));
         color+=pow(max(0.,dot(N,halfDir)),48.)*(.046+ice*.39+wet*.93)*shadow;
+        #endif
         #ifdef PLUTO
           float umbra=1.-smoothstep(.113,.167,abs(occultation.x+.019*clamp((wp.x-cameraPosition.x)/112.,-1.,1.)));
           color*=mix(vec3(1.),vec3(.044,.12,.31),umbra);
@@ -472,6 +502,9 @@ function groundMaterial(shared, rock) {
         #endif
         if(geology==7.) fog=1.-exp(-dist*(.0029+.0065*weather.x*weather.x)* (1.-.76*climb));
         fog=max(fog,smoothstep(355.,565.,dist));
+        #ifdef LUNAR
+          fog=smoothstep(440.,565.,dist);
+        #endif
         vec3 farTone=haze;
         if(dist>315.) farTone=mix(haze,beyond(delta/dist),smoothstep(315.,565.,dist));
         #ifdef STRIPES
@@ -670,11 +703,13 @@ export function createSurface(body, collected, sky, parentMesh, recovered = new 
   const rng = () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296
   const scene = new THREE.Scene(),
     camera = new THREE.PerspectiveCamera(66, 1, 0.065, 1000)
-  const sun = vec(-0.53, 0.37, -0.86).normalize()
+  const lunar = body.id === 'moon'
+  const sun = lunar ? vec(-0.81, 0.28, -0.43).normalize() : vec(-0.53, 0.37, -0.86).normalize()
   const haze = new THREE.Color(hazeHex)
   const grit = gritMap()
   const dome = atmosphere(sky, new THREE.Color(topHex), haze, air, sun, grit, earth)
   if (earth) dome.material.uniforms.moonDirection = { value: vec(0, 0, -1) }
+  if (lunar) dome.material.defines.LUNAR = 1
   dome.renderOrder = -20
   scene.add(dome)
   // A layer in front of the orbital backdrop attenuates the globe and
@@ -701,6 +736,7 @@ export function createSurface(body, collected, sky, parentMesh, recovered = new 
     )
     scene.add(parent)
   }
+  const globe = lunar && parentMesh?.children[0]?.isMesh ? earthFromMoon(parentMesh) : null
   const seaLevel = ['titan', 'earth', 'io'].includes(body.id) ? -1.2 : -999
   const relief = landform(seed % 253, ice, desert, seaLevel, body.id)
   const height = (x, z) => Math.max(seaLevel, relief(x, z))
@@ -762,6 +798,7 @@ export function createSurface(body, collected, sky, parentMesh, recovered = new 
     dome.material.uniforms.radar = shared.radar = { value: 0 }
     shared.coverage = { value: new THREE.Vector4(0, 0, 0, 0) }
   }
+  const shower = lunar ? lunarImpact(scene, shared, height) : null
   const eclipse = pluto ? plutoSky(shared, dome.material) : null
   const clouds = venus ? venusAtmosphere(scene, shared) : null
   let pan = 0,
@@ -800,7 +837,7 @@ export function createSurface(body, collected, sky, parentMesh, recovered = new 
   const player = vec(0, height(0, 0), 0),
     v = vec(0, 0, 0)
   const target = sites.filter((_, i) => !collected.has(i)).sort((a, b) => a.lengthSq() - b.lengthSq())[0]
-  const heading = target && !pluto ? Math.atan2(target.x, -target.z) : 0
+  const heading = target && !pluto && !lunar ? Math.atan2(target.x, -target.z) : 0
   // Hold an independently selected clearance over the terrain. The
   // setpoint is separate from world altitude and from the entry camera.
   let lastDepth = 0,
@@ -831,7 +868,7 @@ export function createSurface(body, collected, sky, parentMesh, recovered = new 
     const weather = cycle(
       dt,
       advance,
-      (earth || io || jets || titan || venus || pluto) && !!input.touring,
+      (earth || io || jets || titan || venus || pluto || lunar) && !!input.touring,
       input.observe,
     )
     if (pluto || venus) {
@@ -907,7 +944,7 @@ export function createSurface(body, collected, sky, parentMesh, recovered = new 
       const targetHeight = hover ? mix(Math.max(floor, ahead) + clearance, floor + 2.1, dive) : floor
       if (hover && onGround && phase === 1) {
         player.y = targetHeight
-        tilt = mars ? 0.196 : earth || io || jets || titan || pluto ? -0.028 : 0.113
+        tilt = mars ? 0.196 : earth || io || jets || titan || pluto || lunar ? -0.028 : 0.113
       }
       const desiredY = mix(player.y, targetHeight, 1 - Math.exp(-dt * (5 + dive * 5)))
       // Limit touchdown speed when landing from the ceiling. Terrain wins
@@ -977,7 +1014,7 @@ export function createSurface(body, collected, sky, parentMesh, recovered = new 
     tilt = mix(
       tilt,
       hover || landing
-        ? mix(mars ? 0.196 : earth || io || jets || titan || pluto ? -0.028 : 0.113, 0.453, lookout)
+        ? mix(mars ? 0.196 : earth || io || jets || titan || pluto || lunar ? -0.028 : 0.113, 0.453, lookout)
         : 0,
       1 - Math.exp(-dt * 4),
     )
@@ -993,6 +1030,7 @@ export function createSurface(body, collected, sky, parentMesh, recovered = new 
       camera.updateProjectionMatrix()
     }
     input.view?.(camera)
+    const impact = shower?.(dt, player, yaw, hover && phase === 0 && !input.returning, !!input.touring)
     const observation = eclipse?.(dt, input.observe, camera)
     const dust = devils?.(camera)
     const gust = dust ? Math.max(...dust.map((v) => v.strength)) : 0
@@ -1022,6 +1060,7 @@ export function createSurface(body, collected, sky, parentMesh, recovered = new 
       )
       .multiplyScalar(355)
       .add(camera.position)
+    globe?.(dt, parent, camera, aspect, shared.weather.value.y)
     if (titan) shared.saturn.value.subVectors(parent.position, camera.position).normalize()
     if (earth) dome.material.uniforms.moonDirection.value.subVectors(parent.position, camera.position)
     if (scan && (!scanning || shared.scanRadius.value >= 120)) {
@@ -1080,6 +1119,7 @@ export function createSurface(body, collected, sky, parentMesh, recovered = new 
       descendingToLand: landing && !hover,
       weather,
       observation,
+      impact,
       radar: shared.radar?.value,
       localRain,
       dust,
@@ -1097,9 +1137,11 @@ export function createSurface(body, collected, sky, parentMesh, recovered = new 
   function dispose() {
     scene.remove(parent)
     phobos?.dispose()
+    globe?.dispose()
     moon?.dispose()
     chart?.map.dispose()
     shared.dustMap?.value.dispose()
+    shared.lunarDust?.value.dispose()
     const owned = new Set([grit, shared.shadows.value, map])
     scene.traverse((obj) => {
       if (obj.isInstancedMesh) owned.add(obj)

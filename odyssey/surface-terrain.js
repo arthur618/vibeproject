@@ -1,3 +1,4 @@
+import { lunarBasin } from './lunar-geology.js'
 import { kraken } from './kraken.js'
 import { tigerStripes } from './tiger-stripes.js'
 import { patera } from './io-caldera.js'
@@ -25,43 +26,6 @@ export function noise(x, z) {
 
 // The same height field drives the mesh, landing gear, rocks and relics.
 // Keep the large silhouettes independent of the generic mountain generator.
-function bowl(distance, radius) {
-  const d = distance / radius
-  if (d >= 1.34) return 0
-  const wall = smooth(d, 0.53, 0.99)
-  const lip = smooth(d, 0.83, 1) * (1 - smooth(d, 1, 1.34))
-  return radius * (0.17 * lip - 0.255 * (1 - wall))
-}
-
-function lunarBasin(x, z, n) {
-  // Impact and three smaller neighbours, with a broken central uplift.
-  const u = x - 28,
-    v = z + 272
-  const d = Math.sqrt(u * u + v * v)
-  const rubble = n(18) * 6 + n(7) * 2
-  let h = bowl(d + rubble, 103)
-  if (d < 52) {
-    const peak = Math.max(
-      45 - 1.43 * d,
-      29 - 1.33 * Math.sqrt((u - 18) ** 2 + (v + 7) ** 2),
-      25 - 1.1 * Math.sqrt((u + 15) ** 2 + (v - 9) ** 2),
-    )
-    h += Math.max(0, peak + rubble)
-  }
-  h += bowl(Math.sqrt((x + 145) ** 2 + (z + 223) ** 2) + rubble * 0.55, 56)
-  h += bowl(Math.sqrt((x - 173) ** 2 + (z + 151) ** 2) + rubble * 0.5, 47)
-  h += bowl(Math.sqrt((x + 34) ** 2 + (z + 103) ** 2) + rubble * 0.32, 30)
-  // Jittered satellite craters fit entirely inside their cells. Stagger
-  // rows and leave the large basin floor relatively free of impacts.
-  const j = Math.round(z / 98)
-  const row = x + 73 * hash(j, 313)
-  const i = Math.round(row / 98)
-  const a = row - i * 98 + (hash(i, j) - 0.5) * 30
-  const b = z - j * 98 + (hash(i + 51, j) - 0.5) * 30
-  h += bowl(Math.sqrt(a * a + b * b), 9 + hash(i, j + 38) * 16) * smooth(d, 68, 115)
-  return h + n(79) * 6 + rubble * (0.4 + smooth(h, 0, 12))
-}
-
 function europaRifts(x, z, n) {
   // Two compression ridges frame a sunken, navigable lane. Transverse
   // fractures cut across older belts without filling the main trench.
@@ -144,6 +108,7 @@ export function landform(seed, ice, desert, seaLevel, id) {
     if (id === 'io' && (r >= 108 || -z >= 82)) return patera(x, z, n)
     if (id === 'earth' && (r >= 107 || -z >= 73)) return fjord(x, -z, n)
     // The 10 m horizon samples omit grain and small ripples.
+    if (coarse && id === 'moon') return smooth(r, 18, 64) * lunarBasin(x, z, n, true)
     if (coarse && feature) return smooth(r, 69, 98) * feature(x, z, n)
     let h = n(30) * 7 + n(11) * 2 + n(4) * 0.54 + n(1.5) * 0.19
     if (desert) h += Math.sin(x * 0.55 + z * 0.22 + n(9) * 1.8) * 0.18
@@ -151,7 +116,7 @@ export function landform(seed, ice, desert, seaLevel, id) {
     if (feature) {
       const apron = smooth(Math.abs(x) + Math.max(0, z, -z - 23), 2, 17)
       // Leave the camp and arch footings intact as the new relief opens up.
-      const weight = smooth(r, 69, 98)
+      const weight = id === 'moon' ? smooth(r, 18, 64) : smooth(r, 69, 98)
       return h * (0.2 + apron * 0.8 - weight * 0.43) + weight * feature(x, z, n)
     }
     if (!ice && !desert && id !== 'earth') {
@@ -203,6 +168,7 @@ export function landform(seed, ice, desert, seaLevel, id) {
     h += smooth(r, 72, 173) * (ridge * ridge * 31 + 15 * n(23) + 7 * n(10) + 3 * n(4))
     return h + smooth(r, 180, 400) * (45 * (1 - 2 * Math.abs(n(146))) ** 2 + 33 * n(219))
   }
+  if (id === 'moon') height.mare = true
   if (id === 'mars') height.canyon = true
   if (id === 'venus') height.venus = true
   if (id === 'pluto') height.pluto = true
@@ -306,7 +272,7 @@ const closeGrid = topology(27),
   basinGrid = topology(35),
   fjordGrid = topology(51)
 function fineRelief(height) {
-  return height.fjord || height.canyon || height.venus || height.pluto
+  return height.mare || height.fjord || height.canyon || height.venus || height.pluto
 }
 function tile(x, z, step, height, mat, chart) {
   const sample = chart?.sample ?? height

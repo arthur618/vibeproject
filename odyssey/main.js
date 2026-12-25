@@ -1,3 +1,4 @@
+import { strikes } from './lunar-impact.js'
 import { earthOrbit, earthHome, earthStops } from './earth-orbit.js'
 import { earthWeather } from './earth-weather.js'
 import { eclipseStages } from './pluto-sky.js'
@@ -121,6 +122,9 @@ const plumeLog = new Set(
 const winds = new Set(
   Array.isArray(saved.winds) ? saved.winds.filter((i) => Number.isInteger(i) && !!vortices[i]) : [],
 )
+const lunarLog = new Set(
+  Array.isArray(saved.lunar) ? saved.lunar.filter((i) => Number.isInteger(i) && strikes[i]) : [],
+)
 const survey = radarSurvey(saved.venus)
 const album = lightAlbum(profiles.sun.layers)
 const eclipseLog = lightAlbum(eclipseStages, true)
@@ -156,6 +160,7 @@ function save() {
         rings: [...ringLog],
         io: [...ioLog],
         winds: [...winds],
+        lunar: [...lunarLog],
         venus: survey.coverage.flatMap((v, i) => (v === 1 ? [i] : [])),
         plumes: [...plumeLog],
         storms: [...sightings],
@@ -556,37 +561,41 @@ function finishPassage(where) {
   } else {
     nearby = surface.update(0, { aspect, yaw, pitch, hover })
     notice(
-      target.id === 'pluto' && hover
+      target.id === 'moon' && hover
         ? matchMedia('(pointer: coarse)').matches
-          ? '点追影巡游，拍摄冥卫一日食'
-          : '斯普特尼克平原 · L 追影巡游，F 定点观测日食'
-        : target.id === 'venus' && hover
+          ? '点追踪月陨，飞入喷流后捕获碎片'
+          : '静海 · L 追踪月陨，飞入喷流后按 F 捕获碎片'
+        : target.id === 'pluto' && hover
           ? matchMedia('(pointer: coarse)').matches
-            ? '点环测穹丘，开启雷达查看云下地形'
-            : '金星高地 · L 环测穹丘，F 切换穿云雷达'
-          : target.id === 'mars' && hover
+            ? '点追影巡游，拍摄冥卫一日食'
+            : '斯普特尼克平原 · L 追影巡游，F 定点观测日食'
+          : target.id === 'venus' && hover
             ? matchMedia('(pointer: coarse)').matches
-              ? '点追风穿峡 · 接近尘卷风时投放风标'
-              : '水手谷 · L 追风穿峡，接近尘卷风时按 F 投放风标'
-            : target.id === 'titan'
-              ? hover
-                ? '克拉肯海 · 穿越雨幕，降到海面滑行'
-                : '已着陆 · 靠近金色信标寻找遗物，L 穿越雨幕'
-              : target.id === 'enceladus'
-                ? plumeLog.size === plumes.length
-                  ? '南极虎纹 · L 重游，J 查看冰羽图鉴'
-                  : '南极虎纹 · L 冰羽穿行，飞行中按 F 采集冰粒'
-                : target.id === 'io'
-                  ? ioLog.size === ioSites.length
-                    ? '洛基火山口 · L 重游，J 查看火山图鉴'
-                    : '洛基火山口 · L 火山巡游，飞行中按 F 开启探测'
-                  : target.id === 'earth'
-                    ? hover
-                      ? '极地峡湾 · L 极光巡游，V 降落后按 H 冰下寻宝'
-                      : '极地峡湾 · H 冰下寻宝，L 极光巡游'
-                    : hover
-                      ? target.name + ' · E 上升，Q 下降，H 一键俯瞰'
-                      : '已着陆 · ' + target.region + '　靠近金色信标寻找遗物',
+              ? '点环测穹丘，开启雷达查看云下地形'
+              : '金星高地 · L 环测穹丘，F 切换穿云雷达'
+            : target.id === 'mars' && hover
+              ? matchMedia('(pointer: coarse)').matches
+                ? '点追风穿峡 · 接近尘卷风时投放风标'
+                : '水手谷 · L 追风穿峡，接近尘卷风时按 F 投放风标'
+              : target.id === 'titan'
+                ? hover
+                  ? '克拉肯海 · 穿越雨幕，降到海面滑行'
+                  : '已着陆 · 靠近金色信标寻找遗物，L 穿越雨幕'
+                : target.id === 'enceladus'
+                  ? plumeLog.size === plumes.length
+                    ? '南极虎纹 · L 重游，J 查看冰羽图鉴'
+                    : '南极虎纹 · L 冰羽穿行，飞行中按 F 采集冰粒'
+                  : target.id === 'io'
+                    ? ioLog.size === ioSites.length
+                      ? '洛基火山口 · L 重游，J 查看火山图鉴'
+                      : '洛基火山口 · L 火山巡游，飞行中按 F 开启探测'
+                    : target.id === 'earth'
+                      ? hover
+                        ? '极地峡湾 · L 极光巡游，V 降落后按 H 冰下寻宝'
+                        : '极地峡湾 · H 冰下寻宝，L 极光巡游'
+                      : hover
+                        ? target.name + ' · E 上升，Q 下降，H 一键俯瞰'
+                        : '已着陆 · ' + target.region + '　靠近金色信标寻找遗物',
     )
   }
   syncScene()
@@ -596,6 +605,7 @@ function land(airborne = false) {
   orbitHeading = { yaw, pitch, roll: orbitRoll }
   releaseSun()
   const parent = target.parent || { earth: 'moon', mars: 'phobos' }[target.id]
+  if (target.id === 'moon') earth.mesh.userData.advance(0, 1)
   if (parent) planetDetail(byId[parent], 0)
   const backdrop = parent ? byId[parent].mesh.clone() : null
   if (backdrop) {
@@ -684,6 +694,24 @@ function action() {
     return
   }
   if (surface) {
+    if (lunarTarget()) {
+      const { id, ready } = nearby.impact
+      if (lunarLog.size === strikes.length) return panel('journal')
+      if (lunarLog.has(id)) notice('已封存 · 前往下一处撞击点')
+      else if (ready) {
+        lunarLog.add(id)
+        scan = 1.25
+        save()
+        groundHUD()
+        notice(
+          '已封存 · ' +
+            strikes[id].name +
+            (lunarLog.size === strikes.length ? '　J 查看月岩标本' : '　' + lunarLog.size + ' / 3'),
+        )
+      } else if (!tour) toggleTour()
+      else notice('进入撞击点 57 米内，捕获飞溅的碎片')
+      return
+    }
     if (canObserve()) {
       const current = nearby.observation
       if (current.stage >= 0) {
@@ -852,7 +880,8 @@ function toggleTour() {
     $('tour').style.setProperty('--travel', '0%')
     tour = startTour(target.id)
     if (
-      (target.id === 'io' ||
+      (target.id === 'moon' ||
+        target.id === 'io' ||
         target.id === 'enceladus' ||
         target.id === 'mars' ||
         target.id === 'venus' ||
@@ -862,25 +891,29 @@ function toggleTour() {
       nearby = surface.update(0, { yaw, pitch, aspect, hover, pin: -1 })
     notice(
       plan.title +
-        (target.id === 'pluto'
+        (target.id === 'moon'
           ? matchMedia('(pointer: coarse)').matches
-            ? ' · 拍摄日食的三个阶段'
-            : ' · 入影、全食、出影时分别按 F 拍摄'
-          : target.id === 'venus'
-            ? radar
-              ? ' · 雷达测绘中'
-              : matchMedia('(pointer: coarse)').matches
-                ? ' · 点开启雷达看云下地形'
-                : ' · 按 F 开启雷达看云下地形'
-            : target.id === 'mars' && winds.size < vortices.length
-              ? matchMedia('(pointer: coarse)').matches
-                ? ' · 按钮亮起时投放风标'
-                : ' · 按钮亮起时按 F 投放风标'
-              : target.id === 'enceladus' && !samplingIce && plumeLog.size < plumes.length
-                ? ' · 按 F 打开集粒器'
-                : target.id === 'io' && !samplingIo && ioLog.size < ioSites.length
-                  ? ' · 按 F 开启火山探测'
-                  : ' · 移动或拖动视角即可接管'),
+            ? ' · 按钮亮起时捕获碎片'
+            : ' · 按钮亮起时按 F 捕获碎片'
+          : target.id === 'pluto'
+            ? matchMedia('(pointer: coarse)').matches
+              ? ' · 拍摄日食的三个阶段'
+              : ' · 入影、全食、出影时分别按 F 拍摄'
+            : target.id === 'venus'
+              ? radar
+                ? ' · 雷达测绘中'
+                : matchMedia('(pointer: coarse)').matches
+                  ? ' · 点开启雷达看云下地形'
+                  : ' · 按 F 开启雷达看云下地形'
+              : target.id === 'mars' && winds.size < vortices.length
+                ? matchMedia('(pointer: coarse)').matches
+                  ? ' · 按钮亮起时投放风标'
+                  : ' · 按钮亮起时按 F 投放风标'
+                : target.id === 'enceladus' && !samplingIce && plumeLog.size < plumes.length
+                  ? ' · 按 F 打开集粒器'
+                  : target.id === 'io' && !samplingIo && ioLog.size < ioSites.length
+                    ? ' · 按 F 开启火山探测'
+                    : ' · 移动或拖动视角即可接管'),
     )
   }
   groundHUD()
@@ -1239,6 +1272,31 @@ function panel(type) {
       }
       volcano.append(entry)
     })
+    const rocks = document.createElement('section')
+    rocks.id = 'lunarLog'
+    rocks.innerHTML = '<p>静海 · 月岩标本　' + lunarLog.size + ' / 3　·　飞入撞击喷流捕获碎片</p>'
+    const atMoon = surface && target.id === 'moon'
+    strikes.forEach(({ name, note }, i) => {
+      const entry = document.createElement('button')
+      const seen = lunarLog.has(i)
+      entry.classList.toggle('recorded', seen)
+      entry.innerHTML =
+        (seen ? '<img src="./moon-sample-' + i + '.jpg" alt="静海撞击点 ' + (i + 1) + '">' : '') +
+        '<b>' +
+        name +
+        '</b><span>' +
+        (seen ? note : atMoon ? (tour ? '返回航线' : '开始追踪') : '未采集 · 前往静海') +
+        '</span>'
+      entry.onclick = () => {
+        dialog.close()
+        if (atMoon) {
+          if (!tour) toggleTour()
+        } else navigate(byId.moon, 'hover')
+      }
+      rocks.append(entry)
+    })
+    if (atMoon) content.prepend(rocks)
+    else windLog.after(rocks)
     const ice = document.createElement('section')
     ice.id = 'plumeLog'
     const iceHint = plumeLog.size === plumes.length ? '已集齐 · L 重游' : 'L 穿行，F 打开集粒器'
@@ -1709,6 +1767,11 @@ function windTarget() {
   const wind = targetWind(nearby, winds)
   return tour || (wind?.range < 75 && nearby.altitude < 80) ? wind : null
 }
+function lunarTarget() {
+  return (
+    hover && !nearby.pinned && nearby.impact && (tour || (nearby.impact.range < 96 && nearby.distance > 5))
+  )
+}
 function canObserve() {
   return target.id === 'pluto' && hover && !nearby.pinned
 }
@@ -1831,6 +1894,40 @@ function groundHUD() {
     label('distance', '')
     button('手动接管', 'focus')
     return
+  }
+  if (target.id === 'moon') {
+    const hit = nearby.impact
+    const engaged = lunarTarget()
+    const done = lunarLog.size === strikes.length
+    label('surfaceTip', engaged ? (done ? '查看标本' : '捕获碎片') : '扫描 / 收集')
+    if (engaged) {
+      const seen = lunarLog.has(hit.id)
+      const ready = !seen && hit.ready
+      const count = lunarLog.size + ' / 3'
+      label('alignText', '锁定遗物')
+      label('caption', '月球 · 静海　' + count)
+      label('name', done ? '月岩标本' : strikes[hit.id].name)
+      label('en', '')
+      label(
+        'kind',
+        done
+          ? '采集完成'
+          : seen
+            ? '已封存'
+            : ready
+              ? '进入喷流'
+              : tour
+                ? '距撞击点'
+                : directionText(hit.angle),
+      )
+      label('distance', done ? count : Math.ceil(hit.range) + ' m')
+      $('action').classList.toggle('deploy', ready)
+      button(
+        done ? '查看标本' : ready ? '捕获碎片' : seen ? '已采集' : tour ? '等待采集' : '追踪月陨',
+        ready ? 'take' : done ? 'gem' : 'focus',
+      )
+      return
+    }
   }
   if (target.id === 'pluto')
     label('surfaceTip', canObserve() ? (nearby.observation.stage < 0 ? '观测' : '拍摄') : '扫描 / 收集')
@@ -2137,6 +2234,7 @@ function frame(now) {
       setAltitude: guide?.clearance ?? targetClearance,
       weatherCycle,
       touring: !!guide,
+      returning: guide?.returning,
       observe: startEclipse || guide?.observe,
       tracking: observing || guide?.tracking,
       pan: guide?.pan,
@@ -2285,6 +2383,7 @@ if (location.hash === '#earth') {
   location.hash === '#titan' ||
   location.hash === '#mars' ||
   location.hash === '#venus' ||
+  location.hash === '#moon' ||
   location.hash === '#pluto'
 ) {
   target = byId[location.hash.slice(1)]

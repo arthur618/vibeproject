@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { regolith } from './lunar-geology.js'
 import { floes } from './earth-floes.js'
 import { hash, noise } from './surface-terrain.js'
 const smooth = THREE.MathUtils.smoothstep
@@ -9,7 +10,7 @@ export function scatter(scene, mat, height, shared, sites, ice, earth, texture) 
   const basalt = height.venus,
     floe = height.pluto,
     slab = basalt || floe
-  const size = 768,
+  const size = height.mare ? 1536 : 768,
     density = size / 264,
     shade = new Uint8Array(size * size).fill(255)
   const sun = shared.sun.value
@@ -42,6 +43,9 @@ export function scatter(scene, mat, height, shared, sites, ice, earth, texture) 
   const center = new THREE.Vector2()
   shared.shadowCenter = { value: center }
   shared.shadows.value = texture(shade, size, THREE.RedFormat)
+  if (height.mare) {
+    shared.lunarDust = { value: regolith(texture, sun) }
+  }
   for (let family = 0; family < (earth ? 5 : 4); family++) {
     const shards = ice && family < 2,
       grass = family === 4
@@ -70,7 +74,7 @@ export function scatter(scene, mat, height, shared, sites, ice, earth, texture) 
       geometry,
       material: grass ? meadow(shared) : mat,
       radius: [3, 2, 1, 1, 1][family],
-      count: [5, 36, 145, 258, 660][family],
+      count: height.mare ? [4, 35, 174, 558][family] : [5, 36, 145, 258, 660][family],
     })
   }
   // World-seeded chunks only allocate on entry. Each family has its own
@@ -86,19 +90,19 @@ export function scatter(scene, mat, height, shared, sites, ice, earth, texture) 
       const x = (i + rng() - 0.5) * 32,
         z = (j + rng() - 0.5) * 32
       if (basalt && noise(x / 7, z / 7) < 0.35 + family * 0.086) continue
-      let y = height(x, z)
+      let y = height.mare ? 0 : height(x, z)
       if (floe && (y > 4 || noise(x / 6, z / 6) < 0.52 + family * 0.036 + y * 0.09)) continue
-      if (slab) {
+      if (slab || height.mare) {
         // Seat low fragments on the actual near-grid triangles. Avoid
         // perching them along the steep edges of lava domes or ice blocks.
-        if (y > 15) continue
+        if (slab && y > 15) continue
         const u = Math.floor(x),
           v = Math.floor(z)
         const upper = x - u + z - v > 1
         const base = upper ? height(u + 1, v + 1) : height(u, v)
         const a = height(u + 1, v) - base,
           b = height(u, v + 1) - base
-        if (Math.abs(a) + Math.abs(b) > 0.53) continue
+        if (Math.abs(a) + Math.abs(b) > (height.mare ? 0.86 : 0.53)) continue
         y = base + (upper ? a * (1 - z + v) + b * (1 - x + u) : a * (x - u) + b * (z - v))
       }
       if (y < shared.seaLevel.value - 0.32) continue
@@ -132,7 +136,9 @@ export function scatter(scene, mat, height, shared, sites, ice, earth, texture) 
           sites.some((s) => (x - s.x) ** 2 + (z - s.z) ** 2 < (w + 3.4) ** 2))
       )
         continue
-      const h = slab ? w * (0.18 + rng() * 0.19) : w * (0.41 + rng() * 0.74) * (shards ? 2.1 : 1)
+      const h = slab
+        ? w * (0.18 + rng() * 0.19)
+        : w * (0.41 + rng() * 0.74) * (shards ? 2.1 : height.mare ? 0.81 : 1)
       obj.position.set(x, y - w * (grass ? 0.03 : 0.11), z)
       obj.scale.set(w, h, w * (0.58 + rng() * 0.74))
       if (basalt) obj.rotation.set((rng() - 0.5) * 0.19, 0.45 + rng() * 0.9, (rng() - 0.5) * 0.27)
@@ -141,7 +147,10 @@ export function scatter(scene, mat, height, shared, sites, ice, earth, texture) 
       mesh.setMatrixAt(used, obj.matrix)
       mesh.setColorAt(used, tint.setScalar(0.49 + rng() * 0.74))
       used++
-      if (!grass && w > 0.118) rocks.push({ x, z, r: w * 0.93, h })
+      if (!grass && w > (height.mare ? 0.056 : 0.118)) {
+        const r = height.mare ? Math.max(0.108, w * 0.97) : w * 0.93
+        rocks.push({ x, z, r, h })
+      }
     }
     mesh.count = used
     mesh.visible = used > 0

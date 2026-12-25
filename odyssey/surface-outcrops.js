@@ -8,7 +8,7 @@ const profiles = {
   mercury: ['scarp', 12, 16, 4],
   venus: ['basalt', 0, 0, 0],
   earth: ['ridge', 32, 21, 4],
-  moon: ['rim', 10, 12, 2],
+  moon: ['breccia', 7, 11, 2],
   mars: ['mesa', 20, 10, 5],
   phobos: ['rim', 18, 8, 6],
   ceres: ['salt', 14, 5, 8],
@@ -75,6 +75,12 @@ export function outcrops(scene, id, height, mat, obstacles) {
         w += Math.sin(u * 48) * 0.055 + Math.cos(u * 23) * 0.065 + 0.12 * Math.floor(u * 4)
       if (type === 'stack') w += 0.096 * Math.sin(19 * u) + 0.077 * Math.cos(7 * u) - 0.22 * u
       if (type === 'vent' || type === 'ridge' || type === 'rim') w *= 1.08 - 0.87 * u
+      // The landing site is flanked by low, tilted blocks split along
+      // a common fracture plane. Bury their skirts in the local slope.
+      if (type === 'breccia') {
+        const bevel = Math.max(0, u - 0.76)
+        w = (0.96 - 0.31 * u - bevel * 1.6) * (1.14 - 0.26 * Math.abs(c * c - s * s))
+      }
       if (sharp) w = 1 - 0.44 * u
       w *= r * (0.71 + 0.49 * noise(c * 2 + seed, s * 2) + fracture * 0.24)
       if (t === 1) w = 0
@@ -82,6 +88,10 @@ export function outcrops(scene, id, height, mat, obstacles) {
       const footing = id === 'earth' ? Math.max(0, 1 - 4 * t) * Math.max(0, 12 + base - 0.34 * h) : 0
       const px = x + w * c + u * lean
       const pz = z + w * s * (type === 'scarp' ? 0.46 : 0.87)
+      if (type === 'breccia') {
+        const face = y + w * (0.21 * c - 0.13 * s)
+        return [px, u < 0 ? Math.min(face, height(px, pz) + h * u) : face, pz]
+      }
       // Fit a cone enclosing every vertex of the leaning rock once.
       // Convexity ensures that its triangles also lie inside the cone.
       if (id === 'earth') {

@@ -125,16 +125,19 @@ export const tours = {
     ],
   },
   moon: {
-    title: '环形山巡游',
+    title: '追踪月陨',
     focus: [28, 272],
     path: [
-      [0, 0, 62],
-      [7, 146, 73],
-      [-16, 214, 40],
-      [-23, 274, 26],
-      [12, 334, 36],
-      [77, 365, 68],
-      [133, 397, 147],
+      [0, 0, 17],
+      [1, 102, 12],
+      [2, 167, 14],
+      [-12, 211, 22],
+      [-20, 266, 14],
+      [-13, 308, 16],
+      [25, 343, 19],
+      [90, 373, 14],
+      [132, 409, 25],
+      [177, 461, 132],
     ],
   },
   mars: {
@@ -171,6 +174,20 @@ export const tours = {
 
 // Pitch in radians, before the surface camera's altitude-dependent tilt.
 function cameraPitch(id, step, vista) {
+  if (id === 'moon')
+    return vista
+      ? -0.245
+      : step === 0
+        ? -0.2
+        : step === 1
+          ? -0.065
+          : step === 2
+            ? -0.03
+            : step === 3
+              ? -0.29
+              : step < 9
+                ? -0.135
+                : -0.26
   if (id === 'pluto') {
     if (vista) return 0.135
     return step === 0 ? -0.08 : step < 7 ? 0.05 : step < 9 ? 0.12 : step < 13 ? -0.38 : -0.21
@@ -264,13 +281,17 @@ export function startTour(id) {
       pan = Math.atan2(Math.sin(delta), Math.cos(delta))
     }
     return {
+      returning: step === 0,
       observe,
       tracking: id === 'pluto' && observing && step <= 8,
       pan,
       yaw: yaw + turn * dt * 1.45,
       pitch: pitch + (aim - pitch) * (1 - Math.exp(-dt * 2.6)),
       turn,
-      forward: vista || wait ? 0 : Math.max(0, Math.cos(angle)) ** 3 * Math.min(0.86, distance(dest) / 24),
+      forward:
+        vista || wait
+          ? 0
+          : Math.max(0, Math.cos(angle)) ** 3 * Math.min(id === 'moon' ? 0.57 : 0.86, distance(dest) / 24),
       clearance,
       done,
       progress,
