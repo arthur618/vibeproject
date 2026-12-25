@@ -39,40 +39,48 @@ export function notice(msg) {
   $('notice').classList.add('show')
   timer = setTimeout(() => $('notice').classList.remove('show'), 2700)
 }
-export function tips(ground, deep = false, swimming = false) {
+export function tips(ground, deep = false, swimming = false, rings = false) {
   const key = (s) => '<kbd>' + s + '</kbd>'
   $('tips').innerHTML = (
-    deep
+    rings
       ? [
-          [key('W') + key('S'), '下潜 / 上浮'],
-          [key('A') + key('D'), '转向'],
+          [key('WS'), '进退'],
+          [key('AD'), '转向'],
+          [key('E') + key('Q'), '升降'],
           [key('Shift'), '加力'],
-          [key('Space'), '平飞'],
-          [key('F'), '采样'],
+          [key('F'), '环带探测'],
         ]
-      : swimming
+      : deep
         ? [
-            [key('WASD'), '潜游'],
-            [key('Q') + key('E'), '下潜 / 上浮'],
-            [key('Shift'), '加速'],
-            [key('H'), '寻宝引导'],
-            [key('F'), '扫描 / 打捞'],
+            [key('W') + key('S'), '下潜 / 上浮'],
+            [key('A') + key('D'), '转向'],
+            [key('Shift'), '加力'],
+            [key('Space'), '平飞'],
+            [key('F'), '采样'],
           ]
-        : ground
+        : swimming
           ? [
-              [key('WASD'), '移动'],
-              [icon('drag'), '拖动视角'],
+              [key('WASD'), '潜游'],
+              [key('Q') + key('E'), '下潜 / 上浮'],
               [key('Shift'), '加速'],
-              [key('V'), '起降'],
-              [key('F'), '扫描 / 收集'],
+              [key('H'), '寻宝引导'],
+              [key('F'), '扫描 / 打捞'],
             ]
-          : [
-              [key('W') + key('S'), '进退'],
-              [key('A') + key('D'), '转向'],
-              [icon('drag'), '拖动视角'],
-              [key('Shift'), '加力'],
-              [key('Space'), '制动'],
-            ]
+          : ground
+            ? [
+                [key('WASD'), '移动'],
+                [icon('drag'), '拖动视角'],
+                [key('Shift'), '加速'],
+                [key('V'), '起降'],
+                [key('F'), '扫描 / 收集'],
+              ]
+            : [
+                [key('W') + key('S'), '进退'],
+                [key('A') + key('D'), '转向'],
+                [icon('drag'), '拖动视角'],
+                [key('Shift'), '加力'],
+                [key('Space'), '制动'],
+              ]
   )
     .map(([k, v]) => '<span>' + k + ' ' + v + '</span>')
     .join('')

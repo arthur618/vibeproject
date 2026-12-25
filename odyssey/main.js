@@ -1,3 +1,5 @@
+import { planeCrossing, regions } from './ring-course.js'
+import { ringFlight } from './ring-flight.js'
 import { caches, startSalvage } from './ice-dive.js'
 import { solarGates } from './solar-route.js'
 import { stormNotes } from './storms.js'
@@ -91,6 +93,10 @@ const passes = new Set(
 const recovered = new Set(
   Array.isArray(saved.salvage) ? saved.salvage.filter((i) => Number.isInteger(i) && !!caches[i]) : [],
 )
+const ringLog = new Set(
+  Array.isArray(saved.rings) ? saved.rings.filter((i) => Number.isInteger(i) && regions[i]) : [],
+)
+let rings = null
 let salvage = null
 let paint = paints[saved.paint] ? saved.paint : 0
 ship.repaint(paints[paint])
@@ -109,6 +115,7 @@ function save() {
       JSON.stringify({
         collect,
         salvage: [...recovered],
+        rings: [...ringLog],
         storms: [...sightings],
         sunLoops: [...passes],
         quality,
@@ -213,18 +220,46 @@ function transitions(change) {
 }
 
 function syncScene() {
-  document.body.classList.toggle('ground', !!surface)
+  document.body.classList.toggle('ground', !!surface || !!rings)
+  document.body.classList.toggle('rings', !!rings)
+  if (rings) document.body.classList.add('hovering')
   document.body.classList.toggle('deep', !!descent)
-  tips(!!surface, !!descent)
-  $('tags').hidden = !!surface || !!descent
+  tips(!!surface, !!descent, false, !!rings)
+  $('tags').hidden = !!surface || !!descent || !!rings
   $('entry').style.opacity = 0
   lastHud = -1000
-  if (descent) descent.hud()
+  if (rings) rings.hud()
+  else if (descent) descent.hud()
   else if (surface) groundHUD()
   else flightHUD()
 }
+function enterRings(entry = null) {
+  if (busy || rings || warp) return
+  transitions(() => {
+    orbitHeading = entry ? { yaw: 0, pitch: 0 } : { yaw, pitch }
+    if (entry) camera.position.copy(orbitPosition(target))
+    yaw = bank = velocity = 0
+    pitch = entry ? -0.08 * Math.sign(entry.y) : -0.23
+    keys.clear()
+    stickX = stickY = 0
+    drag = null
+    rings = ringFlight(sky, target, entry, ringLog, save)
+    notice(
+      ringLog.size === regions.length
+        ? '星环观测已完成 · T 切换光照'
+        : entry
+          ? '进入土星环 · L 巡游，F 开启探测'
+          : 'F 开启环带探测 · 移动或拖动接管',
+    )
+  })
+}
 let orbitHeading
 function depart() {
+  if (rings) {
+    rings.dispose()
+    rings = null
+    document.body.classList.remove('hovering', 'rings')
+  }
   salvage = null
   if (descent) {
     descent.dispose()
@@ -247,7 +282,7 @@ function depart() {
   }
 }
 function dive() {
-  if (surface) depart()
+  if (surface || rings) depart()
   orbitHeading = { yaw, pitch }
   warp = null
   yaw = pitch = bank = velocity = scan = 0
@@ -265,11 +300,11 @@ function dive() {
 function requestDive(w = target) {
   if (busy || warp) return
   if (descent && w === target) return
-  if (surface && target === w) {
+  if ((surface || rings) && target === w) {
     transitions(dive)
     return
   }
-  if (w !== target || !inOrbit() || descent || surface) {
+  if (w !== target || !inOrbit() || descent || surface || rings) {
     navigate(w, true)
     return
   }
@@ -300,7 +335,11 @@ let passage
 function returnToOrbit() {
   if (busy) return
   if (surface) beginPassage(true)
-  else if (descent) transitions(depart)
+  else if (descent || rings)
+    transitions(() => {
+      depart()
+      notice('已返回' + target.name + '近轨')
+    })
 }
 function beginPassage(ascending) {
   salvage = null
@@ -376,7 +415,7 @@ function land(airborne = false) {
 }
 function navigate(w, explore = false) {
   if (busy) return
-  if (surface || descent) {
+  if (surface || descent || rings) {
     transitions(() => {
       depart()
       startWarp(w, explore)
@@ -420,6 +459,13 @@ function action() {
     warp = null
     velocity = 0
     notice('已取消巡航')
+    return
+  }
+  if (rings) {
+    if (ringLog.size === regions.length) panel('journal')
+    else {
+      notice(rings.course.scan() ? '探测开启 · 在环面上下 18 米内自动记录' : '已停止探测')
+    }
     return
   }
   if (descent) {
@@ -494,6 +540,10 @@ function directionText() {
     : (a < 0 ? '← 左转 ' : '右转 → ') + Math.round((Math.abs(a) * 180) / PI) + '°'
 }
 function toggleTour() {
+  if (rings && !busy && !dialog.open) {
+    rings.course.toggle()
+    return
+  }
   salvage = null
   if (descent && !busy && !dialog.open) {
     descent.toggleStorm()
@@ -516,7 +566,11 @@ function toggleTour() {
 $('tour').onclick = toggleTour
 function lift() {
   salvage = null
-  if (busy || warp || descent) return
+  if (busy || warp || descent || rings) return
+  if (!surface && target.id === 'saturn' && inOrbit()) {
+    enterRings()
+    return
+  }
   if (surface) {
     targetClearance = null
     tour = null
@@ -553,6 +607,10 @@ function canSalvage() {
   )
 }
 function changeAltitude() {
+  if (rings && !busy && !dialog.open) {
+    rings.course.level()
+    return
+  }
   if (!surface || busy || dialog.open) return
   if (!hover) {
     if (!canSalvage()) return
@@ -596,7 +654,8 @@ canvas.addEventListener('dblclick', () => {
 })
 $('lift').onclick = lift
 $('weather').onclick = () => {
-  weatherCycle = true
+  if (rings) rings.course.light()
+  else weatherCycle = true
 }
 $('align').onclick = align
 $('action').onclick = action
@@ -651,7 +710,7 @@ function panel(type) {
         label(
           'mapHelp',
           [
-            '选择天体飞往近轨，再按 F 飞入大气或着陆。',
+            '选择天体前往近轨。F 飞入大气或着陆，土星按 V 穿越星环。',
             '直达日冕、巨行星大气或岩冰天体的探针起点。',
             '选择天体查看结构、组成和采样记录。',
           ][mode],
@@ -784,7 +843,28 @@ function panel(type) {
       }
       hold.append(entry)
     })
-    log.after(hold, arches, gallery)
+    const tracks = document.createElement('section')
+    tracks.id = 'ringLog'
+    tracks.innerHTML = '<p>土星环观测　' + ringLog.size + ' / 3　·　V 穿越星环，F 开启探测</p>'
+    regions.forEach(({ name, note }, i) => {
+      const entry = document.createElement('button')
+      const seen = ringLog.has(i)
+      entry.classList.toggle('recorded', seen)
+      entry.innerHTML =
+        (seen ? '<img src="./ring-' + i + '.jpg" alt="' + name + '近景">' : '') +
+        '<b>' +
+        name +
+        '</b><span>' +
+        (seen ? note : '尚未记录 · 前往土星近轨') +
+        '</span>'
+      entry.onclick = () => {
+        dialog.close()
+        if (!rings) navigate(byId.saturn)
+      }
+      tracks.append(entry)
+    })
+    log.after(tracks, hold, arches, gallery)
+    if (rings) content.prepend(tracks)
   } else {
     content.innerHTML = `
       <p>点击星图选择目的地，或拖动视角自行驾驶。按 F 自动巡航，到达后再次按 F 着陆或飞进巨行星。也可以直接驾驶飞船进入云层。按 C 查看剖面。</p>
@@ -793,6 +873,7 @@ function panel(type) {
       <div class="option"><label for="volume">音乐音量</label><input type="range" min="0" max="1" step=".01" id="volume"></div>
       <div class="option"><span>回到太阳起点，保留藏品</span><button id="home">返回起点</button></div>
       <p>飞行 · W / S 前进和倒退，A / D 转向，方向键调整航向，Shift 加力，空格制动。巡航时按 F 取消。<br>地表 · V 起降，E 爬升，Q 下降，松开保持离地高度。H 切换高低空。T 切换天气或光照，B 对准并锁定遗物，再按解除。地球、火星、月球和木卫二按 L 自动巡游，移动或拖动画面即可接管。地球着陆后在营地按 H 引导入水，水中按 Q 下潜、E 上浮，松开定深。B 对准宝物，F 打捞，V 出水起飞。地球可按 T 切换极光夜、极昼晴空、阵雪和暴风雪。WASD 移动，拖动视角，Shift 奔跑，空格跳跃。F 扫描，在 5 米内按 F 收集，R 返回飞船。<br>触屏 · 左摇杆移动，拖动画面转向，长按双箭头加速。<br>太阳 · L 巡游日珥，穿过弧下自动记录。按住 W 继续下潜，空格保持深度，Q 上浮，E 下潜。<br>快捷键 · P 隐藏或显示界面，M 星图，J 藏品，Esc 暂停或关闭。</p>
+      <p>土星环 · 土星近轨按 V 穿越星环，F 开启探测，在环面上下 18 米内飞过 A 环、卡西尼缝和 B 环可自动记录。L 切换巡游，移动或拖动接管，W/S 进退，A/D 转向，E/Q 升降，H 贴近或俯瞰，T 切换日食，G 飞入大气，R 返轨。</p>
       <p>深部 · W / S 下潜与上浮，左右转向。按住空格保持深度平飞，Q / E 单独升降。升至顶部持续上浮可返航。点击右侧层位自动前往，F 采样，R 返航。<br>巨行星 · L 飞入风暴，靠近中心后自动记录。再按 L 回到云顶，移动或拖动视角可接管。风暴距离采用缩尺场景米，J 查看图鉴。</p>
       <p>星体内部采用简化模型，飞船耐压与地层穿透为科幻设定。为便于探索，薄层在航程中会放大，深度按模型换算。藏品与采样保存在本机浏览器中。</p>
       <p><a href="SCIENCE.md" target="_blank" rel="noopener">科学资料与模型说明</a></p>
@@ -814,7 +895,7 @@ function panel(type) {
     $('home').onclick = () => {
       dialog.close()
       transitions(() => {
-        if (surface || descent) depart()
+        if (surface || descent || rings) depart()
         home()
       })
     }
@@ -866,14 +947,15 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyP') photo()
   if (e.code === 'KeyL') toggleTour()
   if (e.code === 'KeyV') lift()
-  if (e.code === 'KeyH' && surface) changeAltitude()
+  if (e.code === 'KeyH' && (surface || rings)) changeAltitude()
+  if (e.code === 'KeyT' && rings) rings.course.light()
   if (e.code === 'KeyT' && surface) weatherCycle = true
   if (e.code === 'KeyB') align()
   if (e.code === 'KeyF') action()
   if (e.code === 'KeyR') returnToOrbit()
   if (e.code === 'KeyC') panel('atlas')
   if (e.code === 'KeyG' && !descent) requestDive()
-  if (e.code === 'KeyH' && !surface && !descent && !warp && !target.region && moonOf(target))
+  if (e.code === 'KeyH' && !surface && !rings && !descent && !warp && !target.region && moonOf(target))
     navigate(moonOf(target))
 })
 addEventListener('keyup', (e) => keys.delete(e.code))
@@ -890,6 +972,7 @@ canvas.onpointermove = (e) => {
   if (drag?.id !== e.pointerId || warp || busy) return
   tour = null
   descent?.cancelStorm()
+  rings?.course.cancel()
   salvage = null
   const s = 2.8 / Math.max(570, innerHeight)
   yaw += (e.clientX - drag.x) * s
@@ -960,7 +1043,9 @@ function fly(dt, forward, right, boost, travelTime) {
               ? ' · 可着陆探索'
               : target.id === 'sun'
                 ? ' · 继续前进进入日冕'
-                : ' · 继续前进穿入云层'),
+                : target.id === 'saturn'
+                  ? ' · V 穿越星环，F 飞入大气'
+                  : ' · 继续前进穿入云层'),
         )
     }
   } else {
@@ -982,6 +1067,19 @@ function fly(dt, forward, right, boost, travelTime) {
         if (step > 0) contact = w
         step = Math.sign(step) * Math.max(0, hit)
         velocity = 0
+      }
+    }
+    if (!busy && target.id === 'saturn' && step && camera.position.distanceTo(target.pos) < target.r * 3) {
+      const crossing = planeCrossing(
+        camera.position,
+        scratch.copy(camera.position).addScaledVector(dir, step),
+        target,
+      )
+      if (crossing) {
+        velocity = 0
+        enterRings(crossing)
+        step = 0
+        contact = null
       }
     }
     camera.position.addScaledVector(dir, step)
@@ -1038,8 +1136,9 @@ function fly(dt, forward, right, boost, travelTime) {
 }
 
 function flightHUD() {
-  $('lift').hidden = !!warp || (!target.region && target.id !== 'sun')
-  label('liftText', target.id === 'sun' ? '火星低空穿行' : '低空穿行')
+  const showRings = target.id === 'saturn' && inOrbit()
+  $('lift').hidden = !!warp || (!showRings && !target.region && target.id !== 'sun')
+  label('liftText', showRings ? '穿越星环' : target.id === 'sun' ? '火星低空穿行' : '低空穿行')
   label('mode', warp ? '自动巡航' : '自由飞行')
   label('caption', warp ? '正在前往' : '导航目标')
   label('name', target.name)
@@ -1224,7 +1323,9 @@ function frame(now) {
   adaptiveResolution(
     now,
     dt,
-    passage ? !passage.paused : warp || tour || salvage || drag || forward || right || scan > 0 || keys.size,
+    passage
+      ? !passage.paused
+      : warp || tour || rings || salvage || drag || forward || right || scan > 0 || keys.size,
   )
   renderer.clear()
   if (passage) {
@@ -1233,18 +1334,21 @@ function frame(now) {
     return
   }
   let speed
-  if (descent) {
-    yaw += right * dt * 1.17
-    const status = descent.update(Math.min(realDt, 0.22), {
+  if (rings || descent) {
+    const local = rings || descent
+    if (!rings) yaw += right * dt * 1.17
+    const status = local.update(rings ? dt : Math.min(realDt, 0.22), {
       quality,
       yaw,
       pitch,
       aspect,
       boost,
       forward,
+      right,
       turning: right || down('ArrowLeft') || down('ArrowRight') || down('ArrowUp') || down('ArrowDown'),
       vertical: down('KeyE') - down('KeyQ'),
       level: down('Space'),
+      brake: down('Space'),
     })
     yaw = status.yaw
     pitch = status.pitch
@@ -1253,16 +1357,20 @@ function frame(now) {
     bank = damp(bank, right * 0.34, 5, dt)
     ship.model.position.set(0, -6.05 + Math.sin(elapsed * 1.3) * 0.1, -Math.max(32, 18 / aspect))
     ship.model.position.y *= ship.model.position.z / -32
-    ship.model.rotation.set(0.2 - status.descending * 0.7, -bank * 0.36, -bank + status.roll)
+    ship.model.rotation.set(
+      0.2 - (status.descending ?? 0) * 0.7,
+      -bank * 0.36,
+      -bank + (rings ? -status.roll * 0.54 : status.roll),
+    )
     ship.update(dt, Math.min(1, speed / 52), boost && speed > 1)
     trails(dt, 0)
-    renderer.render(descent.scene, descent.camera)
+    renderer.render(local.scene, local.camera)
     renderer.clearDepth()
     renderer.render(craftScene, craftCam)
     if (now - lastHud > 48) {
       lastHud = now
-      descent.hud()
-      instruments(yaw, speed, 165, true)
+      local.hud()
+      instruments(yaw, speed, rings ? 102 : 165, true)
     }
     return
   }

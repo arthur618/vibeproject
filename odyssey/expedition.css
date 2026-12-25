@@ -343,3 +343,31 @@
     justify-content: center;
   }
 }
+
+.rings #radar {
+  width: clamp(168px, 16vw, 260px);
+}
+@media (max-width: 680px), (max-height: 550px), (pointer: coarse) {
+  .rings #radar {
+    display: none;
+  }
+}
+@media (min-height: 590px) and (min-width: 681px) {
+  .rings #target {
+    top: max(155px, 24%);
+  }
+}
+.rings #target,
+.rings #conditions {
+  text-shadow:
+    0 1px 5px #061223,
+    0 0 15px #061223;
+}
+.rings #shade {
+  background:
+    linear-gradient(90deg, #000e23a8, transparent 33%, transparent 78%, #000e2344),
+    linear-gradient(#0010275c, transparent 26%, transparent 63%, #00102791);
+}
+.rings #notice {
+  bottom: 11%;
+}
