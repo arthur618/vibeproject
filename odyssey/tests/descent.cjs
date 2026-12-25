@@ -23,6 +23,14 @@ const assert = require('node:assert/strict')
       [selector, substring],
     )
   try {
+    // An existing v1 pilot has no storm key yet.
+    await page.addInitScript(() => {
+      if (!localStorage.getItem('odyssey.v1'))
+        localStorage.setItem(
+          'odyssey.v1',
+          JSON.stringify({ collect: { titan: [0] }, paint: 1, samples: { europa: [1] } }),
+        )
+    })
     await require('./software.cjs')(page)
     await page.goto(process.env.GAME_URL || 'http://127.0.0.1:8765/odyssey/', { waitUntil: 'networkidle' })
     const totals = await page.evaluate(async () => {
@@ -89,6 +97,23 @@ const assert = require('node:assert/strict')
       await page.locator('button.world').nth(index).click()
       await wait('.deep #caption', name)
       await page.waitForSelector('#strata button')
+      if (name === '木星') {
+        await page.click('#storm')
+        await page.waitForSelector('#storm.guided')
+        await page.keyboard.down('a')
+        await page.waitForSelector('#storm:not(.guided)')
+        await page.keyboard.up('a')
+        await press('l')
+        await wait('#stormAction', '返回云顶')
+        await wait('#stormStatus', '已观测')
+        await page.click('#storm')
+        await wait('#stormAction', '飞入大红斑')
+        await wait('#distance', '参考面下 0 km')
+        await press('f')
+        await wait('#count', '1 / 5')
+        console.log('PASS Jupiter storm, takeover, ascent and independent layer sample')
+      }
+      if (name === '地球') assert.equal(await page.locator('#storm').isVisible(), false)
       console.log('PASS direct entry ' + name)
     }
     await page.locator('#strata button').last().click()
@@ -100,7 +125,15 @@ const assert = require('node:assert/strict')
     await page.reload({ waitUntil: 'networkidle' })
     await press('j')
     await wait('#scienceLog', '太阳')
-    await page.locator('#scienceLog button').click()
+    assert.equal(await page.locator('#stormLog .recorded').count(), 1)
+    assert.match(await page.locator('#stormLog .recorded').innerText(), /大红斑/)
+    await page.waitForFunction(() => document.querySelector('#stormLog .recorded img')?.naturalWidth > 0)
+    const persisted = await page.evaluate(() => JSON.parse(localStorage.getItem('odyssey.v1')))
+    assert.deepEqual(persisted.collect.titan, [0])
+    assert.equal(persisted.paint, 1)
+    assert.deepEqual(persisted.samples.europa, [1])
+    assert.deepEqual(persisted.storms, ['jupiter'])
+    await page.locator('#scienceLog button').filter({ hasText: '太阳' }).click()
     await wait('.atlas-heading', '2 / 6')
     assert.deepEqual(errors, [])
     console.log('PASS core, ascent and persisted sample log')

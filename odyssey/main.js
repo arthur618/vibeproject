@@ -1,3 +1,4 @@
+import { stormNotes } from './storms.js'
 import { tours, startTour } from './surface-tour.js'
 import { createPassage } from './passage.js'
 import * as T from 'three'
@@ -79,6 +80,9 @@ try {
 } catch {}
 const sets = Object.fromEntries(worlds.map((w) => [w.id, new Set(saved.collect?.[w.id] || [])]))
 const samples = Object.fromEntries(worlds.map((w) => [w.id, new Set(saved.samples?.[w.id] || [])]))
+const sightings = new Set(
+  Array.isArray(saved.storms) ? saved.storms.filter((id) => Object.hasOwn(stormNotes, id)) : [],
+)
 let paint = paints[saved.paint] ? saved.paint : 0
 ship.repaint(paints[paint])
 let music = saved.music ?? true,
@@ -95,6 +99,7 @@ function save() {
       saveKey,
       JSON.stringify({
         collect,
+        storms: [...sightings],
         quality,
         music,
         volume,
@@ -234,14 +239,15 @@ function dive() {
   orbitHeading = { yaw, pitch }
   warp = null
   yaw = pitch = bank = velocity = scan = 0
-  descent = createDescent(target, profiles[target.id], samples[target.id], save)
+  if (stormNotes[target.id]) pitch = -0.36
+  descent = createDescent(target, profiles[target.id], samples[target.id], save, sightings)
   syncScene()
   notice(
     target.id === 'sun'
       ? '进入日冕 · W 飞向核心，S 上浮，按 F 采样'
       : target.region
         ? '地层探针已启动 · 内部为模拟成像'
-        : '穿入' + target.name + '云层 · W 下潜，S 上浮，按 F 采样',
+        : '穿入' + target.name + '云层 · W 飞入风暴，L 自动导航',
   )
 }
 function requestDive(w = target) {
@@ -441,6 +447,10 @@ function directionText() {
     : (a < 0 ? '← 左转 ' : '右转 → ') + Math.round((Math.abs(a) * 180) / PI) + '°'
 }
 function toggleTour() {
+  if (descent && !busy && !dialog.open) {
+    descent.toggleStorm()
+    return
+  }
   const plan = tours[target.id]
   if (!surface || !plan || busy || dialog.open) return
   if (tour) {
@@ -622,6 +632,36 @@ function panel(type) {
     }
     if (!count) log.innerHTML = '<p>深部样本　0 / ' + total + '　·　按 G 深入星体，按 F 采样。</p>'
     $('coatings').after(log)
+    const gallery = document.createElement('section')
+    gallery.id = 'stormLog'
+    gallery.innerHTML = '<p>风暴图鉴　' + sightings.size + ' / 4　·　进入风暴中心自动记录</p>'
+    for (const [id, [name, note]] of Object.entries(stormNotes)) {
+      const entry = document.createElement('button')
+      const seen = sightings.has(id)
+      entry.classList.toggle('recorded', seen)
+      entry.title = '前往' + byId[id].name + '大气'
+      entry.innerHTML =
+        '<b>' +
+        byId[id].name +
+        ' · ' +
+        name +
+        '</b><span>' +
+        (seen ? note : '尚未观测 · 前往大气') +
+        '</span>'
+      if (seen) {
+        const photo = document.createElement('img')
+        photo.src = './storm-' + id + '.jpg'
+        photo.alt = name + '模拟俯瞰'
+        entry.prepend(photo)
+      }
+      entry.onclick = () => {
+        dialog.close()
+        if (descent && target.id === id) return
+        navigate(byId[id], true)
+      }
+      gallery.append(entry)
+    }
+    log.after(gallery)
   } else {
     content.innerHTML = `
       <p>点击星图选择目的地，或拖动视角自行驾驶。按 F 自动巡航，到达后再次按 F 着陆或飞进巨行星。也可以直接驾驶飞船进入云层。按 C 查看剖面。</p>
@@ -630,7 +670,7 @@ function panel(type) {
       <div class="option"><label for="volume">音乐音量</label><input type="range" min="0" max="1" step=".01" id="volume"></div>
       <div class="option"><span>回到太阳起点，保留藏品</span><button id="home">返回起点</button></div>
       <p>飞行 · W / S 前进和倒退，A / D 转向，方向键调整航向，Shift 加力，空格制动。巡航时按 F 取消。<br>地表 · V 起降，E 爬升，Q 下降，松开保持离地高度。H 切换高低空。T 切换天气或光照，B 对准并锁定遗物，再按解除。火星、月球和木卫二按 L 自动巡游，移动或拖动画面即可接管。WASD 移动，拖动视角，Shift 奔跑，空格跳跃。F 扫描，在 5 米内按 F 收集，R 返回飞船。<br>触屏 · 左摇杆移动，拖动画面转向，长按双箭头加速。<br>快捷键 · P 隐藏或显示界面，M 星图，J 藏品，Esc 暂停或关闭。</p>
-      <p>深部 · W / S 下潜与上浮，左右转向。按住空格保持深度平飞，Q / E 单独升降。升至顶部持续上浮可返航。点击右侧层位自动前往，F 采样，R 返航。</p>
+      <p>深部 · W / S 下潜与上浮，左右转向。按住空格保持深度平飞，Q / E 单独升降。升至顶部持续上浮可返航。点击右侧层位自动前往，F 采样，R 返航。<br>巨行星 · L 飞入风暴，靠近中心后自动记录。再按 L 回到云顶，移动或拖动视角可接管。风暴距离采用缩尺场景米，J 查看图鉴。</p>
       <p>星体内部采用简化模型，飞船耐压与地层穿透为科幻设定。为便于探索，薄层在航程中会放大，深度按模型换算。藏品与采样保存在本机浏览器中。</p>
       <p><a href="SCIENCE.md" target="_blank" rel="noopener">科学资料与模型说明</a></p>
       <small>ODYSSEY · <a href="assets/planets/credits.md" target="_blank" rel="noopener">星球贴图来源</a></small>`
@@ -726,6 +766,7 @@ canvas.onpointerdown = (e) => {
 canvas.onpointermove = (e) => {
   if (drag?.id !== e.pointerId || warp || busy) return
   tour = null
+  descent?.cancelStorm()
   const s = 2.8 / Math.max(570, innerHeight)
   yaw += (e.clientX - drag.x) * s
   pitch = clamp(pitch - (e.clientY - drag.y) * s, -1.52, 1.52)
@@ -1027,14 +1068,18 @@ function frame(now) {
   if (descent) {
     yaw += right * dt * 1.17
     const status = descent.update(Math.min(realDt, 0.22), {
+      quality,
       yaw,
       pitch,
       aspect,
       boost,
       forward,
+      turning: right || down('ArrowLeft') || down('ArrowRight') || down('ArrowUp') || down('ArrowDown'),
       vertical: down('KeyE') - down('KeyQ'),
       level: down('Space'),
     })
+    yaw = status.yaw
+    pitch = status.pitch
     if (status.surfaceReached && !busy) returnToOrbit()
     speed = status.speed
     bank = damp(bank, right * 0.34, 5, dt)
@@ -1119,7 +1164,7 @@ function frame(now) {
   } else speed = fly(dt, forward, right, boost, Math.min(0.25, realDt))
   if (passage) return
   if (descent) {
-    descent.update(0, { yaw, pitch, aspect, boost: false, forward: 0, vertical: 0, level: true })
+    descent.update(0, { quality, yaw, pitch, aspect, boost: false, forward: 0, vertical: 0, level: true })
     renderer.render(descent.scene, descent.camera)
     renderer.clearDepth()
     renderer.render(craftScene, craftCam)

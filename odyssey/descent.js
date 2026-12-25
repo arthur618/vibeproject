@@ -1,6 +1,7 @@
 import { createSolarFlight } from './solar.js'
 import { MathUtils } from 'three'
-import { createAbyss } from './abyss.js'
+import { stormCourse, stormNotes, stormPosition } from './storms.js'
+import { createAbyss, stormSites } from './abyss.js'
 import { createProbe } from './probe.js'
 import { $, notice, label, button } from './hud.js'
 
@@ -33,10 +34,12 @@ export function scaleFor(body, profile) {
   }
 }
 
-export function createDescent(body, profile, sampled, save) {
+export function createDescent(body, profile, sampled, save, sightings = new Set()) {
   const solar = body.id === 'sun'
   const giant = !body.region && !solar
   const world = solar ? createSolarFlight() : giant ? createAbyss(body) : createProbe(body, profile)
+  const site = stormSites[body.id]
+  const stormName = stormNotes[body.id]?.[0]
   const { controls, read } = scaleFor(body, profile)
   const nodes = profile.layers.map((layer, i) => {
     const b = document.createElement('button')
@@ -60,6 +63,29 @@ export function createDescent(body, profile, sampled, save) {
     progress = 0,
     scanning = false
   let current = read(0)
+  let route = null,
+    exposure = 0
+  let pose = site ? stormPosition(site, 0, 0, 0, 0) : null
+  function cancelStorm() {
+    if (route) {
+      route = null
+      sink = 0
+      thrust = 0
+    }
+  }
+  function toggleStorm() {
+    if (!site || scanning) return
+    if (route) {
+      cancelStorm()
+      notice('已切回手动驾驶')
+    } else {
+      goal = null
+      route = pose.inside ? 'out' : 'in'
+      notice(route === 'out' ? '上浮至云顶 · 可随时接管' : '飞向' + stormName + ' · 移动或拖动画面即可接管')
+    }
+    hud()
+  }
+  if (site) $('storm').onclick = toggleStorm
   const finish = nodes.length
   const origin = solar ? '光球' : giant ? '参考面' : '表面'
   const finishButton = document.createElement('button')
@@ -69,6 +95,7 @@ export function createDescent(body, profile, sampled, save) {
   rail.append(finishButton)
   function navigate(index) {
     if (index === null || index < 0 || index > finish) return
+    cancelStorm()
     scanning = false
     goal = index
     notice('自动导航 · ' + (index === finish ? '星心' : profile.layers[index].name) + '　手动升降可接管')
@@ -81,6 +108,7 @@ export function createDescent(body, profile, sampled, save) {
     return finish
   }
   function interact() {
+    cancelStorm()
     if (goal !== null) {
       goal = null
       return
@@ -96,17 +124,35 @@ export function createDescent(body, profile, sampled, save) {
   }
   function update(dt, input) {
     time += dt
-    const { yaw, pitch, boost, forward, vertical, level } = input
+    let { yaw, pitch } = input
+    const { boost, forward, vertical, level } = input
     const acceleration = boost ? 2.6 : 1
     // Holding the level control allows horizontal surveying at any depth.
     const steer = vertical || forward
     if (steer || level) goal = null
+    if (steer || level || input.turning || boost) cancelStorm()
+    const course = route ? stormCourse(site, pose, yaw, pitch, depth, route === 'out', dt) : null
+    if (course) {
+      yaw = course.yaw
+      pitch = course.pitch
+    }
     const requested = level ? 0 : vertical || forward * (1 - Math.sin(pitch) * 0.68)
     const guided = goal !== null
     const dest = guided ? (goal === finish ? 1 : (controls[goal] + controls[goal + 1]) * 0.5) : depth
     const sign = Math.sign(dest - depth)
     const motor = guided ? sign : requested
-    sink = damp(sink, scanning || level ? 0 : motor * acceleration * (guided ? 0.119 : 0.045), 7, dt)
+    // A straight flight from the top should intersect the visible storm
+    // before continuing down. Q/E remain full-speed depth controls.
+    const slope =
+      site && forward > 0 && !vertical
+        ? MathUtils.lerp(0.0074, 0.045, MathUtils.smoothstep(depth, 0.09, 0.16))
+        : 0.045
+    sink = damp(
+      sink,
+      course ? course.sink : scanning || level ? 0 : motor * acceleration * (guided ? 0.119 : slope),
+      7,
+      dt,
+    )
     if (level) sink = 0
     const oldDepth = depth
     depth = clamp(depth + sink * dt, 0, 1)
@@ -141,24 +187,54 @@ export function createDescent(body, profile, sampled, save) {
     const shear = giant
       ? (1 - MathUtils.smoothstep(depth, 0.25, 0.59)) * (body.id === 'neptune' ? 1.6 : 1)
       : 0
-    const drift = shear * (2 + 1.9 * Math.sin(time * 0.87))
-    x += (Math.sin(yaw) * thrust + drift) * dt
-    z -= Math.cos(yaw) * thrust * dt
+    const wind = shear * (2 + 1.9 * Math.sin(time * 0.87))
+    const drift = wind * MathUtils.smoothstep(depth, 0.095, 0.19)
+    const wall = pose?.wall ?? 0
+    const swirl = wall * (body.id === 'neptune' ? 11 : 7)
+    const cross = pose ? swirl / Math.max(1, Math.hypot(pose.dx, pose.dz)) : 0
+    const vx = course?.vx ?? Math.sin(yaw) * thrust + drift + (pose?.dz ?? 0) * cross
+    const vz = course?.vz ?? -Math.cos(yaw) * thrust - (pose?.dx ?? 0) * cross
+    x += vx * dt
+    z += vz * dt
+    if (site) {
+      pose = stormPosition(site, x, z, depth, yaw)
+      if (course?.arrived) {
+        const returning = route === 'out'
+        cancelStorm()
+        if (returning) depth = 0
+        current = read(depth)
+        notice(returning ? '已返回云顶 · 恢复手动驾驶' : '已到达' + stormName + '中心 · W 继续下潜')
+      }
+      if (!sightings.has(body.id)) {
+        exposure = pose.inside ? exposure + dt : 0
+        if (exposure >= 0.5) {
+          sightings.add(body.id)
+          save()
+          notice('已记录 · ' + stormName + '　J 查看风暴图鉴')
+        }
+      }
+    }
     const wobble = shear * (Math.sin(time * 3.4) * 0.006 + Math.sin(time * 5.31) * 0.003)
     world.update(dt, {
       ...input,
       depth,
       x,
       z,
-      pitch: pitch + wobble,
+      yaw,
+      pitch: pitch + wobble + wall * 0.014 * Math.sin(time * 4.9),
       scan: scanning,
       layer: current.i,
       controls,
     })
     return {
-      speed: Math.hypot(thrust, drift, sink * 1250),
+      yaw,
+      pitch,
+      speed: Math.hypot(vx, vz, sink * 1250),
       surfaceReached: exitHold > 0.7,
-      roll: wobble * 3.5,
+      roll:
+        wobble * 3.5 +
+        wall * (0.085 * Math.sin(time * 2.15) + 0.038 * Math.sin(time * 4.1)) +
+        (course?.bank ?? 0),
       descending: sink,
       scan: scanning,
     }
@@ -168,16 +244,41 @@ export function createDescent(body, profile, sampled, save) {
     const depthKm = Math.abs(km).toLocaleString('en-US', { maximumFractionDigits: km < 10 ? 2 : 1 })
     label(
       'mode',
-      scanning
-        ? '光谱扫描'
-        : goal !== null
-          ? '自动导航'
-          : sink > 0.001
-            ? '下潜中'
-            : sink < -0.001
-              ? '上浮中'
-              : '定深巡航',
+      route
+        ? route === 'in'
+          ? '风暴导航'
+          : '返回云顶'
+        : scanning
+          ? '光谱扫描'
+          : goal !== null
+            ? '自动导航'
+            : sink > 0.001
+              ? '下潜中'
+              : sink < -0.001
+                ? '上浮中'
+                : '定深巡航',
     )
+    if (site) {
+      const el = $('storm')
+      el.hidden = false
+      el.disabled = scanning
+      const recorded = sightings.has(body.id)
+      el.classList.toggle('guided', !!route)
+      el.classList.toggle('recorded', recorded)
+      const action = route ? '手动接管' : pose.inside ? '返回云顶' : '飞入' + stormName
+      label('stormAction', action)
+      const phase = pose.inside
+        ? recorded
+          ? '已观测'
+          : '观测中'
+        : pose.wall > 0.24
+          ? '穿越云墙'
+          : pose.vertical < -23
+            ? '向上'
+            : '中心'
+      label('stormStatus', route === 'out' ? '上浮至云顶' : phase + ' · ' + Math.round(pose.range) + ' m')
+      $('stormArrow').style.transform = 'rotate(' + pose.bearing + 'rad)'
+    }
     label('caption', body.name + ' · ' + (solar ? '恒星探测' : giant ? '深潜模拟' : '地层探针'))
     label('name', layer.name)
     label('en', '')
@@ -207,6 +308,8 @@ export function createDescent(body, profile, sampled, save) {
   function dispose() {
     $('action').disabled = false
     $('pulse').classList.remove('active')
+    $('storm').hidden = true
+    $('storm').onclick = null
     rail.replaceChildren()
     world.dispose()
   }
@@ -217,6 +320,8 @@ export function createDescent(body, profile, sampled, save) {
     hud,
     dispose,
     interact,
+    toggleStorm,
+    cancelStorm,
     get index() {
       return current.i
     },

@@ -438,3 +438,117 @@
   line-height: 1.6;
   color: #c7dcec;
 }
+
+#storm {
+  color: var(--cyan);
+  margin-top: 10px;
+  justify-content: flex-start;
+  text-align: left;
+  min-width: 178px;
+  height: 58px;
+  font-size: 14px;
+  background: linear-gradient(110deg, #0a263edb, #101b2acc);
+  border-color: #8dedff85;
+  padding: 0 12px;
+}
+#storm svg {
+  width: 36px;
+  height: 36px;
+  flex: none;
+}
+#stormArrow {
+  transform-origin: center;
+}
+#storm kbd {
+  margin-left: auto;
+}
+#storm small {
+  letter-spacing: 0.6px;
+  font-size: 11px;
+  color: #d2e7ee;
+  margin-top: 2px;
+}
+#storm b {
+  font-weight: 500;
+}
+#storm.guided {
+  border-color: #ffcd82;
+  color: #ffdb9b;
+}
+#stormLog {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 18px;
+}
+#stormLog p {
+  grid-column: 1/-1;
+  margin: 0 0 5px;
+}
+#stormLog button {
+  min-width: 0;
+  height: auto;
+  min-height: 68px;
+  padding: 12px;
+  display: grid;
+  justify-items: start;
+  text-align: left;
+  justify-content: stretch;
+}
+#stormLog b {
+  font-size: 14px;
+  font-weight: 500;
+}
+#stormLog span {
+  color: #c1d7eb;
+  font-size: 12px;
+  line-height: 1.6;
+}
+#stormLog .recorded b,
+#storm.recorded:not(.guided) {
+  color: #ffdc9b;
+}
+@media (max-width: 970px), (max-height: 640px), (pointer: coarse) {
+  #storm {
+    min-width: 0;
+    height: 46px;
+    padding: 0 8px;
+    gap: 6px;
+    font-size: 12px;
+    margin-top: 7px;
+  }
+  #storm small {
+    font-size: 10px;
+    letter-spacing: 0;
+  }
+  #storm svg {
+    width: 28px;
+    height: 28px;
+  }
+}
+@media (max-width: 560px) {
+  #stormLog {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-height: 550px) {
+  #storm {
+    position: fixed;
+    top: 58px;
+    left: 50%;
+    translate: -50% 0;
+    margin: 0;
+    height: 40px;
+  }
+}
+@media (max-height: 375px) {
+  .deep #storm:not([hidden]) ~ #leave {
+    position: static;
+  }
+}
+#stormLog img {
+  width: 100%;
+  aspect-ratio: 2.1;
+  object-fit: cover;
+  border-radius: 5px;
+}

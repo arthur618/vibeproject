@@ -1,5 +1,13 @@
 import * as T from 'three'
 
+// Display coordinates shared by the cloud field and the flight computer.
+export const stormSites = {
+  jupiter: { x: 0, z: -235, depth: 0.085, rx: 128, rz: 97 },
+  saturn: { x: 0, z: -235, depth: 0.085, rx: 118, rz: 118 },
+  uranus: { x: 0, z: -235, depth: 0.085, rx: 159, rz: 74 },
+  neptune: { x: 0, z: -235, depth: 0.085, rx: 133, rz: 90 },
+}
+
 // Cloud shadows, sunlit anvils, belts, high sky and hot interior currents.
 // These are display-space palettes. Below the visible cloud deck the colors
 // represent pressure and heat, not observations through transparent gas.
@@ -89,7 +97,8 @@ const clouds = `
   uniform sampler3D field;
   uniform vec3 origin, shade, cloud, belt, sky, currents, bolt;
   uniform mat3 axes;
-  uniform vec2 focal;
+  uniform vec3 center;
+  uniform vec2 focal, radii;
   uniform float time, depth, flash, planet, stepScale;
   varying vec2 vUv;
   float hash(vec2 v){
@@ -98,39 +107,115 @@ const clouds = `
   vec4 noise3(vec3 p){
     return texture(field,p);
   }
-  void main(){
-    vec3 rd=axes*normalize(vec3((vUv*2.-1.)*focal,-1.));
-    float ice=step(1.5,planet);
-    float storm=smoothstep(.06,.22,depth);
+
+  // Intersect a fixed cloud deck. Shear winds the noise into spiral filaments.
+  // The eye cuts a tapered shaft through the deck, exposing its lit inner wall.
+  vec3 cyclone(vec3 rd,vec3 bg,float glare){
+    vec3 start=origin-center;
+    float t=4.;
+    if(start.y>59.){
+      if(rd.y>=0.) return bg;
+      t=max(t,(59.-start.y)/rd.y);
+    }
+    float transmit=1.;
+    vec3 result=vec3(0.);
+    float jitter=hash(gl_FragCoord.xy);
+    float rate=planet==3.?-.32:planet==2.?-.18:-.21;
+    float spin=time*rate;
+    for(int i=0;i<36;i++){
+      // Large steps for the distant banks but retain fine detail close
+      // to the craft. Both quality presets reach past the far wall.
+      float stride=stepScale*(3.6+max(0.,t-24.)*.094);
+      float distanceAlong=t+stride*(.38+.24*jitter);
+      vec3 p=start+distanceAlong*rd;
+      t+=stride;
+      if(distanceAlong>620.||p.y>60.||p.y< -135.)break;
+      vec2 a=p.xz/radii;
+      float r=length(a);
+      if(planet==1.){
+        vec2 f=abs(a);
+        r=max(f.y,dot(f,vec2(.866025,.5)));
+      }
+      float local=1.-smoothstep(.98,1.64,r);
+      if(planet==2.) r=mix(r,abs(a.y+.14*sin(a.x*4.))+.58*a.x*a.x,.64);
+      float theta=spin-4.9*r+p.y*.016;
+      vec2 u=mat2(cos(theta),sin(theta),-sin(theta),cos(theta))*a;
+      vec3 q=vec3(u.x*.54,p.y*.013,u.y*.54);
+      vec3 zonal=vec3(p.x*.0016+time*.022,p.y*.009,p.z*.007);
+      vec4 n=noise3(mix(zonal,q,local));
+      float roll=sin(2.*atan(u.y,u.x+.00001)-r*4.+(n.b-.5)*1.45);
+      float band=sin(p.z*.071+n.b*2.4+time*.12);
+      float arm=mix(band,roll,local);
+      if(planet==1.) arm=mix(band,sin(r*26.+n.b*1.25),local);
+      if(planet==2.) arm=mix(band,sin(r*19.+u.x*4.+p.y*.09+n.b*2.),local);
+      float thickness=(n.r-.5)*32.+arm*6.;
+      float ridge=1.-smoothstep(.35,1.22,r);
+      float deck=-17.+ridge*22.+thickness;
+      float wall=(.39-r)*98.+p.y*.3-thickness*.46;
+      float jet=sin(p.y*.28+u.x*3.5+4.*n.b+spin);
+      wall+=jet*4.;
+      float companion=0.;
+      if(planet==3.){
+        companion=1.-smoothstep(.1,.6,length((a-vec2(.67,-.47))*vec2(.75,1.6)));
+        deck+=companion*25.;
+      }
+      float gap=max(p.y-deck,wall);
+      // A second, deeper convective layer closes off the shaft.
+      gap=min(gap,91.+p.y-thickness);
+      if(gap>12.)continue;
+      vec3 detail=mix(zonal*3.4,vec3(u.x,p.y*.019,u.y)*1.57,local);
+      vec4 m=noise3(detail+.29*n.bra);
+      vec4 wisps=noise3(p*.024+vec3(time*.06,0.,0.)+.2*m.bra);
+      m=mix(m,wisps,.39);
+      if(distanceAlong<135.){
+        vec4 foam=noise3(detail*3.5+.32*m.bra);
+        m+=.72*(foam-.5)*(1.-smoothstep(72.,135.,distanceAlong));
+        m=clamp(m,0.,1.);
+      }
+      gap-=(m.r-.5)*22.;
+      float density=smoothstep(-7.,8.,-gap);
+      if(density<.004)continue;
+      // Soften nearby clouds while crossing the eyewall. Keep the far
+      // bank visible, even when flying through the densest part.
+      float alpha=1.-exp(-density*stride*.135*smoothstep(6.,38.,distanceAlong));
+      float filament=.5+.5*sin(p.y*.25+r*39.+m.b*2.6+n.r*5.+u.x*3.);
+      float fleck=clamp(.5+(m.r-.5)*1.9+.26*arm+.29*(filament-.5),0.,1.);
+      float level=smoothstep(-16.,30.,p.y);
+      float light=clamp(.47*n.g+.53*m.g+.31*fleck+.14*level+.005*max(-22.,gap),0.,1.);
+      vec3 tint=mix(belt,cloud,.56+.27*band);
+      vec3 pigment;
+      if(planet==0.) pigment=mix(vec3(.58,.075,.055),vec3(1.08,.45,.19),fleck);
+      else if(planet==1.) pigment=mix(vec3(.09,.32,.41),vec3(.54,.89,.8),fleck);
+      else if(planet==2.) pigment=mix(vec3(.06,.48,.65),vec3(.74,1.,.95),fleck);
+      else pigment=mix(vec3(.035,.033,.21),vec3(.12,.28,.71),fleck);
+      vec3 rim=mix(pigment,cloud,smoothstep(.48,.99,arm*.41+fleck*.62+.12*filament));
+      if(planet==1.) rim=mix(rim,cloud,.83*smoothstep(.66,.82,r));
+      if(planet==3.) rim=mix(rim,cloud,companion*.94);
+      tint=mix(tint,rim,1.-smoothstep(.91,1.17,r));
+      vec3 c=mix(shade,tint,.23+.8*light);
+      c+=cloud*(.29*pow(max(m.g,n.g),4.)+.15*filament*fleck);
+      c*=.87+.22*wisps.g;
+      // Recessed folds of the inner wall under a sunlit crest.
+      float shadow=(1.-level)*(1.-smoothstep(.37,.75,r));
+      c=mix(c,shade,shadow*(.55-.29*jet));
+      c+=cloud*(.48*shadow*smoothstep(.57,1.,jet)*fleck);
+      if(flash>0.){
+        vec3 d=p-(bolt-center);
+        c+=vec3(.54,.71,1.)*flash*246./(dot(d,d)+230.);
+      }
+      c+=vec3(1.,.82,.64)*glare;
+      c=mix(c,bg,smoothstep(200.,620.,distanceAlong));
+      result+=c*transmit*alpha;
+      transmit*=1.-alpha;
+      if(transmit<.025)break;
+    }
+    return result+bg*transmit;
+  }
+  vec3 interior(vec3 rd,vec3 bg,float s,float storm,float ice){
+    float top=1.-storm;
     float pressure=smoothstep(.30,.48,depth);
     float mantle=smoothstep(.48,.63,depth);
     float core=smoothstep(.78,.96,depth);
-    float top=1.-storm;
-    vec3 sun=normalize(vec3(-.48,.245,-1.));
-    float s=distance(rd,sun);
-    float horizon=exp(-max(0.,rd.y)*5.8);
-    vec3 haze=mix(cloud,belt,.46);
-    vec3 bg=mix(sky,haze,horizon)+vec3(1.,.84,.66)*(.009/(s*s+.015));
-    bg+=.32*exp(-s*23.)+1.-smoothstep(.018,.022,s);
-    // Oblique ring plane seen from the upper atmosphere. Several fine
-    // optical-depth bands on Saturn, very narrow dark arcs on Uranus.
-    if((planet==1.||planet==2.) && top>.0){
-      vec3 pole=vec3(planet==1.?-.17:.31,.57,.79);
-      float denom=dot(pole,rd);
-      float dist=-pole.y/min(-.01,denom);
-      float r=length(vec3(0.,1.,0.)+rd*dist);
-      float bands=smoothstep(1.34,1.39,r)*(1.-smoothstep(2.23,2.24,r));
-      float line=sin(r*112.)*.12+sin(r*51.)*.07+sin(r*310.)*.09;
-      bands*=1.-.94*step(1.942,r)*step(r,2.018);
-      bands*=1.-.41*step(r,1.54);
-      bands*=1.-.36*step(2.018,r);
-      float iceRings=smoothstep(.88,.95,sin(r*103.))*step(1.86,r)*step(r,2.08);
-      vec3 band=mix(vec3(.93,.76,.57),vec3(.88,.94,.99),ice)+line;
-      bg=mix(bg,band,mix(bands*.84,iceRings*.56,ice)*smoothstep(.04,.31,rd.y));
-    }
-    vec3 under=mix(shade*.36,cloud*.72,exp(-abs(rd.y)*8.)*.65);
-    under+=vec3(.43,.53,.81)*(.035/(s*s+.11));
-    bg=mix(bg,under,storm);
     vec3 hot=mix(vec3(.94,.27,.07),vec3(.08,.47,.7),ice);
     vec3 metal=mix(vec3(.24,.44,.65),currents,ice);
     vec3 light=mix(hot,metal,mantle);
@@ -177,24 +262,13 @@ const clouds = `
       vec3 delta=rd*t;
       vec3 p=wind+delta;
       vec3 q=p*vec3(.0028,.0045,.0038);
-      float vortex=0.;
-      float eye=0.;
-      if((planet==0.||planet==3.) && top>.0){
-        vec2 a=(origin.xz+delta.xz-vec2(63.,-120.))*vec2(.012,.019);
-        float r2=dot(a,a);
-        vortex=top*(1.-smoothstep(.58,2.1,r2));
-        eye=top*(1.-smoothstep(.04,.93,r2));
-        float theta=(2.4+.57*sin(time*.19))*vortex;
-        vec2 swirl=mat2(cos(theta),sin(theta),-sin(theta),cos(theta))*a;
-        q.xz+=.28*(swirl-a);
-      }
       q.x+=sin(p.z*.024+p.y*.012)*.09;
       vec4 a=noise3(q);
       vec3 warp=a.bra-.5;
       vec4 b=noise3(p*.014+warp*.18-advection*.007);
       float billow=a.r+.46*(b.r-.5);
       if(top>.0 && stepScale<1.1) billow+=top*.153*(noise3(p*.059+b.gbr*.23).r-.5);
-      float localY=delta.y+warp.z*24.+mantle*warp.x*47.-33.*vortex+12.*eye;
+      float localY=delta.y+warp.z*24.+mantle*warp.x*47.;
       float nearBias=1.-smoothstep(13.,95.,t);
       float ceilingCloud=smoothstep(ceiling-20.,ceiling+26.,localY);
       float bed=smoothstep(floorLevel-25.,floorLevel+19.,localY);
@@ -213,9 +287,8 @@ const clouds = `
         float lit=clamp(normal*1.9-.32-.59*fill+.15*top+.23*max(0.,-rd.y),0.,1.);
         float striped=smoothstep(-.63,.86,lane+warp.y);
         vec3 tint=mix(cloud,belt,striped*(.45+.29*top));
-        tint=mix(tint,mix(vec3(.99,.35,.12),vec3(.055,.085,.33),ice),vortex*.36+eye*.63);
         vec3 cloudColor=mix(shade,tint,lit);
-        cloudColor+=cloud*pow(normal,3.)*.24*(1.-eye*.81);
+        cloudColor+=cloud*pow(normal,3.)*.24;
         cloudColor*=1.-.50*storm;
         cloudColor+=cloud*max(0.,normal-.47)*.31*storm;
         cloudColor+=vec3(.25,.39,.69)*storm*.028/(s*s+.048);
@@ -240,11 +313,94 @@ const clouds = `
       }
       if(transmit<.016)break;
     }
-    vec3 rgb=result+bg*transmit;
+    return result+bg*transmit;
+  }
+
+  void main(){
+    vec3 rd=axes*normalize(vec3((vUv*2.-1.)*focal,-1.));
+    float ice=step(1.5,planet);
+    float storm=smoothstep(.06,.22,depth);
+    float top=1.-storm;
+    vec3 sun=normalize(vec3(-.48,mix(.078,.245,storm),-1.));
+    float s=distance(rd,sun);
+    float horizon=exp(-max(0.,rd.y)*10.);
+    vec3 haze=mix(cloud,belt,.46);
+    vec3 bg=mix(sky,haze,horizon)+vec3(1.,.84,.66)*(.009/(s*s+.015));
+    bg+=.32*exp(-s*23.)+1.-smoothstep(.018,.022,s);
+    // Oblique ring plane seen from the upper atmosphere. Several fine
+    // optical-depth bands on Saturn, very narrow dark arcs on Uranus.
+    if((planet==1.||planet==2.) && top>.0){
+      vec3 pole=vec3(planet==1.?-.17:.31,.75,.79);
+      float denom=dot(pole,rd);
+      float dist=-pole.y/min(-.01,denom);
+      float r=length(vec3(0.,1.,0.)+rd*dist);
+      float bands=smoothstep(1.34,1.39,r)*(1.-smoothstep(2.23,2.24,r));
+      float line=sin(r*112.)*.12+sin(r*51.)*.07+sin(r*310.)*.09;
+      bands*=1.-.94*step(1.942,r)*step(r,2.018);
+      bands*=1.-.41*step(r,1.54);
+      bands*=1.-.36*step(2.018,r);
+      // Filter the three narrow Uranian rings over each pixel footprint
+      // so they stay continuous even on the low resolution target.
+      float cycle=r*16.393;
+      float width=clamp(.58*fwidth(cycle),.022,.38);
+      float arc=abs(fract(cycle+.25)-.5);
+      float iceRings=(1.-smoothstep(.11-width,.11+width,arc))*step(30.75,cycle)*step(cycle,33.75);
+      vec3 band=mix(vec3(.93,.76,.57),vec3(.88,.94,.99),ice)+line;
+      bg=mix(bg,band,mix(bands*.84,iceRings*.56,ice)*smoothstep(.012,.13,rd.y));
+    }
+    vec3 under=mix(shade*.36,cloud*.72,exp(-abs(rd.y)*8.)*.65);
+    under+=vec3(.43,.53,.81)*(.035/(s*s+.11));
+    bg=mix(bg,under,storm);
+    float transition=smoothstep(.112,.162,depth);
+    vec3 rgb=vec3(0.);
+    if(transition<1.) rgb=cyclone(rd,bg,.004/(s*s+.01));
+    if(transition>0.) rgb=mix(rgb,interior(rd,bg,s,storm,ice),transition);
     rgb=rgb*1.12-.054;
     rgb*=1.-.26*dot(vUv-.5,vUv-.5);
     gl_FragColor=vec4(rgb,1.);
   }`
+
+// Fine condensate trails orbit the fixed shaft. The arc drifts faster
+// near the core. Fade the near ends before they reach the cockpit.
+function gusts(uniforms) {
+  const geometry = new T.InstancedBufferGeometry().copy(new T.PlaneGeometry(1, 1, 5))
+  geometry.instanceCount = 420
+  const material = new T.ShaderMaterial({
+    uniforms,
+    side: T.DoubleSide,
+    forceSinglePass: true,
+    transparent: true,
+    depthWrite: false,
+    blending: T.AdditiveBlending,
+    vertexShader: `
+      uniform vec3 center;
+      uniform vec2 radii;
+      uniform float time,planet;
+      varying float alpha;
+      void main(){
+        float k=float(gl_InstanceID);
+        float seed=fract(k*.619);
+        float radius=.17+.77*fract(k*.3981);
+        float speed=(planet==3.?.55:.38)/(.37+radius);
+        float theta=k*2.4+speed*time-(1.-uv.x)*(.08+.35*seed);
+        vec2 offset=radii*radius*vec2(cos(theta),sin(theta));
+        float y=82.*(fract(k*.731)-.5)+3.*sin(3.*theta+k);
+        y+=(uv.y-.5)*(.035+.14*seed);
+        vec3 p=center+vec3(offset.x,y,offset.y);
+        float d=distance(p,cameraPosition);
+        alpha=smoothstep(6.,19.,d)*(1.-smoothstep(39.,81.,d));
+        alpha*=sin(uv.x*3.14159)*(.12+.32*seed);
+        gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
+      }`,
+    fragmentShader: `
+      uniform vec3 cloud;
+      varying float alpha;
+      void main(){gl_FragColor=vec4(cloud,alpha);}`,
+  })
+  const trails = new T.Mesh(geometry, material)
+  trails.frustumCulled = false
+  return trails
+}
 
 // Precipitation follows a moving volume centred on the craft. The near-field
 // crystals and droplets are rendered at canvas resolution, in front of haze.
@@ -390,7 +546,10 @@ export function createAbyss(body) {
   const volume = cloudVolume()
   const target = new T.WebGLRenderTarget(1, 1, { depthBuffer: false, stencilBuffer: false })
   const plane = new T.PlaneGeometry(2, 2)
+  const site = stormSites[body.id]
   const uniforms = {
+    center: { value: vec(site.x, -site.depth * 1250, site.z) },
+    radii: { value: new T.Vector2(site.rx, site.rz) },
     axes: { value: new T.Matrix3() },
     origin: { value: camera.position },
     focal: { value: new T.Vector2() },
@@ -444,15 +603,20 @@ export function createAbyss(body) {
   const drops = precipitation(planet >= 2),
     lightning = discharge()
   const hail = condensates(planet >= 2)
-  scene.add(backdrop, drops, lightning, hail)
+  const trails = gusts(uniforms)
+  scene.add(backdrop, drops, lightning, hail, trails)
   const size = new T.Vector2()
   let budget = 0,
-    coarse = false
+    coarse = false,
+    quality = 'auto'
   scene.onBeforeRender = (renderer) => {
     const previous = renderer.getRenderTarget()
     renderer.getDrawingBufferSize(size)
-    uniforms.stepScale.value = coarse ? 1.44 : 1
-    const scale = Math.min(0.74, Math.sqrt((coarse ? 43500 : 177000) / (size.x * size.y)))
+    const high = quality === 'high'
+    const low = quality === 'low' || (!high && coarse)
+    uniforms.stepScale.value = low ? 1.44 : 1
+    const pixels = high ? 550000 : low ? 43500 : 177000
+    const scale = Math.min(high ? 1 : 0.74, Math.sqrt(pixels / (size.x * size.y)))
     target.setSize(Math.max(1, Math.round(size.x * scale)), Math.max(1, Math.round(size.y * scale)))
     renderer.setRenderTarget(target)
     renderer.render(effect, ortho)
@@ -463,6 +627,7 @@ export function createAbyss(body) {
     nextStrike = 0
   function update(dt, input) {
     const { depth = 0, x = 0, z = 0, yaw = 0, pitch = 0, aspect = 1, boost = false } = input
+    quality = input.quality ?? quality
     time += dt
     // Hysteresis avoids reallocating targets when the frame time oscillates.
     budget = clamp(budget + (dt > 0.053 ? 1 : dt < 0.023 ? -1 : 0), 0, 10)
@@ -480,13 +645,21 @@ export function createAbyss(body) {
     uniforms.axes.value.setFromMatrix4(camera.matrixWorld)
     uniforms.depth.value = depth
     uniforms.time.value = time
-    const activity = smooth(depth, 0.11, 0.21) * (1 - smooth(depth, 0.31, 0.42))
+    const range = Math.hypot((x - site.x) / site.rx, (z - site.z) / site.rz)
+    const offset = Math.abs(site.depth - depth) * 1250
+    trails.visible = range < 2.2 && offset < 126
+    const nearby = (1 - smooth(range, 0.65, 1.1)) * (1 - smooth(offset, 28, 64))
+    const activity = Math.max(nearby * 0.88, smooth(depth, 0.11, 0.21) * (1 - smooth(depth, 0.31, 0.42)))
     if (activity > 0.38 && time >= nextStrike) {
       lastStrike = time
       nextStrike = time + 3.1 + Math.random() * 3.2
       const angle = yaw + (Math.random() > 0.5 ? 1 : -1) * (0.19 + Math.random() * 0.31)
-      lightning.position.set(Math.sin(angle) * 107, 4, -Math.cos(angle) * 107).add(camera.position)
-      lightning.scale.x = Math.random() > 0.5 ? 1 : -1
+      const scale = nearby > 0.38 ? 0.32 : 1
+      lightning.position
+        .set(Math.sin(angle) * 107 * scale, scale < 1 ? -2.8 : 4, -Math.cos(angle) * 107 * scale)
+        .add(camera.position)
+      lightning.scale.setScalar(scale)
+      if (Math.random() > 0.5) lightning.scale.x *= -1
       uniforms.bolt.value.copy(lightning.position)
     }
     const age = time - lastStrike
@@ -510,6 +683,8 @@ export function createAbyss(body) {
     volume.dispose()
     plane.dispose()
     drops.geometry.dispose()
+    trails.geometry.dispose()
+    trails.material.dispose()
     hail.dispose()
     hail.geometry.dispose()
     lightning.geometry.dispose()
