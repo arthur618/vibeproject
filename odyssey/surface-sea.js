@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { seawater } from './underwater.js'
 import { polarGlow } from './polar.js'
 
 // Release wave fronts at the contact point. Once emitted, their centres
@@ -40,6 +41,27 @@ export function addSea(scene, shared, highland) {
     ${highland}
     #ifdef FJORD
     uniform float polar;
+    ${seawater}
+    // Snell's window contracts the entire sky to a rippling disc.
+    // At grazing angles the underside mirrors the dark water below.
+    vec3 belowSurface(vec2 p,vec3 ray,vec3 a,vec3 b,vec3 wave){
+      vec2 slope=vec2(
+        sin(.8*p.x+1.64*p.y+time*1.4+wave.x),
+        sin(.4*p.x-3.6*p.y+time*2.+3.*a.r+2.*sin(p.x*.77+p.y+time*.52))*.57
+      );
+      slope+=vec2(a.x+wave.y+b.z,a.z+wave.x+b.r)*1.9-2.85;
+      vec3 n=normalize(vec3(slope.x*.084,1.,slope.y*.14));
+      float cosine=dot(ray,n);
+      float window=smoothstep(.55,.71,cosine);
+      float r=distance(ray+n-vec3(0.,1.,0.),vec3(-.38,.76,-.52));
+      float beam=.095/(r*r+.025)+3.8*exp(-r*19.);
+      vec3 airColor=mix(vec3(.05,.37,.54),vec3(.57,1.04,1.19),cosine)+vec3(1.,.95,.73)*beam;
+      float mirror=pow(clamp(.62+1.6*(cosine-ray.y),.0,1.),5.);
+      vec3 water=vec3(.006,.105,.163)+vec3(.06,.46,.51)*mirror;
+      vec3 c=mix(water,airColor,window);
+      c*=mix(vec3(1.),vec3(.22,.64,.88),polar)*(1.-.37*weather.x);
+      return throughWater(c,wp);
+    }
     uniform vec4 waves[6];
     uniform sampler2D coast;
     ${polarGlow}
@@ -104,6 +126,11 @@ export function addSea(scene, shared, highland) {
       vec3 b=texture2D(grit,p*vec2(.009,.024)+time*vec2(-.006,.005)).rgb;
       vec3 wave=texture2D(grit,p*.001+time*.0008).rgb;
       #ifdef FJORD
+      if(cameraPosition.y<seaLevel){
+        gl_FragColor=vec4(belowSurface(p,-v,a,b,wave),1.);
+        #include <colorspace_fragment>
+        return;
+      }
       vec3 c=fjordWater(p,v,dist,a,b,wave);
       #else
       vec3 N=normalize(vec3((a.x+b.y+wave.z-1.5)*.13,1.,(a.y+b.z+wave.x-1.5)*.29));

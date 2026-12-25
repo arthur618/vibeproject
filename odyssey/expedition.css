@@ -24,7 +24,7 @@
 }
 #conditions,
 .deep #lift,
-.ground.hovering #jump,
+.ground:is(.hovering,.swimming) #jump,
 .photo #hud,
 .photo #shade {
   display: none;
@@ -220,11 +220,11 @@
   border-radius: 4px;
   background: linear-gradient(90deg, var(--cyan) var(--level), #b6e5ff52 var(--level));
 }
-.ground.hovering #summit {
+.ground:is(.hovering,.salvaging) #summit {
   display: flex;
   color: var(--cyan);
 }
-.ground.hovering #altitudeControls {
+.ground:is(.hovering,.swimming) #altitudeControls {
   display: flex;
   position: absolute;
   top: calc(16% + 177px);
@@ -245,17 +245,17 @@
   border-color: #95f7ff;
 }
 @media (max-width: 970px), (max-height: 640px) {
-  .ground.hovering #altitudeControls {
+  .ground:is(.hovering,.swimming) #altitudeControls {
     top: calc(23% + 164px);
   }
 }
 @media (max-height: 550px) {
-  .ground.hovering #altitudeControls {
+  .ground:is(.hovering,.swimming) #altitudeControls {
     top: 246px;
   }
 }
 @media (max-width: 680px), (pointer: coarse) {
-  .ground.hovering #altitudeControls {
+  .ground:is(.hovering,.swimming) #altitudeControls {
     top: auto;
     right: calc(var(--inset) + 75px);
     bottom: max(26px, env(safe-area-inset-bottom));
@@ -267,13 +267,13 @@
   }
 }
 @media (max-height: 550px) and (pointer: coarse), (max-height: 550px) and (max-width: 680px) {
-  .ground.hovering #altitudeControls {
+  .ground:is(.hovering,.swimming) #altitudeControls {
     bottom: 15px;
   }
-  .ground.hovering #conditions {
+  .ground:is(.hovering,.swimming,.salvaging) #conditions {
     gap: 3px;
   }
-  .ground.hovering #conditions button {
+  .ground:is(.hovering,.swimming,.salvaging) #conditions button {
     height: 29px;
   }
 }

@@ -202,8 +202,19 @@ export function landform(seed, ice, desert, seaLevel, id) {
     h += smooth(r, 72, 173) * (ridge * ridge * 31 + 15 * n(23) + 7 * n(10) + 3 * n(4))
     return h + smooth(r, 180, 400) * (45 * (1 - 2 * Math.abs(n(146))) ** 2 + 33 * n(219))
   }
-  height.fjord = id === 'earth'
-  return height
+  if (id !== 'earth') return height
+  // Preserve beaches, shallows, the three camp sites and the waterline.
+  // Glacial erosion cuts deeper troughs into the submerged valley.
+  function bathymetry(x, z, coarse) {
+    const base = height(x, z, coarse)
+    const depth = seaLevel - base
+    if (depth <= 1.1) return base
+    const flutes = noise(x / 13 + seed, z / 38)
+    const rib = Math.abs(noise(x / 5, z / 22) - 0.5)
+    return Math.max(-38, base - smooth(depth, 1.1, 6.6) * (8.5 + flutes * 7 - rib * 4))
+  }
+  bathymetry.fjord = true
+  return bathymetry
 }
 
 // A rolling 64 KiB height map carries the real terrain into the high-flight

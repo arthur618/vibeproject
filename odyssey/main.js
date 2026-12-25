@@ -1,3 +1,4 @@
+import { caches, startSalvage } from './ice-dive.js'
 import { solarGates } from './solar-route.js'
 import { stormNotes } from './storms.js'
 import { tours, startTour } from './surface-tour.js'
@@ -87,6 +88,10 @@ const sightings = new Set(
 const passes = new Set(
   Array.isArray(saved.sunLoops) ? saved.sunLoops.filter((i) => Number.isInteger(i) && !!solarGates[i]) : [],
 )
+const recovered = new Set(
+  Array.isArray(saved.salvage) ? saved.salvage.filter((i) => Number.isInteger(i) && !!caches[i]) : [],
+)
+let salvage = null
 let paint = paints[saved.paint] ? saved.paint : 0
 ship.repaint(paints[paint])
 let music = saved.music ?? true,
@@ -103,6 +108,7 @@ function save() {
       saveKey,
       JSON.stringify({
         collect,
+        salvage: [...recovered],
         storms: [...sightings],
         sunLoops: [...passes],
         quality,
@@ -219,6 +225,7 @@ function syncScene() {
 }
 let orbitHeading
 function depart() {
+  salvage = null
   if (descent) {
     descent.dispose()
     descent = null
@@ -228,7 +235,7 @@ function depart() {
     $('beaconPin').hidden = true
     surface.dispose()
     surface = nearby = null
-    document.body.classList.remove('hovering')
+    document.body.classList.remove('hovering', 'swimming', 'salvaging')
   }
   velocity = bank = scan = 0
   yaw = orbitHeading.yaw
@@ -296,6 +303,7 @@ function returnToOrbit() {
   else if (descent) transitions(depart)
 }
 function beginPassage(ascending) {
+  salvage = null
   tour = null
   busy = true
   warp = null
@@ -338,7 +346,9 @@ function finishPassage(where) {
     nearby = surface.update(0, { aspect, yaw, pitch, hover })
     notice(
       target.id === 'earth'
-        ? '极地峡湾 · L 极光巡游，T 切换光照与降雪'
+        ? hover
+          ? '极地峡湾 · L 极光巡游，V 降落后按 H 冰下寻宝'
+          : '极地峡湾 · H 冰下寻宝，L 极光巡游'
         : hover
           ? target.name + ' · E 上升，Q 下降，H 一键俯瞰'
           : '已着陆 · ' + target.region + '　靠近金色信标寻找遗物',
@@ -359,7 +369,7 @@ function land(airborne = false) {
   targetClearance = null
   hover = airborne
   weatherCycle = false
-  surface = createSurface(target, sets[target.id], sky, backdrop)
+  surface = createSurface(target, sets[target.id], sky, backdrop, recovered)
   yaw = pitch = velocity = scan = bank = 0
   nearby = surface.update(0, { aspect, hover, approach: 1 })
   beginPassage(false)
@@ -417,6 +427,32 @@ function action() {
     return
   }
   if (surface) {
+    if (salvage && !nearby.underwater) {
+      changeAltitude()
+      return
+    }
+    if (nearby.underwater) {
+      const i = nearby.index
+      if (i === -1) {
+        lift()
+        return
+      }
+      if (nearby.distance <= 5) {
+        salvage = null
+        recovered.add(i)
+        save()
+        nearby = surface.update(0, { yaw, pitch, aspect, hover })
+        notice(
+          '打捞成功 · ' +
+            caches[i].name +
+            (recovered.size === caches.length ? '　J 查看藏品' : '　H 前往下一处'),
+        )
+      } else {
+        scan = 2.6
+        notice(caches[i].name + ' · ' + Math.ceil(nearby.distance) + ' m　' + depthHint() + '　B 锁定')
+      }
+      return
+    }
     if (nearby.index === -1) {
       returnToOrbit()
       return
@@ -447,6 +483,10 @@ function action() {
   else if (target.region) land()
   else requestDive()
 }
+function depthHint() {
+  const delta = caches[nearby.index].depth - nearby.diveDepth
+  return Math.abs(delta) < 1 ? '同层' : (delta > 0 ? '下潜 ' : '上浮 ') + Math.round(Math.abs(delta)) + ' m'
+}
 function directionText() {
   const a = nearby.bearing
   return Math.abs(a) < 0.14
@@ -454,6 +494,7 @@ function directionText() {
     : (a < 0 ? '← 左转 ' : '右转 → ') + Math.round((Math.abs(a) * 180) / PI) + '°'
 }
 function toggleTour() {
+  salvage = null
   if (descent && !busy && !dialog.open) {
     descent.toggleStorm()
     return
@@ -474,21 +515,53 @@ function toggleTour() {
 }
 $('tour').onclick = toggleTour
 function lift() {
+  salvage = null
   if (busy || warp || descent) return
   if (surface) {
     targetClearance = null
     tour = null
     hover = !hover
     pitch = bank = 0
-    notice(hover ? 'E 上升，Q 下降，H 一键俯瞰' : '正在着陆 · 靠近信标后按 F 收集')
+    notice(
+      nearby.underwater
+        ? hover
+          ? '正在上浮 · V 取消起飞'
+          : '已取消起飞'
+        : hover
+          ? 'E 上升，Q 下降，H 一键俯瞰'
+          : '正在着陆 · 靠近信标后按 F 收集',
+    )
     groundHUD()
   } else if (target.region) {
     if (inOrbit()) land(true)
     else navigate(target, 'hover')
   } else if (target.id === 'sun') navigate(byId.mars, 'hover')
 }
+function salvageTitle() {
+  return recovered.size === caches.length ? '重游冰下' : '冰下寻宝'
+}
+function canSalvage() {
+  return (
+    target.id === 'earth' &&
+    !hover &&
+    !nearby.descendingToLand &&
+    (salvage ||
+      (nearby.z <= 9 &&
+        nearby.z >= -145 &&
+        Math.abs(nearby.x) < 55 &&
+        (nearby.floating || Math.abs(nearby.x) < 9)))
+  )
+}
 function changeAltitude() {
-  if (!surface || !hover || busy || dialog.open) return
+  if (!surface || busy || dialog.open) return
+  if (!hover) {
+    if (!canSalvage()) return
+    if (nearby.pinned) nearby = surface.update(0, { yaw, pitch, aspect, hover, pin: -1 })
+    salvage = salvage ? null : startSalvage(recovered, nearby)
+    notice(salvage ? salvageTitle() + ' · 移动或拖动画面即可接管' : '已切回手动')
+    groundHUD()
+    return
+  }
   tour = null
   targetClearance = (targetClearance ?? nearby.clearance) > 90 ? 17 : 240
   pitch = 0
@@ -496,6 +569,7 @@ function changeAltitude() {
 }
 $('summit').onclick = changeAltitude
 function align() {
+  salvage = null
   if (!surface || nearby.index < 0 || busy) return
   tour = null
   if (nearby.pinned) {
@@ -504,12 +578,12 @@ function align() {
     return
   }
   yaw += nearby.bearing
-  pitch = hover ? clamp(nearby.aimPitch, -1.5, 1.5) : 0
+  pitch = hover || nearby.underwater ? clamp(nearby.aimPitch, -1.5, 1.5) : 0
   nearby = surface.update(0, { yaw, pitch, aspect, hover, pin: nearby.index })
   scan = 2.6
   notice(
     '已锁定 · ' +
-      relic(target, nearby.index) +
+      (nearby.underwater ? caches[nearby.index].name : relic(target, nearby.index)) +
       (hover ? '　平距 ' + Math.ceil(nearby.horizontal) + ' m' : ''),
   )
 }
@@ -677,7 +751,40 @@ function panel(type) {
         observation('sun', gate.name, passes.has(i), note, i ? './sun-twin.jpg' : './sun-arch.jpg'),
       )
     }
-    log.after(arches, gallery)
+    const hold = document.createElement('section')
+    hold.id = 'salvageLog'
+    hold.innerHTML =
+      '<p>冰下宝物　' + recovered.size + ' / ' + caches.length + '　·　地球着陆后按 H 冰下寻宝</p>'
+    const notes = [
+      '环形刻度间，一枚金色指针在潮汐中摆动。',
+      '三道银环围着一颗冰蓝色的星核旋转。',
+      '一簇玫瑰色晶体，藏在冰川刻出的深槽中。',
+    ]
+    caches.forEach((c, i) => {
+      const entry = document.createElement('button')
+      const seen = recovered.has(i)
+      entry.classList.toggle('recorded', seen)
+      entry.innerHTML =
+        '<b>' +
+        c.name +
+        ' · ' +
+        c.depth +
+        ' m</b><span>' +
+        (seen ? notes[i] : '尚未打捞 · 前往地球近轨') +
+        '</span>'
+      if (seen) {
+        const photo = document.createElement('img')
+        photo.src = './dive-' + i + '.jpg'
+        photo.alt = c.name + '水下近景'
+        entry.prepend(photo)
+      }
+      entry.onclick = () => {
+        dialog.close()
+        if (!surface || target.id !== 'earth') navigate(byId.earth)
+      }
+      hold.append(entry)
+    })
+    log.after(hold, arches, gallery)
   } else {
     content.innerHTML = `
       <p>点击星图选择目的地，或拖动视角自行驾驶。按 F 自动巡航，到达后再次按 F 着陆或飞进巨行星。也可以直接驾驶飞船进入云层。按 C 查看剖面。</p>
@@ -685,7 +792,7 @@ function panel(type) {
       <div class="option"><label for="quality">渲染精度</label><select id="quality"><option value="auto">自适应</option><option value="high">高清</option><option value="low">流畅</option></select></div>
       <div class="option"><label for="volume">音乐音量</label><input type="range" min="0" max="1" step=".01" id="volume"></div>
       <div class="option"><span>回到太阳起点，保留藏品</span><button id="home">返回起点</button></div>
-      <p>飞行 · W / S 前进和倒退，A / D 转向，方向键调整航向，Shift 加力，空格制动。巡航时按 F 取消。<br>地表 · V 起降，E 爬升，Q 下降，松开保持离地高度。H 切换高低空。T 切换天气或光照，B 对准并锁定遗物，再按解除。地球、火星、月球和木卫二按 L 自动巡游，移动或拖动画面即可接管。地球可按 T 切换极光夜、极昼晴空、阵雪和暴风雪。WASD 移动，拖动视角，Shift 奔跑，空格跳跃。F 扫描，在 5 米内按 F 收集，R 返回飞船。<br>触屏 · 左摇杆移动，拖动画面转向，长按双箭头加速。<br>太阳 · L 巡游日珥，穿过弧下自动记录。按住 W 继续下潜，空格保持深度，Q 上浮，E 下潜。<br>快捷键 · P 隐藏或显示界面，M 星图，J 藏品，Esc 暂停或关闭。</p>
+      <p>飞行 · W / S 前进和倒退，A / D 转向，方向键调整航向，Shift 加力，空格制动。巡航时按 F 取消。<br>地表 · V 起降，E 爬升，Q 下降，松开保持离地高度。H 切换高低空。T 切换天气或光照，B 对准并锁定遗物，再按解除。地球、火星、月球和木卫二按 L 自动巡游，移动或拖动画面即可接管。地球着陆后在营地按 H 引导入水，水中按 Q 下潜、E 上浮，松开定深。B 对准宝物，F 打捞，V 出水起飞。地球可按 T 切换极光夜、极昼晴空、阵雪和暴风雪。WASD 移动，拖动视角，Shift 奔跑，空格跳跃。F 扫描，在 5 米内按 F 收集，R 返回飞船。<br>触屏 · 左摇杆移动，拖动画面转向，长按双箭头加速。<br>太阳 · L 巡游日珥，穿过弧下自动记录。按住 W 继续下潜，空格保持深度，Q 上浮，E 下潜。<br>快捷键 · P 隐藏或显示界面，M 星图，J 藏品，Esc 暂停或关闭。</p>
       <p>深部 · W / S 下潜与上浮，左右转向。按住空格保持深度平飞，Q / E 单独升降。升至顶部持续上浮可返航。点击右侧层位自动前往，F 采样，R 返航。<br>巨行星 · L 飞入风暴，靠近中心后自动记录。再按 L 回到云顶，移动或拖动视角可接管。风暴距离采用缩尺场景米，J 查看图鉴。</p>
       <p>星体内部采用简化模型，飞船耐压与地层穿透为科幻设定。为便于探索，薄层在航程中会放大，深度按模型换算。藏品与采样保存在本机浏览器中。</p>
       <p><a href="SCIENCE.md" target="_blank" rel="noopener">科学资料与模型说明</a></p>
@@ -783,6 +890,7 @@ canvas.onpointermove = (e) => {
   if (drag?.id !== e.pointerId || warp || busy) return
   tour = null
   descent?.cancelStorm()
+  salvage = null
   const s = 2.8 / Math.max(570, innerHeight)
   yaw += (e.clientX - drag.x) * s
   pitch = clamp(pitch - (e.clientY - drag.y) * s, -1.52, 1.52)
@@ -970,7 +1078,26 @@ function groundHUD() {
   $('lift').hidden = false
   label('liftText', hover ? '降落步行' : nearby.descendingToLand ? '中止降落' : '低空起飞')
   label('weatherText', nearby.weather)
-  label('height', '离地 ' + Math.max(0, Math.round(nearby.altitude)) + ' m')
+  const wet = nearby.underwater
+  const swimming = !hover && (nearby.canDive || wet)
+  if (document.body.classList.contains('swimming') !== swimming) {
+    document.body.classList.toggle('swimming', swimming)
+    tips(true, false, swimming)
+  }
+  document.body.classList.toggle('salvaging', !!canSalvage())
+  if (!hover) {
+    label('summitText', salvage ? '手动接管' : salvageTitle())
+    $('summit').title = salvageTitle() + ' · H'
+  } else $('summit').title = '切换 240 米俯瞰与 17 米巡航'
+  if (wet) label('liftText', hover ? '取消起飞' : '出水起飞')
+  label(
+    'height',
+    wet
+      ? '水深 ' + nearby.diveDepth.toFixed(1) + ' m'
+      : nearby.canDive && !hover
+        ? 'Q 下潜 · E 上浮'
+        : '离地 ' + Math.max(0, Math.round(nearby.altitude)) + ' m',
+  )
   $('align').hidden = nearby.index === -1
   label('alignText', nearby.pinned ? '解除锁定' : '对准锁定')
   const plan = tours[target.id]
@@ -984,7 +1111,7 @@ function groundHUD() {
   if (nearby.pinned && nearby.distance > 5) {
     surface.camera.updateMatrixWorld()
     scratch.copy(nearby.site)
-    scratch.y += 1.6
+    if (!wet) scratch.y += 1.6
     scratch.project(surface.camera)
     if (scratch.z >= -1 && scratch.z <= 1 && Math.abs(scratch.x) < 0.94 && Math.abs(scratch.y) < 0.9) {
       pin.style.left = 50 + 50 * scratch.x + '%'
@@ -1025,6 +1152,29 @@ function groundHUD() {
               ? '水面浮航'
               : '地表探索',
   )
+  if (wet) {
+    label('mode', hover ? '自动上浮' : salvage ? '寻宝引导' : scan > 0 ? '声呐扫描' : '冰下潜游')
+    label('caption', '地球 · 冰下宝物 ' + recovered.size + ' / ' + caches.length)
+    const done = nearby.index === -1
+    label('name', done ? '打捞完成' : caches[nearby.index].name)
+    label('en', '')
+    label('kind', done ? 'J 查看藏品' : depthHint())
+    label('distance', done ? '' : Math.ceil(nearby.distance) + ' m')
+    if (done) button(hover ? '取消起飞' : '出水起飞', 'take')
+    else if (nearby.distance <= 5) button('打捞宝物', 'gem')
+    else button('声呐扫描', 'scan')
+    return
+  }
+  if (salvage) {
+    label('mode', '寻宝引导')
+    label('caption', '地球 · 极地峡湾')
+    label('name', salvageTitle())
+    label('kind', nearby.floating ? '正在下潜' : '正在前往水道')
+    label('en', '')
+    label('distance', '')
+    button('手动接管', 'focus')
+    return
+  }
   label('caption', target.name + ' · ' + target.region)
   label('name', '遗物 ' + sets[target.id].size + ' / 3')
   label('en', '')
@@ -1074,7 +1224,7 @@ function frame(now) {
   adaptiveResolution(
     now,
     dt,
-    passage ? !passage.paused : warp || tour || drag || forward || right || scan > 0 || keys.size,
+    passage ? !passage.paused : warp || tour || salvage || drag || forward || right || scan > 0 || keys.size,
   )
   renderer.clear()
   if (passage) {
@@ -1136,6 +1286,34 @@ function frame(now) {
       tour = null
       notice('已切回手动驾驶')
     }
+    if (
+      salvage &&
+      (vertical ||
+        forward ||
+        right ||
+        boost ||
+        down('Space') ||
+        down('ArrowUp') ||
+        down('ArrowDown') ||
+        down('ArrowLeft') ||
+        down('ArrowRight'))
+    )
+      salvage = null
+    const swim = salvage?.(dt, nearby, yaw, pitch)
+    if (swim) {
+      yaw = swim.yaw
+      pitch = swim.pitch
+      if (swim.arrived || swim.blocked) {
+        salvage = null
+        notice(
+          swim.blocked
+            ? '遇到浅滩 · 已切回手动'
+            : recovered.size === caches.length
+              ? '已抵达 · 自由潜游'
+              : '已抵达 · 按 F 打捞宝物',
+        )
+      }
+    }
     const guide = tour?.(dt, nearby, yaw, pitch)
     if (guide) {
       yaw = guide.yaw
@@ -1146,6 +1324,7 @@ function frame(now) {
         notice('已到达观景点 · 恢复手动驾驶')
       }
     }
+    const wasAfloat = nearby.canDive
     const landing = nearby.descendingToLand
     nearby = surface.update(dt, {
       yaw,
@@ -1155,13 +1334,15 @@ function frame(now) {
       setAltitude: guide?.clearance ?? targetClearance,
       weatherCycle,
       touring: !!guide,
-      forward: guide?.forward ?? forward,
+      diveTarget: swim?.diveTarget,
+      forward: swim?.forward ?? guide?.forward ?? forward,
       right: hover ? 0 : right,
       boost,
       jump: down('Space'),
       scan: scan > 0,
       aspect,
     })
+    if (nearby.canDive && !wasAfloat && !salvage) notice('Q 下潜 · E 上浮 · H ' + salvageTitle())
     if (nearby.clearance === targetClearance) targetClearance = null
     if (landing && !hover && !nearby.descendingToLand)
       notice((nearby.floating ? '已入水 · ' : '已着陆 · ') + target.region)
@@ -1169,7 +1350,7 @@ function frame(now) {
     if (weatherCycle) notice(target.name + ' · ' + nearby.weather)
     weatherCycle = false
     renderer.render(surface.scene, surface.camera)
-    if (hover || nearby.descendingToLand) {
+    if (!nearby.underwater && (hover || nearby.descendingToLand)) {
       const verticalTilt = clamp(nearby.climbRate / 55, -1, 1)
       const touchdown = hover ? 0 : 1 - T.MathUtils.smoothstep(nearby.altitude, 1, 11)
       bank = damp(bank, (guide?.turn ?? right) * 0.42, 5, dt)
@@ -1194,7 +1375,12 @@ function frame(now) {
     lastHud = now
     if (surface) groundHUD()
     else flightHUD()
-    instruments(yaw, surface ? speed : speed * 600, surface ? (hover ? 102 : 17) : 348000, !!surface)
+    instruments(
+      surface ? nearby.heading : yaw,
+      surface ? speed : speed * 600,
+      surface ? (hover ? 102 : 17) : 348000,
+      !!surface,
+    )
     radar(camera.position, yaw, target, nearby)
   }
 }

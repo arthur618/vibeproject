@@ -1,7 +1,9 @@
+import { createUnderwater, seabedLight } from './underwater.js'
+import { caches, diveControl, salvageSites } from './ice-dive.js'
 import { polarGlow } from './polar.js'
 import { cloudField, surfaceEntry } from './surface-entry.js'
 import { scatter } from './surface-scatter.js'
-import { outcrops, approach, earthHeadlands } from './surface-outcrops.js'
+import { outcrops, approach, earthHeadlands, skirtCliff } from './surface-outcrops.js'
 import { addSea, makeWake } from './surface-sea.js'
 import { landscape, landform, noise, survey } from './surface-terrain.js'
 import { weatherCycle } from './surface-weather.js'
@@ -216,7 +218,7 @@ function atmosphere(sky, top, haze, air, sun, grit, earth) {
 function groundMaterial(shared, rock) {
   return new THREE.ShaderMaterial({
     uniforms: shared,
-    defines: rock ? { BOULDER: 1 } : {},
+    defines: { ...(rock ? { BOULDER: 1 } : {}), ...(shared.earth.value ? { FJORD: 1 } : {}) },
     vertexShader: `
       varying vec3 wp,n;
       varying float tone;
@@ -241,6 +243,10 @@ function groundMaterial(shared, rock) {
       uniform vec3 sun,low,high,haze,scanOrigin,weather;
       uniform float climb,air,ice,scanRadius,earth,volcanic,time,seaLevel,polar;
       uniform vec4 relics[3];
+      #ifdef FJORD
+        uniform float submerged;
+        ${seabedLight}
+      #endif
       ${highland}
       ${cloudField}
       // Blend orthogonal projections. On cliffs the vertical faces keep
@@ -364,6 +370,9 @@ function groundMaterial(shared, rock) {
         if(dist>315.) farTone=mix(haze,beyond(delta/dist),smoothstep(315.,565.,dist));
         color=mix(color,farTone,fog*smoothstep(0.,mix(42.,11.,weather.x),dist));
         color*=1.-.14*cliff*seam*(1.-fog);
+        #ifdef FJORD
+          if(submerged>.001) color=submergedRock(color,wp,N);
+        #endif
         gl_FragColor=vec4(color,1.);
         #include <colorspace_fragment>
       }`,
@@ -529,7 +538,7 @@ function phobosInHaze(globe) {
   return globe.material
 }
 
-export function createSurface(body, collected, sky, parentMesh) {
+export function createSurface(body, collected, sky, parentMesh, recovered = new Set()) {
   const [dark, light, hazeHex, topHex, air, gravity] = worlds[body.id] || worlds.moon
   const ice = ['europa', 'enceladus', 'titania', 'triton', 'pluto'].includes(body.id)
   const desert = ['mars', 'venus', 'titan'].includes(body.id)
@@ -579,6 +588,7 @@ export function createSurface(body, collected, sky, parentMesh) {
     [-49 - rng() * 16, 22 + rng() * 31],
   ].map(([x, z]) => vec(x, height(x, z), z))
   const shared = {
+    submerged: { value: 0 },
     climb: { value: 0 },
     seaLevel: { value: seaLevel },
     sun: { value: sun },
@@ -606,6 +616,9 @@ export function createSurface(body, collected, sky, parentMesh) {
   const glide = surfaceEntry(scene, camera, shared)
   const wake = earth ? makeWake(shared) : null
   if (seaLevel > -999) addSea(scene, shared, highland)
+  const diveEye = earth ? diveControl(seaLevel, chart.sample) : null
+  const ocean = earth ? createUnderwater(scene, shared, relief) : null
+  const wrecks = earth ? caches.map((c) => vec(c.x, seaLevel - c.depth, c.z)) : []
   const stream = landscape(scene, relief, groundMaterial(shared, false), chart)
   const obstacles = [],
     cliffs = []
@@ -618,6 +631,7 @@ export function createSurface(body, collected, sky, parentMesh) {
     return earth ? earthHeadlands(cliffs, x, z, h) : h
   }
   const map = radiance()
+  const finds = earth ? salvageSites(scene, shared, relief, map, recovered) : null
   const beacons = sites.map((s) => beacon(s, map, rng))
   beacons.forEach((b) => scene.add(b.root))
   const player = vec(0, height(0, 0), 0),
@@ -626,7 +640,9 @@ export function createSurface(body, collected, sky, parentMesh) {
   const heading = target ? Math.atan2(target.x, -target.z) : 0
   // Hold an independently selected clearance over the terrain. The
   // setpoint is separate from world altitude and from the entry camera.
-  let immersion = 0,
+  let lastDepth = 0,
+    underwater = false,
+    immersion = 0,
     pinned = -1,
     clearance = 17,
     climbRate = 0,
@@ -645,7 +661,9 @@ export function createSurface(body, collected, sky, parentMesh) {
     dt = clamp(dt, 0, 0.08)
     time += dt
     shared.time.value = time
-    const { hover = false, weatherCycle: advance = false } = input
+    const surfacing = input.hover && underwater
+    const hover = !!input.hover && !surfacing
+    const advance = input.weatherCycle
     const weather = cycle(dt, advance, earth && !!input.touring)
     const vertical = hover ? clamp(input.vertical || 0, -1, 1) : 0
     if (hover && !vertical && Number.isFinite(input.setAltitude)) {
@@ -663,6 +681,8 @@ export function createSurface(body, collected, sky, parentMesh) {
       grip = 1 - Math.exp(-dt * 13)
     v.x = mix(v.x, (forward * sin + right * cos) * speed, grip)
     v.z = mix(v.z, (-forward * cos + right * sin) * speed, grip)
+    const prevX = player.x,
+      prevZ = player.z
     player.x += v.x * dt
     player.z += v.z * dt
     if (!hover && jump && !jumping && onGround && immersion < 0.35) {
@@ -672,6 +692,10 @@ export function createSurface(body, collected, sky, parentMesh) {
     jumping = jump
     decorate(player.x, player.z, obstacles, cliffs)
     for (const o of obstacles) {
+      if (o.hull && onGround && !hover) {
+        skirtCliff(player, o)
+        continue
+      }
       const x = player.x - o.x,
         z = player.z - o.z,
         d = Math.sqrt(x * x + z * z)
@@ -680,8 +704,11 @@ export function createSurface(body, collected, sky, parentMesh) {
         player.z = o.z + (z * (o.r + 0.2)) / d
       }
     }
+    if (underwater) diveEye.followSlope(dt, player, prevX, prevZ, lastDepth)
     stream(player.x, player.z)
-    const floor = floorAt(player.x, player.z)
+    // The obstacle envelope predicts aircraft clearance. At water level,
+    // use the actual shoreline and the lateral rock collisions above.
+    const floor = hover || landing ? floorAt(player.x, player.z) : height(player.x, player.z)
     const oldY = player.y
     if (!hover && landing) clearance = clamp(oldY - floor, 3, 260)
     if (hover || landing) {
@@ -715,7 +742,8 @@ export function createSurface(body, collected, sky, parentMesh) {
     }
     if (dt > 0) climbRate = mix(climbRate, (player.y - oldY) / dt, 1 - Math.exp(-dt * 7))
     if (onGround) climbRate = 0
-    const rate = Math.hypot(v.x, v.z)
+    const rate =
+      earth && onGround && dt ? Math.hypot(player.x - prevX, player.z - prevZ) / dt : Math.hypot(v.x, v.z)
     stride += dt * rate * 1.58
     camera.position.copy(player)
     const footsteps = onGround ? 0.037 * Math.sin(stride) * Math.min(rate / 6, 1) : 0
@@ -725,9 +753,28 @@ export function createSurface(body, collected, sky, parentMesh) {
       const buoyancy = THREE.MathUtils.smoothstep(water, 0.04, 0.82)
       floating = buoyancy > 0.32
       immersion = mix(immersion, buoyancy, 1 - Math.exp(-dt * 6))
-      wake(player.x, player.z, time, buoyancy, rate)
+      if (!underwater) wake(player.x, player.z, time, buoyancy, rate)
     }
     camera.position.y += mix(1.85 + footsteps, 1.18 + 0.068 * Math.sin(time * 2.47), immersion)
+    const waterState = diveEye?.update(
+      dt,
+      camera.position,
+      floating && phase === 0,
+      surfacing ? 1 : input.vertical || 0,
+      boost || surfacing,
+      input.diveTarget,
+    )
+    const below = waterState?.diveDepth > 0
+    const diveRate = dt > 0 && below ? (waterState.diveDepth - lastDepth) / dt : 0
+    lastDepth = waterState?.diveDepth ?? 0
+    if (underwater !== below) pinned = -1
+    underwater = below
+    if (earth) {
+      shared.submerged.value = THREE.MathUtils.smoothstep(seaLevel - camera.position.y, -0.06, 0.22)
+      ocean(dt, camera)
+      finds(time, camera.position, scan)
+      parent.visible = !underwater
+    }
     const lookout = THREE.MathUtils.smoothstep(player.y - floor, 20, 210)
     tilt = mix(
       tilt,
@@ -746,36 +793,39 @@ export function createSurface(body, collected, sky, parentMesh) {
     upperFog.position.copy(camera.position)
     upperFog.material.opacity =
       (0.029 + 0.94 * Math.pow(shared.weather.value.x, 1.6)) * air * (1 - 0.4 * shared.climb.value)
-    upperFog.visible = upperFog.material.opacity > 0.01
+    upperFog.visible = !underwater && upperFog.material.opacity > 0.01
     parent.position
       .set(Math.min(mars ? 0.19 : 0.46, aspect * 0.32), mars ? 0.276 : earth ? 0.462 : 0.36, -1)
       .multiplyScalar(355)
       .add(camera.position)
     if (earth) dome.material.uniforms.moonDirection.value.subVectors(parent.position, camera.position)
     if (scan && (!scanning || shared.scanRadius.value >= 120)) {
-      shared.scanOrigin.value.copy(player)
+      shared.scanOrigin.value.copy(underwater ? camera.position : player)
       shared.scanRadius.value = 0
     }
     scanning = scan
     shared.scanRadius.value = Math.min(128, shared.scanRadius.value + dt * 49)
     if (input.pin !== undefined) pinned = sites[input.pin] ? input.pin : -1
-    if (collected.has(pinned)) pinned = -1
+    const pickups = underwater ? recovered : collected
+    const targets = underwater ? wrecks : sites
+    const observer = underwater ? camera.position : player
+    if (pickups.has(pinned)) pinned = -1
     let index = -1,
       horizontal = Infinity,
       distance = Infinity,
       bearing = 0,
       aimPitch = 0
     for (let i = 0; i < sites.length; i++) {
-      const active = !collected.has(i),
+      const active = !pickups.has(i),
         b = beacons[i],
-        s = sites[i]
-      b.root.visible = active
-      shared.relics.value[i].w = active ? 1 : 0
+        s = targets[i]
+      b.root.visible = active && !underwater
+      shared.relics.value[i].w = b.root.visible ? 1 : 0
       if (!active) continue
       b.animate(time + i, scan)
       const x = s.x - player.x,
         z = s.z - player.z
-      const d = Math.hypot(x, z, s.y - player.y)
+      const d = Math.hypot(x, z, s.y - observer.y)
       // Compare footprints while airborne. Climbing in place should never
       // select a different relic simply because it sits on a higher ridge.
       const range = Math.hypot(x, z)
@@ -785,19 +835,21 @@ export function createSurface(body, collected, sky, parentMesh) {
         index = i
         distance = d
         bearing = Math.atan2(x * cos + z * sin, x * sin - z * cos)
-        aimPitch = Math.atan2(s.y - player.y, Math.hypot(x, z)) + tilt
+        aimPitch = Math.atan2(s.y - observer.y, Math.hypot(x, z)) + tilt
       }
     }
     return {
       index,
       pinned: pinned >= 0,
-      site: sites[index],
+      site: targets[index],
+      underwater,
+      ...waterState,
       heading: yaw,
       horizontal,
       distance,
       bearing,
       aimPitch,
-      speed: hover || landing ? Math.hypot(rate, climbRate) : rate,
+      speed: hover || landing ? Math.hypot(rate, climbRate) : Math.hypot(rate, diveRate),
       climbRate,
       clearance,
       descendingToLand: landing && !hover,

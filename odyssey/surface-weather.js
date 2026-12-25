@@ -110,7 +110,7 @@ function particles(scene, shared, id, height, vent) {
     blending: vent ? THREE.AdditiveBlending : THREE.NormalBlending,
     vertexShader: `
    uniform vec3 weather,source;
-   uniform float time;
+   uniform float time,submerged;
    varying float alpha;
    void main(){
      vec3 q=position;
@@ -143,6 +143,7 @@ function particles(scene, shared, id, height, vent) {
        alpha=storm*(1.-smoothstep(8.,16.,length(p)))*smoothstep(.44,2.,length(p));
        p+=cameraPosition;
      #endif
+     alpha*=1.-submerged;
      vec4 mv=viewMatrix*vec4(p,1.);
      gl_PointSize=clamp(size/max(-mv.z,.1),1.,46.);
      gl_Position=projectionMatrix*mv;

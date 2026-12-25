@@ -47,6 +47,13 @@ export function outcrops(scene, id, height, mat, obstacles) {
     const base = id === 'earth' ? Math.min(2, height(x, z)) : height(x, z)
     const obstacle = { x, z, r: r * 0.96, h }
     if (id === 'earth') {
+      // Bound the actual footprint, including the flared underwater skirt.
+      // A handful of supporting lines avoids tracing the mesh every frame.
+      obstacle.hull = Array.from({ length: 16 }, (_, i) => ({
+        nx: Math.cos((tau * i) / 16),
+        nz: Math.sin((tau * i) / 16),
+        limit: 0,
+      }))
       obstacle.tip = x + lean
       obstacle.slope = h / (r * 1.36)
       obstacle.peak = base + h
@@ -73,6 +80,8 @@ export function outcrops(scene, id, height, mat, obstacles) {
       // Fit a cone enclosing every vertex of the leaning rock once.
       // Convexity ensures that its triangles also lie inside the cone.
       if (id === 'earth') {
+        for (const edge of obstacle.hull)
+          edge.limit = Math.max(edge.limit, (px - x) * edge.nx + (pz - z) * edge.nz + 0.36)
         const radius = Math.hypot(px - obstacle.tip, pz - z)
         obstacle.peak = Math.max(obstacle.peak, y - footing + radius * obstacle.slope)
         obstacle.top = Math.max(obstacle.top, y - footing)
@@ -80,7 +89,9 @@ export function outcrops(scene, id, height, mat, obstacles) {
         // foreshore around the eastern relic outside the envelope.
         obstacle.front = Math.max(obstacle.front, y - footing + 1.3 * pz)
       }
-      return [px, y - footing, pz]
+      // Extend only the submerged skirt. Keep the dry collision envelope unchanged.
+      const root = id === 'earth' ? Math.max(0, 1 - t * 9) * 32 : 0
+      return [px, y - footing - root, pz]
     })
     obstacles.push(obstacle)
   }
@@ -92,8 +103,7 @@ export function outcrops(scene, id, height, mat, obstacles) {
     sweep(70, 22, (t, c, s) => {
       const theta = Math.PI * (t * 1.25 - 0.125)
       const w =
-        r *
-        (0.21 + 0.14 * Math.abs(2 * t - 1) + 0.056 * Math.sin(22 * t) + 0.126 * noise(t * 21 + c, s * 4))
+        r * (0.21 + 0.14 * Math.abs(2 * t - 1) + 0.056 * Math.sin(22 * t) + 0.126 * noise(t * 21 + c, s * 4))
       const localX = (r + w * c) * Math.cos(theta)
       return [
         x + cy * localX - sy * w * s,
@@ -153,7 +163,8 @@ export function earthHeadlands(cliffs, x, z, floor) {
   for (const rock of cliffs) {
     const front = rock.front - 1.3 * z
     if (floor >= rock.top || floor >= front) continue
-    const dx = x - rock.tip, dz = z - rock.z
+    const dx = x - rock.tip,
+      dz = z - rock.z
     const d = Math.sqrt(dx * dx + dz * dz)
     const cone = rock.peak - rock.slope * Math.max(0, d - 1.5)
     floor = Math.max(floor, Math.min(cone, front, rock.top))
@@ -175,7 +186,23 @@ export function approach(passage, player, velocity) {
   const miss = speed > 2 ? Math.abs(dx * velocity.z - dz * velocity.x) / speed : Math.abs(along)
   const angle = speed > 2 ? Math.abs(velocity.x * cy + velocity.z * sy) / speed : 0
   const smooth = THREE.MathUtils.smoothstep
-  return (
-    (1 - smooth(distance, 7, 39)) * (1 - smooth(miss / r, 0.32, 0.58)) * (1 - smooth(angle, 0.79, 0.94))
-  )
+  return (1 - smooth(distance, 7, 39)) * (1 - smooth(miss / r, 0.32, 0.58)) * (1 - smooth(angle, 0.79, 0.94))
+}
+
+// Resolve on the nearest edge, leaving tangential movement free.
+export function skirtCliff(player, rock) {
+  let distance = Infinity,
+    edge
+  const x = player.x - rock.x,
+    z = player.z - rock.z
+  for (const e of rock.hull) {
+    const overlap = e.limit - x * e.nx - z * e.nz
+    if (overlap <= 0) return
+    if (overlap < distance) {
+      distance = overlap
+      edge = e
+    }
+  }
+  player.x += edge.nx * distance
+  player.z += edge.nz * distance
 }
