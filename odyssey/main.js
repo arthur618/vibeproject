@@ -337,9 +337,11 @@ function finishPassage(where) {
   } else {
     nearby = surface.update(0, { aspect, yaw, pitch, hover })
     notice(
-      hover
-        ? target.name + ' · E 上升，Q 下降，H 一键俯瞰'
-        : '已着陆 · ' + target.region + '　靠近金色信标寻找遗物',
+      target.id === 'earth'
+        ? '极地峡湾 · L 极光巡游，T 切换光照与降雪'
+        : hover
+          ? target.name + ' · E 上升，Q 下降，H 一键俯瞰'
+          : '已着陆 · ' + target.region + '　靠近金色信标寻找遗物',
     )
   }
   syncScene()
@@ -683,7 +685,7 @@ function panel(type) {
       <div class="option"><label for="quality">渲染精度</label><select id="quality"><option value="auto">自适应</option><option value="high">高清</option><option value="low">流畅</option></select></div>
       <div class="option"><label for="volume">音乐音量</label><input type="range" min="0" max="1" step=".01" id="volume"></div>
       <div class="option"><span>回到太阳起点，保留藏品</span><button id="home">返回起点</button></div>
-      <p>飞行 · W / S 前进和倒退，A / D 转向，方向键调整航向，Shift 加力，空格制动。巡航时按 F 取消。<br>地表 · V 起降，E 爬升，Q 下降，松开保持离地高度。H 切换高低空。T 切换天气或光照，B 对准并锁定遗物，再按解除。火星、月球和木卫二按 L 自动巡游，移动或拖动画面即可接管。WASD 移动，拖动视角，Shift 奔跑，空格跳跃。F 扫描，在 5 米内按 F 收集，R 返回飞船。<br>触屏 · 左摇杆移动，拖动画面转向，长按双箭头加速。<br>太阳 · L 巡游日珥，穿过弧下自动记录。按住 W 继续下潜，空格保持深度，Q 上浮，E 下潜。<br>快捷键 · P 隐藏或显示界面，M 星图，J 藏品，Esc 暂停或关闭。</p>
+      <p>飞行 · W / S 前进和倒退，A / D 转向，方向键调整航向，Shift 加力，空格制动。巡航时按 F 取消。<br>地表 · V 起降，E 爬升，Q 下降，松开保持离地高度。H 切换高低空。T 切换天气或光照，B 对准并锁定遗物，再按解除。地球、火星、月球和木卫二按 L 自动巡游，移动或拖动画面即可接管。地球可按 T 切换极光夜、极昼晴空、阵雪和暴风雪。WASD 移动，拖动视角，Shift 奔跑，空格跳跃。F 扫描，在 5 米内按 F 收集，R 返回飞船。<br>触屏 · 左摇杆移动，拖动画面转向，长按双箭头加速。<br>太阳 · L 巡游日珥，穿过弧下自动记录。按住 W 继续下潜，空格保持深度，Q 上浮，E 下潜。<br>快捷键 · P 隐藏或显示界面，M 星图，J 藏品，Esc 暂停或关闭。</p>
       <p>深部 · W / S 下潜与上浮，左右转向。按住空格保持深度平飞，Q / E 单独升降。升至顶部持续上浮可返航。点击右侧层位自动前往，F 采样，R 返航。<br>巨行星 · L 飞入风暴，靠近中心后自动记录。再按 L 回到云顶，移动或拖动视角可接管。风暴距离采用缩尺场景米，J 查看图鉴。</p>
       <p>星体内部采用简化模型，飞船耐压与地层穿透为科幻设定。为便于探索，薄层在航程中会放大，深度按模型换算。藏品与采样保存在本机浏览器中。</p>
       <p><a href="SCIENCE.md" target="_blank" rel="noopener">科学资料与模型说明</a></p>
@@ -1019,7 +1021,9 @@ function groundHUD() {
           ? flying
           : nearby.descendingToLand
             ? '自动降落'
-            : '地表探索',
+            : nearby.floating
+              ? '水面浮航'
+              : '地表探索',
   )
   label('caption', target.name + ' · ' + target.region)
   label('name', '遗物 ' + sets[target.id].size + ' / 3')
@@ -1150,6 +1154,7 @@ function frame(now) {
       vertical,
       setAltitude: guide?.clearance ?? targetClearance,
       weatherCycle,
+      touring: !!guide,
       forward: guide?.forward ?? forward,
       right: hover ? 0 : right,
       boost,
@@ -1158,7 +1163,8 @@ function frame(now) {
       aspect,
     })
     if (nearby.clearance === targetClearance) targetClearance = null
-    if (landing && !hover && !nearby.descendingToLand) notice('已着陆 · ' + target.region)
+    if (landing && !hover && !nearby.descendingToLand)
+      notice((nearby.floating ? '已入水 · ' : '已着陆 · ') + target.region)
     speed = nearby.speed
     if (weatherCycle) notice(target.name + ' · ' + nearby.weather)
     weatherCycle = false

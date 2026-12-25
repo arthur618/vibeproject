@@ -10,6 +10,7 @@ const { chromium } = require('playwright'),
       viewport: { width: 760, height: 480 },
       deviceScaleFactor: process.env.ODYSSEY_SOFTWARE ? 0.4 : 1,
     })
+    page.setDefaultTimeout(90000)
     const errors = []
     page.on('pageerror', (e) => errors.push(String(e)))
     page.on('console', (m) => {
@@ -93,6 +94,22 @@ const { chromium } = require('playwright'),
         [meters, direction],
         { timeout: 70000 },
       )
+    await page.click('#tour')
+    await page.waitForSelector('#tour.active')
+    await page.waitForFunction(() => document.querySelector('#weatherText').textContent === '极光夜')
+    await press('t')
+    await page.waitForFunction(() => document.querySelector('#weatherText').textContent === '极昼晴空')
+    await page.waitForSelector('#tour.active')
+    await press('l')
+    await page.waitForSelector('#tour:not(.active)')
+    await press('l')
+    await page.waitForSelector('#tour.active')
+    await page.waitForSelector('#tour:not(.active)', { timeout: 120000 })
+    assert.equal(await page.locator('#weatherText').textContent(), '极光夜')
+    await altitude(145, 1)
+    await press('h')
+    await altitude(20, -1)
+    console.log('PASS Earth fjord, weather override, tour takeover and high vista')
     await page.keyboard.down('e')
     await altitude(35, 1)
     await page.keyboard.up('e')

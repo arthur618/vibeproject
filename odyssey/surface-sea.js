@@ -1,9 +1,28 @@
 import * as THREE from 'three'
+import { polarGlow } from './polar.js'
+
+// Release wave fronts at the contact point. Once emitted, their centres
+// stay in world space even if the pilot turns or takes off.
+export function makeWake(shared) {
+  const waves = Array.from({ length: 6 }, () => new THREE.Vector4(0, 0, -10, 0))
+  shared.waves = { value: waves }
+  let next = 0,
+    last = -1
+  return (x, z, time, immersion, speed) => {
+    if (immersion < 0.25 || time - last < 0.35) return
+    last = time
+    waves[next].set(x, z, time, immersion * (0.35 + Math.min(1, speed * 0.2)))
+    next = (next + 1) % waves.length
+  }
+}
 
 // Keep the shoreline fixed in world space. The triangle pair follows the
 // viewer so the horizon never falls off the edge during long flights.
 export function addSea(scene, shared, highland) {
+  const earth = shared.earth.value
+  if (earth) shared.coast = { value: shared.terrainChart.value.userData.coast }
   const mat = new THREE.ShaderMaterial({
+    defines: earth ? { FJORD: 1 } : {},
     uniforms: shared,
     vertexShader: `
     varying vec3 wp;
@@ -19,6 +38,60 @@ export function addSea(scene, shared, highland) {
     uniform vec3 sun,haze,scanOrigin,weather,low,high;
     uniform sampler2D grit;
     ${highland}
+    #ifdef FJORD
+    uniform float polar;
+    uniform vec4 waves[6];
+    uniform sampler2D coast;
+    ${polarGlow}
+    vec3 fjordWater(vec2 p, vec3 v, float dist, vec3 a, vec3 b, vec3 wave) {
+      float chop=.47+.48*weather.x;
+      vec3 N=normalize(vec3((a.x+b.y+wave.z-1.5)*.11*chop,1.,(a.y+b.z+wave.x-1.5)*.21*chop));
+      float wake=0.;
+      if(dist<22.){
+        for(int i=0;i<6;i++){
+          vec2 delta=p-waves[i].xy;
+          float age=time-waves[i].z;
+          float radius=length(delta);
+          float u=radius-age*5.8-.21+.09*wave.x;
+          float front=waves[i].w*(1.-smoothstep(.0,2.1,age))*exp(-abs(u)*3.1);
+          wake+=front;
+          N.xz+=delta/max(.04,radius)*front*.17*sin(u*8.);
+        }
+        N=normalize(N);
+      }
+      vec3 R=reflect(-v,N);
+      // Trace against the same distant slopes seen above the waterline.
+      // Feather the horizon over a few degrees to account for roughness.
+      float wall=-1.;
+      float range=14.;
+      for(int i=0;i<7;i++){
+        float h=elevation(p+R.xz*range)-seaLevel;
+        wall=max(wall,(h-range*R.y)/range);
+        range*=1.58;
+      }
+      float sky=1.-smoothstep(-.1,.08,wall);
+      float glint=max(0.,dot(sun,R));
+      vec3 day=mix(haze,vec3(.045,.24,.57),smoothstep(.0,.8,R.y));
+      day+=vec3(1.,.89,.71)*(.62*pow(glint,17.)+5.*pow(glint,190.))*(1.-weather.x);
+      vec3 night=mix(haze,vec3(.002,.004,.023),smoothstep(0.,.48,R.y));
+      if(polar>.001) night+=aurora(R,time)*.93;
+      vec3 mountain=mix(vec3(.037,.072,.088),haze*.49,1.-smoothstep(0.,.49,wall));
+      mountain*=mix(vec3(1.),vec3(.13,.29,.46),polar);
+      vec3 reflection=mix(mountain,mix(day,night,polar),.16+.84*sky);
+      float fresnel=.12+.78*pow(1.-max(0.,dot(v,N)),3.);
+      float bed=texture2D(coast,(p+.5)/256.).r*63.75-40.;
+      float depth=max(0.,seaLevel-bed);
+      float near=1.-smoothstep(77.,112.,dist);
+      float shoal=near*exp(-depth*.51);
+      vec3 water=mix(vec3(.007,.083,.124),vec3(.039,.39,.35),shoal);
+      water*=mix(vec3(1.),vec3(.29,.21,.36),polar)*(1.-.62*weather.x);
+      // Wash follows the depth contours even as the survey origin moves.
+      float crest=sin(depth*6.-time*2.+wave.x*6.)*.24+a.r*.45+b.x*.4;
+      float foam=near*(1.-smoothstep(.03,1.45,depth))*smoothstep(.33,.74,crest);
+      vec3 froth=mix(vec3(.74,.89,.96),vec3(.06,.23,.28),polar);
+      return mix(mix(water,reflection,fresnel),froth,clamp(foam*.83+wake*(.53+.27*b.r),0.,1.));
+    }
+    #endif
     void main(){
       vec2 p=wp.xz;
       vec3 v=cameraPosition-wp;
@@ -30,6 +103,9 @@ export function addSea(scene, shared, highland) {
       vec3 a=texture2D(grit,p*vec2(.003,.009)+time*vec2(.004,-.002)).rgb;
       vec3 b=texture2D(grit,p*vec2(.009,.024)+time*vec2(-.006,.005)).rgb;
       vec3 wave=texture2D(grit,p*.001+time*.0008).rgb;
+      #ifdef FJORD
+      vec3 c=fjordWater(p,v,dist,a,b,wave);
+      #else
       vec3 N=normalize(vec3((a.x+b.y+wave.z-1.5)*.13,1.,(a.y+b.z+wave.x-1.5)*.29));
       vec3 R=reflect(-v,N);
       float f=pow(1.-abs(dot(N,v)),5.);
@@ -48,6 +124,7 @@ export function addSea(scene, shared, highland) {
         c=vec3(.019,.006,.009)+vec3(1.65,.095,.003)*exp(-crack*28.);
         c+=vec3(3.,1.1,.15)*exp(-crack*92.);
       }
+      #endif
       float scan=abs(length(p-scanOrigin.xz)-scanRadius);
       c+=vec3(.15,.82,1.)*exp(-scan*1.2)*(1.-smoothstep(56.,117.,scanRadius));
       c=mix(c,haze,1.-exp(-dist*(.0039*(1.-.76*climb)+.03*weather.x*weather.x)));

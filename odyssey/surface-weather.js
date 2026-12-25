@@ -4,7 +4,7 @@ import { hash } from './surface-terrain.js'
 const cycles = {
   mercury: ['日照', '日冕辉光', '晨昏线'],
   venus: ['硫黄云海', '高空闪电', '浓雾'],
-  earth: ['晴间多云', '阵雪', '暴风雪'],
+  earth: ['极光夜', '极昼晴空', '阵雪', '暴风雪'],
   moon: ['星夜', '地照', '日冕辉光'],
   mars: ['晴空', '扬尘', '沙尘暴'],
   phobos: ['日照', '火星反照', '星夜'],
@@ -27,6 +27,7 @@ export function weatherCycle(id, scene, shared, sky, height) {
   const air = atmospheres.has(id)
   const vent = vents.has(id)
   const daylight = {
+    极光夜: 0.25,
     日照: 1,
     日冕辉光: 1.38,
     晴空: 1,
@@ -45,22 +46,37 @@ export function weatherCycle(id, scene, shared, sky, height) {
   const murk = new THREE.Color(
     { mars: 0xaa5030, earth: 0x859cba, titan: 0x8e6154, venus: 0x91765e, io: 0x884943 }[id] || 0x83bada,
   )
+  const nightHaze = new THREE.Color(0x244665)
+  const polar = (shared.polar = sky.uniforms.polar = { value: Number(id === 'earth') })
   shared.weather = sky.uniforms.weather = { value: state }
   sky.uniforms.bolts = { value: Number(id === 'venus') }
   let elapsed = 0,
     index = 0,
-    manual = false
+    manual = false,
+    touring = false
   if ((air && id !== 'venus') || vent) particles(scene, shared, id, height, vent)
   if (id === 'io') particles(scene, shared, 'ash', height, false)
-  return (dt, advance) => {
-    elapsed += dt
-    if (advance || elapsed > 24) {
+  return (dt, advance, polarTour) => {
+    if (!polarTour) elapsed += dt
+    if (polarTour && !touring && !advance) {
+      elapsed = index = 0
+      manual = false
+    } else if (advance || elapsed > 24) {
       elapsed = 0
       index = (index + 1) % names.length
       manual = advance
     }
+    touring = polarTour
     const k = 1 - Math.exp(-dt * (manual ? 3.6 : 0.85))
-    const density = air || vent ? [0, 0.54, 1][index] : names[index] === '蓝霾' ? 0.36 : 0
+    polar.value += (Number(names[index] === '极光夜') - polar.value) * k
+    const density =
+      id === 'earth'
+        ? [0, 0, 0.54, 1][index]
+        : air || vent
+          ? [0, 0.54, 1][index]
+          : names[index] === '蓝霾'
+            ? 0.36
+            : 0
     state.x += (density - state.x) * k
     state.y += ((daylight[names[index]] ?? 1) - state.y) * k
     const pulse = elapsed % 6.7
@@ -70,6 +86,7 @@ export function weatherCycle(id, scene, shared, sky, height) {
       .copy(normal)
       .lerp(murk, state.x * 0.92)
       .multiplyScalar(0.2 + 0.8 * state.y + state.z * 0.34)
+    if (id === 'earth') haze.lerp(nightHaze, polar.value)
     return names[index]
   }
 }

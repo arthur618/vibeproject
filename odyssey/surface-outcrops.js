@@ -42,7 +42,17 @@ export function outcrops(scene, id, height, mat, obstacles) {
       }
   }
   function spire(x, z, r, h, lean, seed, type = shape) {
-    const base = height(x, z)
+    // Keep the camp headlands rooted in the seabed even when their
+    // inland side sits on a steep fjord wall.
+    const base = id === 'earth' ? Math.min(2, height(x, z)) : height(x, z)
+    const obstacle = { x, z, r: r * 0.96, h }
+    if (id === 'earth') {
+      obstacle.tip = x + lean
+      obstacle.slope = h / (r * 1.36)
+      obstacle.peak = base + h
+      obstacle.top = -Infinity
+      obstacle.front = -Infinity
+    }
     const sharp = type === 'salt' || type === 'shard'
     const steps = sharp ? 6 : 34
     sweep(steps, sharp ? 7 : 24, (t, c, s) => {
@@ -56,13 +66,23 @@ export function outcrops(scene, id, height, mat, obstacles) {
       if (sharp) w = 1 - 0.44 * u
       w *= r * (0.71 + 0.49 * noise(c * 2 + seed, s * 2) + fracture * 0.24)
       if (t === 1) w = 0
-      return [
-        x + w * c + u * lean,
-        base + h * (u + (fracture - 0.5) * (sharp ? 0.04 : 0.13)) + r * 0.08 * c,
-        z + w * s * (type === 'scarp' ? 0.46 : 0.87),
-      ]
+      const y = base + h * (u + (fracture - 0.5) * (sharp ? 0.04 : 0.13)) + r * 0.08 * c
+      const footing = id === 'earth' ? Math.max(0, 1 - 4 * t) * Math.max(0, 12 + base - 0.34 * h) : 0
+      const px = x + w * c + u * lean
+      const pz = z + w * s * (type === 'scarp' ? 0.46 : 0.87)
+      // Fit a cone enclosing every vertex of the leaning rock once.
+      // Convexity ensures that its triangles also lie inside the cone.
+      if (id === 'earth') {
+        const radius = Math.hypot(px - obstacle.tip, pz - z)
+        obstacle.peak = Math.max(obstacle.peak, y - footing + radius * obstacle.slope)
+        obstacle.top = Math.max(obstacle.top, y - footing)
+        // A supporting plane along the south face keeps the flatter
+        // foreshore around the eastern relic outside the envelope.
+        obstacle.front = Math.max(obstacle.front, y - footing + 1.3 * pz)
+      }
+      return [px, y - footing, pz]
     })
-    obstacles.push({ x, z, r: r * 0.96, h })
+    obstacles.push(obstacle)
   }
   function arch(x, z, r, h, yaw) {
     const cy = Math.cos(yaw),
@@ -72,7 +92,8 @@ export function outcrops(scene, id, height, mat, obstacles) {
     sweep(70, 22, (t, c, s) => {
       const theta = Math.PI * (t * 1.25 - 0.125)
       const w =
-        r * (0.21 + 0.14 * Math.abs(2 * t - 1) + 0.056 * Math.sin(22 * t) + 0.126 * noise(t * 21 + c, s * 4))
+        r *
+        (0.21 + 0.14 * Math.abs(2 * t - 1) + 0.056 * Math.sin(22 * t) + 0.126 * noise(t * 21 + c, s * 4))
       const localX = (r + w * c) * Math.cos(theta)
       return [
         x + cy * localX - sy * w * s,
@@ -126,6 +147,20 @@ export function outcrops(scene, id, height, mat, obstacles) {
   return passage
 }
 
+// Sample the inlet spires alongside the regular ground and look-ahead
+// heights. Keep a short margin for a skimmer crossing between frames.
+export function earthHeadlands(cliffs, x, z, floor) {
+  for (const rock of cliffs) {
+    const front = rock.front - 1.3 * z
+    if (floor >= rock.top || floor >= front) continue
+    const dx = x - rock.tip, dz = z - rock.z
+    const d = Math.sqrt(dx * dx + dz * dz)
+    const cone = rock.peak - rock.slope * Math.max(0, d - 1.5)
+    floor = Math.max(floor, Math.min(cone, front, rock.top))
+  }
+  return floor
+}
+
 // Guide the unboosted skimmer through a gate when its projected track
 // goes between the pillars. Boost always chooses the overflight.
 export function approach(passage, player, velocity) {
@@ -140,5 +175,7 @@ export function approach(passage, player, velocity) {
   const miss = speed > 2 ? Math.abs(dx * velocity.z - dz * velocity.x) / speed : Math.abs(along)
   const angle = speed > 2 ? Math.abs(velocity.x * cy + velocity.z * sy) / speed : 0
   const smooth = THREE.MathUtils.smoothstep
-  return (1 - smooth(distance, 7, 39)) * (1 - smooth(miss / r, 0.32, 0.58)) * (1 - smooth(angle, 0.79, 0.94))
+  return (
+    (1 - smooth(distance, 7, 39)) * (1 - smooth(miss / r, 0.32, 0.58)) * (1 - smooth(angle, 0.79, 0.94))
+  )
 }

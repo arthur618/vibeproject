@@ -29,7 +29,7 @@ function banks(shared) {
     fragmentShader: `
       varying vec3 ray;
       uniform vec3 sun,haze,weather;
-      uniform float time,strength;
+      uniform float time,strength,polar;
       uniform sampler2D grit;
       ${cloudField}
       void main(){
@@ -57,7 +57,8 @@ function banks(shared) {
         colour*=scatter/max(.001,opacity)+.38*silver;
         colour*=1.-.48*weather.x;
         colour+=vec3(.67,.74,1.)*weather.z;
-        gl_FragColor=vec4(colour,strength*opacity);
+        colour=mix(colour,colour*vec3(.083,.17,.27),polar);
+        gl_FragColor=vec4(colour,strength*opacity*(1.-.55*polar));
         #include <colorspace_fragment>
       }`,
   })

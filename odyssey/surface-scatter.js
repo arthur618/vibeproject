@@ -1,9 +1,11 @@
 import * as THREE from 'three'
+import { floes } from './earth-floes.js'
 import { hash, noise } from './surface-terrain.js'
 const smooth = THREE.MathUtils.smoothstep
 // Static shadows share one map. Project each rock opposite the sun and add
 // a compact contact shadow at the base. No per-frame shadow pass is needed.
 export function scatter(scene, mat, height, shared, sites, ice, earth, texture) {
+  if (earth) floes(scene, height, shared)
   const size = 768,
     density = size / 264,
     shade = new Uint8Array(size * size).fill(255)
@@ -77,7 +79,14 @@ export function scatter(scene, mat, height, shared, sites, ice, earth, texture) 
         z = (j + rng() - 0.5) * 32
       const y = height(x, z)
       if (y < shared.seaLevel.value - 0.32) continue
-      if (grass && (y > 13 || noise(x * 0.29, z * 0.29) < 0.37)) continue
+      if (grass && (y < -0.75 || y > 8 || noise(x * 0.29, z * 0.29) < 0.37)) continue
+      // Keep the steep rock faces clear of loose pebbles.
+      if (
+        earth &&
+        y > 2 &&
+        (y > 16 || Math.abs(height(x + 1, z) - y) > 0.8 || Math.abs(height(x, z + 1) - y) > 0.8)
+      )
+        continue
       const w =
         family === 0
           ? 0.54 + rng() ** 3 * 2.68
@@ -179,13 +188,18 @@ function meadow(shared) {
     side: THREE.DoubleSide,
     vertexShader: `
     uniform float time;
-    uniform vec3 weather;
+    uniform vec3 weather,haze;
+    uniform float climb;
     varying vec3 color;
     void main(){
       vec3 wp=(instanceMatrix*vec4(position,1.)).xyz;
       float wind=sin(1.8*time+wp.x*.9+wp.z*.42);
       wp.x+=max(0.,position.y)*(.34+weather.x*.27)*wind;
       color=mix(vec3(.008,.022,.014),vec3(.21,.255,.065),position.y*1.92+.17)*instanceColor*(1.-.6*weather.x);
+      float d=length(cameraPosition-wp);
+      float fog=1.-exp(-d*(.004*(1.-.76*climb)+.032*weather.x*weather.x));
+      color*=mix(vec3(.24,.38,.73),vec3(1.),weather.y);
+      color=mix(color,haze,fog*smoothstep(0.,mix(42.,11.,weather.x),d));
       gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);
     }`,
     fragmentShader: `

@@ -100,12 +100,55 @@ function marsChasm(x, z, n) {
   )
 }
 
+// The glacier has carved two troughs around a central horn. Leave the
+// original camp, its promontory and the three relics on the old foothills.
+function fjord(x, north, n) {
+  const center = -42 * Math.sin((north - 50) / 62) * smooth(north, 50, 130)
+  const branch = Math.sin(((north - 73) * Math.PI) / 235)
+  const channel = Math.min(
+    Math.abs(x - center),
+    Math.abs(x - center - 161 * branch) + 9 + Math.max(0, -branch * 100),
+  )
+  const warp = n(32),
+    rock = n(11),
+    grit = n(4)
+  const margin = channel + warp * 19 + rock * 8 + grit * 3 + Math.cos(north / 38) * 9 - 33
+  const wall = smooth(margin, 1, 32)
+  const shoulder = smooth(margin, 15, 75)
+  const ridge = 1 - Math.abs(2 * n(88))
+  const buttress = 1 - Math.abs(2 * n(24))
+  const crest = Math.max(
+    0,
+    118 - Math.abs(x - 60 + 0.27 * (north - 177)) * 1.35 - Math.abs(north - 177) * 0.85,
+    140 - Math.abs(x + 112 - 0.4 * (north - 242)) - Math.abs(north - 242) * 1.1,
+    155 - Math.abs(x - 108 - 0.56 * (north - 421)) * 1.1 - Math.abs(north - 421),
+  )
+  // Steep lower cliffs mellow into serrated ridgelines. The extended
+  // ridges outside the valley follow the same rock grain in both passes.
+  const highlands = Math.max(crest, 23 + 72 * ridge * ridge + 51 * n(173))
+  const face = 19 + 21 * n(57) + 12 * buttress + 7 * rock
+  let h = -8 + smooth(margin, -14, 7) * 14 + wall * face
+  h += shoulder * (highlands - 18 + 22 * buttress + 14 * warp)
+  h += (0.5 + wall) * (rock * 6 + grit * 3)
+  // Tidewater terminus with a scalloped front. Ribs and cross-cutting
+  // cracks continue up the glacier into the saddle behind it.
+  const front = north - 497 + 20 * warp + 8 * rock + 5 * grit
+  if (front > 0) {
+    const split = Math.abs(Math.sin(x * 0.35 + north * 0.11 + rock * 1.5 + warp * 2))
+    const ice = 19 + 23 * smooth(front, 4, 101) + 13 * warp + 4 * split + grit * 3 + rock * 6
+    h += Math.max(0, ice - h) * smooth(front, 0, 9)
+  }
+  // Lower the outer cirque at the mouth to frame the northern sky.
+  return h - Math.max(0, h - 5) * (1 - smooth(north, 130, 335)) * 0.43
+}
+
 export function landform(seed, ice, desert, seaLevel, id) {
   const feature =
     id === 'moon' ? lunarBasin : id === 'mars' ? marsChasm : id === 'europa' ? europaRifts : null
-  return function height(x, z, coarse = false) {
+  function height(x, z, coarse = false) {
     const n = (s) => noise(x / s + seed, z / s - seed) - 0.5
     const r = Math.sqrt(x * x + z * z)
+    if (id === 'earth' && (r >= 107 || -z >= 73)) return fjord(x, -z, n)
     // The 10 m horizon samples omit grain and small ripples.
     if (coarse && feature) return smooth(r, 69, 98) * feature(x, z, n)
     let h = n(30) * 7 + n(11) * 2 + n(4) * 0.54 + n(1.5) * 0.19
@@ -141,6 +184,10 @@ export function landform(seed, ice, desert, seaLevel, id) {
       h += 0.8 - 5.9 * bay * (1 - cape) * (1 - smooth(r, 78, 125))
     }
     if (seaLevel > -999) h -= smooth(r, 90, 163) * (id === 'earth' ? 10 : 16)
+    if (id === 'earth') {
+      const weight = Math.max(smooth(r, 74, 107), smooth(-z, 34, 73))
+      return weight ? mix(h, fjord(x, -z, n), weight) : h
+    }
     if (id === 'titania') {
       const cut = Math.abs(x * 0.89 + n(63) * 36 + Math.sin(z * 0.021) * 21)
       h += smooth(cut, 31, 46) * (19 + n(16) * 7 + Math.cos(z * 0.23) * 1.6)
@@ -155,12 +202,34 @@ export function landform(seed, ice, desert, seaLevel, id) {
     h += smooth(r, 72, 173) * (ridge * ridge * 31 + 15 * n(23) + 7 * n(10) + 3 * n(4))
     return h + smooth(r, 180, 400) * (45 * (1 - 2 * Math.abs(n(146))) ** 2 + 33 * n(219))
   }
+  height.fjord = id === 'earth'
+  return height
 }
 
 // A rolling 64 KiB height map carries the real terrain into the high-flight
 // horizon shader. Crossing 40 m ordinarily replaces just four edge columns.
 export function survey(height) {
+  const horizon = rollingMap(height, 10, height.fjord ? 1 : 2)
+  if (!height.fjord) return horizon
+  // A metre-scale survey resolves small coves and reefs close to the pilot.
+  const coast = rollingMap(height, 1, 4)
+  horizon.map.userData.coast = coast.map
+  horizon.map.addEventListener('dispose', () => coast.map.dispose())
+  return {
+    map: horizon.map,
+    sample: coast.sample,
+    refresh(x, z) {
+      horizon.refresh(x, z)
+      coast.refresh(x, z)
+    },
+  }
+}
+
+function rollingMap(height, stride, scale) {
   const data = new Uint8Array(256 * 256)
+  // The 1 m coastal survey already evaluates each local mesh vertex.
+  // Preserve full precision for mesh construction, including steep slopes.
+  const local = stride === 1 ? new Float32Array(data.length) : null
   const map = new THREE.DataTexture(data, 256, 256, THREE.RedFormat)
   map.wrapS = map.wrapT = THREE.RepeatWrapping
   map.magFilter = THREE.LinearFilter
@@ -169,8 +238,8 @@ export function survey(height) {
   let left = Infinity,
     top = Infinity
   function refresh(x, z) {
-    const u = Math.round(x / 40) * 4 - 128,
-      v = Math.round(z / 40) * 4 - 128
+    const u = Math.round(x / (4 * stride)) * 4 - 128,
+      v = Math.round(z / (4 * stride)) * 4 - 128
     if (u === left && v === top) return
     for (let j = v; j < v + 256; j++) {
       const overlap = j >= top && j < top + 256
@@ -179,14 +248,21 @@ export function survey(height) {
           i = left + 255
           continue
         }
-        data[(j & 255) * 256 + (i & 255)] = Math.round((height(i * 10, j * 10, true) + 40) * 2)
+        const index = (j & 255) * 256 + (i & 255)
+        const h = height(i * stride, j * stride, true)
+        data[index] = Math.min(255, Math.round((h + 40) * scale))
+        if (local) local[index] = h
       }
     }
     left = u
     top = v
     map.needsUpdate = true
   }
-  return { map, refresh }
+  function sample(x, z) {
+    if (x < left || x >= left + 256 || z < top || z >= top + 256) return height(x, z)
+    return local[(z & 255) * 256 + (x & 255)]
+  }
+  return { map, refresh, sample: local ? sample : height }
 }
 
 // Each tile owns its geometry. Quadtree leaves remain anchored in world space,
@@ -212,13 +288,17 @@ function topology(width) {
 }
 const closeGrid = topology(27),
   farGrid = topology(19),
-  basinGrid = topology(35)
-function tile(x, z, step, height, mat, detailed) {
+  basinGrid = topology(35),
+  fjordGrid = topology(51)
+function tile(x, z, step, height, mat, chart) {
+  const sample = chart?.sample ?? height
   // Keep valleys and crater rings sampled across the 240 m flight view.
   let grid = step < 4 ? closeGrid : farGrid
-  if (detailed && step === 4) grid = closeGrid
-  if (detailed && step === 8) grid = basinGrid
-  const count = grid === basinGrid ? 32 : grid === closeGrid ? cells : 16
+  if (chart && step === 4) grid = closeGrid
+  if (chart && step === 8) grid = basinGrid
+  if (height.fjord && step === 8) grid = fjordGrid
+  if (height.fjord && step === 16) grid = basinGrid
+  const count = grid === fjordGrid ? 48 : grid === basinGrid ? 32 : grid === closeGrid ? cells : 16
   const width = count + 3
   const stride = (cells * step) / count
   const geo = new THREE.BufferGeometry()
@@ -230,7 +310,7 @@ function tile(x, z, step, height, mat, detailed) {
       const u = x + stride * (i - 1),
         v = z + stride * (j - 1)
       pos[3 * k] = u
-      pos[3 * k + 1] = height(u, v)
+      pos[3 * k + 1] = sample(u, v)
       pos[3 * k + 2] = v
     }
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3))
@@ -279,7 +359,10 @@ export function landscape(scene, height, mat, chart) {
       active = new Set()
     function visit(i, j, step) {
       const size = cells * step
-      if (step > 1 && Math.max(Math.abs(px / size - i - 0.5), Math.abs(pz / size - j - 0.5)) < 1.16) {
+      // Fjord levels 8 and 4 use the same spacing. Split a level 8
+      // tile only when at least one of its children requires level 2.
+      const threshold = height.fjord && step === 8 ? 0.83 : 1.16
+      if (step > 1 && Math.max(Math.abs(px / size - i - 0.5), Math.abs(pz / size - j - 0.5)) < threshold) {
         visit(2 * i, 2 * j, step / 2)
         visit(2 * i + 1, 2 * j, step / 2)
         visit(2 * i, 2 * j + 1, step / 2)
@@ -289,7 +372,7 @@ export function landscape(scene, height, mat, chart) {
       const key = step + ':' + i + ':' + j
       active.add(key)
       if (tiles.has(key)) return
-      const mesh = tile(i * size, j * size, step, height, mat, chart != null)
+      const mesh = tile(i * size, j * size, step, height, mat, chart)
       tiles.set(key, mesh)
       scene.add(mesh)
     }

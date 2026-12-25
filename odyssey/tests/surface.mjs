@@ -68,9 +68,21 @@ for (const id of ids) {
   const found = new Set()
   const site = createSurface({ id }, found, sky)
   try {
-    const cycle = Array.from({ length: 4 }, () => site.update(1 / 30, { weatherCycle: true }).weather)
-    assert.equal(new Set(cycle).size, 3, id)
-    assert.equal(cycle[0], cycle[3], id)
+    const count = id === 'earth' ? 4 : 3
+    const cycle = Array.from({ length: count + 1 }, () => site.update(1 / 30, { weatherCycle: true }).weather)
+    assert.equal(new Set(cycle).size, count, id)
+    assert.equal(cycle[0], cycle[count], id)
+    if (id === 'earth') {
+      assert.deepEqual(cycle, ['极昼晴空', '阵雪', '暴风雪', '极光夜', '极昼晴空'])
+      for (let i = 0; i < 340; i++) {
+        const state = site.update(0.08, { touring: true })
+        assert.equal(state.weather, '极光夜')
+      }
+      assert.equal(site.update(0.04, { touring: true, weatherCycle: true }).weather, '极昼晴空')
+      assert.equal(site.update(0.04, { touring: true }).weather, '极昼晴空')
+      for (let i = 0; i < 301; i++) site.update(0.08, {})
+      assert.equal(site.update(0, {}).weather, '阵雪')
+    }
     // Hold ground position through a vertical climb. A lock follows the
     // same beacon even after crossing into another beacon's search area.
     const low = site.update(0, { hover: true, approach: 1 })
@@ -122,9 +134,19 @@ for (const id of ids) {
           hover: true,
           forward: control.forward,
           setAltitude: control.clearance,
+          touring: true,
         })
+        // A water launch begins at zero. Check the low pass once the
+        // controller starts moving along the route, after the vertical lift.
+        if (id === 'earth') {
+          assert.ok(state.altitude >= 0)
+          if (control.forward > 0) assert.ok(state.altitude > 5, 'fjord clearance ' + state.altitude)
+        }
         minAltitude = Math.min(minAltitude, state.altitude)
         if (control.done) {
+          if (id === 'earth') {
+            assert.equal(state.weather, '极光夜')
+          }
           assert.equal(control.progress, 100)
           const [x, north, h] = tours[id].path.at(-1)
           assert.ok(Math.hypot(x - state.x, north + state.z) < 6 && Math.abs(h - state.altitude) < 3)
@@ -191,10 +213,65 @@ for (const id of ids) {
     assert.ok(cancel.altitude > 230 && !cancel.descendingToLand, id + ' abort landing')
     closeTo(fly(110, { hover: false }).altitude, 0)
     closeTo(fly(35).altitude, 17)
-    console.log('PASS', id, found.size, 'relics', cycle.slice(0, 3).join(' / '))
+    console.log('PASS', id, found.size, 'relics', cycle.slice(0, count).join(' / '))
   } finally {
     site.dispose()
     assert.equal(site.scene.children.length, 0, id + ' scene cleanup')
   }
 }
+// Enter the inlet at skimming height and leave the ship over water.
+// Drift, bob and wake must end when the pilot lifts off.
+{
+  const coast = createSurface({ id: 'earth' }, new Set(), sky)
+  const step = (count, input) => {
+    let state
+    for (let i = 0; i < count; i++) state = coast.update(0.08, input)
+    return state
+  }
+  try {
+    const hover = { hover: true, setAltitude: 3 }
+    step(15, { ...hover, forward: 1 })
+    step(20, hover)
+    const afloat = step(24, {})
+    assert.ok(afloat.floating && afloat.altitude === 0)
+    const eye = coast.camera.position.y
+    const cruising = step(10, { forward: 1 })
+    assert.ok(cruising.floating && cruising.speed > 3 && cruising.speed < 4)
+    assert.ok(Math.abs(eye - coast.camera.position.y) > 0.001)
+    assert.ok(coast.camera.position.y + 1.2 > 1)
+    const water = coast.scene.children.find((m) => m.material?.defines?.FJORD)
+    const { waves, time } = water.material.uniforms
+    assert.ok(waves.value.some((w) => w.w > 0 && time.value - w.z < 0.45))
+    const lifted = step(36, hover)
+    assert.ok(!lifted.floating && Math.abs(lifted.altitude - 3) < 0.1)
+    assert.ok(waves.value.every((w) => time.value - w.z > 2.1))
+    console.log('PASS Earth float, wake, speed and liftoff')
+  } finally {
+    coast.dispose()
+  }
+}
+// These two headings hit the old camp spires. A fast frame must not
+// step through a ridge even when the next sampled position clears it.
+for (const yaw of [-0.65, 0.65]) {
+  for (const boost of [false, true]) {
+    const inlet = createSurface({ id: 'earth' }, new Set(), sky)
+    try {
+      const ray = new Raycaster()
+      const rocks = inlet.scene.getObjectByName('outcrops')
+      inlet.update(0, { hover: true, approach: 1 })
+      inlet.update(0, { hover: true, yaw })
+      const eye = inlet.camera.position
+      for (let i = 0; i < (boost ? 19 : 39); i++) {
+        ray.ray.origin.copy(eye)
+        inlet.update(0.08, { hover: true, yaw, forward: 1, setAltitude: 3, boost })
+        ray.ray.direction.subVectors(eye, ray.ray.origin).normalize()
+        ray.far = eye.distanceTo(ray.ray.origin)
+        assert.equal(ray.intersectObject(rocks, false).length, 0, 'headland crossing ' + yaw)
+      }
+    } finally {
+      inlet.dispose()
+    }
+  }
+}
+console.log('PASS Earth headlands, manual and boosted')
 sky.dispose()

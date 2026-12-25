@@ -1,6 +1,23 @@
 // Flight plans in local metres [east, north, clearance]. Fly the same terrain
 // and inertial model as the pilot. Never teleport to the route or move the camera alone.
 export const tours = {
+  earth: {
+    title: '极光巡游',
+    focus: [20, 285],
+    path: [
+      [0, 0, 17],
+      [0, 60, 8],
+      [-16, 98, 7],
+      [-42, 145, 9],
+      [-28, 200, 11],
+      [0, 245, 7],
+      [30, 295, 8],
+      [42, 340, 12],
+      [30, 390, 9],
+      [0, 440, 27],
+      [-35, 500, 150],
+    ],
+  },
   moon: {
     title: '环形山巡游',
     focus: [28, 272],
@@ -65,10 +82,21 @@ export function startTour(id) {
     const height = plan.path[Math.min(step, last)][2]
     // On restart, climb before returning to camp. Settle into the
     // approach at camp before committing to the narrow part of the arch.
-    const gate = step === 1 && id !== 'moon'
+    const gate = step === 1 && (id === 'mars' || id === 'europa')
     if (gate && Math.abs(angle) < 0.095 && state.altitude < 18) aligned = true
     const wait = (gate && !aligned) || (step === 0 && state.altitude < 39)
-    const aim = vista ? -0.37 : step === 0 ? -0.15 : -0.065
+    const aim =
+      id === 'earth'
+        ? vista
+          ? 0.285
+          : step === 0
+            ? -0.08
+            : 0.057
+        : vista
+          ? -0.37
+          : step === 0
+            ? -0.15
+            : -0.065
     const clearance = step === 0 ? Math.max(60, height) : height
     const done =
       vista &&
