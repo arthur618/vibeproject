@@ -12,6 +12,7 @@
 - **Odyssey · 星海漫游**：https://arthur618.github.io/vibeproject/odyssey/
 - **Starwood · 星岛奇旅**　https://arthur618.github.io/vibeproject/starwood/
 - **Honeyguard · 蜂巢保卫战**　https://arthur618.github.io/vibeproject/honeyguard/
+- **Munch! · 怪兽小餐厅**　https://arthur618.github.io/vibeproject/munch/
 
 ## 📦 项目列表
 
@@ -24,6 +25,7 @@
 | [`odyssey/`](./odyssey/) | **Odyssey · 星海漫游** | [在线运行](https://arthur618.github.io/vibeproject/odyssey/) | 飞入太阳和四颗巨行星，在 14 处地表低空穿行，采集 19 个天体共 88 个层位的样本并寻找 42 枚遗物 |
 | [`starwood/`](./starwood/) | **Starwood · 星岛奇旅** | [在线运行](https://arthur618.github.io/vibeproject/starwood/) | 为 8～9 岁孩子设计的横版跳跃与解谜游戏，含 6 个区域、30 关、90 颗星星、分步提示和自动存档 |
 | [`honeyguard/`](./honeyguard/) | **Honeyguard · 蜂巢保卫战** | [在线运行](https://arthur618.github.io/vibeproject/honeyguard/) | 森林塔防，含 3 张地图、30 波战役、4 种可升级防御塔、蜂后赐福与无尽挑战，支持触屏操作 |
+| [`munch/`](./munch/) | **Munch! · 怪兽小餐厅** | [在线运行](https://arthur618.github.io/vibeproject/munch/) | 给 8～9 岁孩子的英语点餐游戏，含 30 个听读任务、6 次角色互换拼句、听音复习和魔法贴纸 |
 
 ## 🧩 已安装的 Agent Skill
 

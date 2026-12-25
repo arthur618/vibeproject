@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#ffaf49">
+  <title>Munch! 怪兽小餐厅 · 英语点餐大冒险</title>
+  <link rel="icon" href="art/m0.webp">
+  <link rel="preload" href="fonts/nunito.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="content.js"></script>
+  <script defer src="game.js"></script>
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true">
+  <defs>
+    <symbol id="sound" viewBox="0 0 32 32">
+      <path d="M13 5Q16 3 16 6V26Q16 29 13 27L7 22H4Q2 22 2 20V12Q2 10 4 10H7Z" fill="currentColor"/>
+      <path d="M21 11Q26 16 21 21M25 6Q34 16 25 26" stroke="currentColor" stroke-linecap="round" stroke-width="3" fill="none"/>
+    </symbol>
+    <symbol id="bulb" viewBox="0 0 36 36">
+      <g stroke="#884318" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M14 24C14 21 9 20 9 14a9 9 0 0 1 18 0c0 6-5 7-5 10Z" fill="#ffcf27"/>
+        <path d="M14 25h8v4l-2 2h-4l-2-2Z" fill="#dbb59b"/>
+        <path d="M18 23v-5l-3-3m3 3 3-3M5 6 3 4m15-2v-1m13 5 2-2M5 15H2m29 0h3M7 23l-2 2m24-2 2 2" fill="none"/>
+        <path d="M13 13q0-3 3-4" stroke="#fff" fill="none"/>
+      </g>
+    </symbol>
+    <symbol id="paw" viewBox="0 0 40 40" fill="currentColor">
+      <ellipse cx="6" cy="16" rx="4.3" ry="5.7" transform="rotate(-26 6 16)"/>
+      <ellipse cx="15" cy="9" rx="4.3" ry="6" transform="rotate(-10 15 9)"/>
+      <ellipse cx="26" cy="9" rx="4.3" ry="6" transform="rotate(10 26 9)"/>
+      <ellipse cx="34" cy="16" rx="4.3" ry="5.7" transform="rotate(26 34 16)"/>
+      <path d="M20 17c-6 0-15 10-13 16s10 1 13 1 11 5 13-1-7-16-13-16Z"/>
+    </symbol>
+    <symbol id="star" viewBox="0 0 40 40">
+      <path d="M17 4Q20-1 23 4L27 12 36 13Q41 14 37 19L31 25 32 34Q33 39 28 37L20 33 12 37Q7 39 8 34L9 25 3 19Q-1 14 4 13L13 12Z" stroke-width="2.4" stroke-linejoin="round"/>
+      <path d="M16 15 20 7" fill="none" stroke="#fff" opacity=".62" stroke-width="3" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="book" viewBox="0 0 48 48">
+      <g stroke="#60321f" stroke-width="2.5" stroke-linejoin="round" transform="rotate(-10 24 24)">
+        <path d="M6 11Q6 5 12 5H39V43H12Q6 43 6 37Z" fill="#348bc1"/>
+        <path d="M10 33H38V41H10Q3 37 10 33Z" fill="#fff6d3"/>
+        <path d="M12 4H39Q42 4 42 7V31Q42 33 39 33H12Z" fill="#6ccfff"/>
+        <path d="M15 36v10l4-3 4 3V36" fill="#ff6841" stroke-width="1.7"/>
+        <path d="M26 10l3 5 6 1-4 5 1 6-6-3-6 3 1-6-4-5 6-1Z" fill="#ffdc44" stroke-width="1.8"/>
+      </g>
+    </symbol>
+    <symbol id="sun" viewBox="0 0 48 48">
+      <g stroke-linecap="round" stroke-linejoin="round">
+        <path d="M24 2 29 9 37 6 37 15 46 17 40 24 46 31 37 33 37 42 29 39 24 46 19 39 11 42 11 33 2 31 8 24 2 17 11 15 11 6 19 9Z" fill="#ffb027" stroke="#b65b1c" stroke-width="2.3"/>
+        <circle cx="24" cy="24" r="13.4" fill="#ffe645" stroke="#f08112" stroke-width="2"/>
+        <path d="M18 21v2m12-2v2m-9 4q3 4 6 0" fill="none" stroke="#693619" stroke-width="2.8"/>
+      </g>
+    </symbol>
+    <symbol id="settings" viewBox="0 0 32 32">
+      <g fill="none" stroke="currentColor"><circle cx="16" cy="16" r="9.1" stroke-width="6"/>
+      <path d="M16 4V2.5M16 28v1.5M4 16H2.5M28 16h1.5M7.5 7.5l-1-1m18 18 1 1m-18-1-1 1m18-18 1-1" stroke-width="5.8" stroke-linecap="round"/></g>
+    </symbol>
+    <symbol id="hand" viewBox="0 0 38 38">
+      <g stroke="currentColor" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round">
+        <path d="M14 21V9a3 3 0 0 1 6 0v8a3 3 0 0 1 5 0v2a3 3 0 0 1 5 0l.3 2q5-1 4 5l-2 6-3 3H16L6 24q-1-5 4-4l4 3Z" fill="#fff7e1"/>
+        <path d="M3 12H1M6 5 4 3m12 0V1m9 4 2-2" fill="none"/>
+      </g>
+    </symbol>
+    <symbol id="down" viewBox="0 0 20 20">
+      <path d="M3 7l7 7 7-7" fill="none" stroke="currentColor" stroke-width="3.8" stroke-linecap="round" stroke-linejoin="round"/>
+    </symbol>
+    <symbol id="close" viewBox="0 0 24 24">
+      <path d="M5 5l14 14m0-14L5 19" stroke="currentColor" stroke-width="4" stroke-linecap="round"/>
+    </symbol>
+  </defs>
+</svg>
+
+<main>
+  <div class="scene">
+    <header>
+      <h1><img src="art/logo.webp" alt="Munch! 怪兽小餐厅"></h1>
+      <button id="days" class="pill">
+        <svg class="sun"><use href="#sun"/></svg>
+        <span id="dayLabel"></span><svg class="down"><use href="#down"/></svg>
+        <span id="stars"></span>
+      </button>
+      <nav>
+        <button id="bookBtn" class="pill" aria-label="单词本和贴纸"><svg><use href="#book"/></svg><span>单词本</span></button>
+        <button id="settingsBtn" class="pill round" aria-label="设置和玩法"><svg><use href="#settings"/></svg></button>
+      </nav>
+    </header>
+    <div class="stage">
+      <div id="guest">
+        <img id="monster" src="art/m0.webp" alt="Momo" draggable="false">
+        <div id="morsels"></div>
+      </div>
+      <section class="bubble" aria-label="怪兽的订单">
+        <svg class="tail" viewBox="0 0 52 56" preserveAspectRatio="none" aria-hidden="true">
+          <path d="M51 3Q34 28 6 36Q-9 44 11 48Q30 53 51 47" fill="#fffdf4" stroke="var(--ink)" stroke-width="4.5" stroke-linecap="round"/>
+          <path d="M56 1V50L50 44L50 5Z" fill="#fffdf4"/>
+        </svg>
+        <div class="tag"><svg><use href="#paw"/></svg><span id="guestName"></span></div>
+        <div class="message" aria-live="polite">
+          <h2 id="order" lang="en"></h2>
+          <div id="clue"></div>
+        </div>
+        <div class="actions">
+          <button id="listen" class="listen action"><svg><use href="#sound"/></svg><span>听一听</span></button>
+          <button id="hint" class="hint action"><svg><use href="#bulb"/></svg><span>提示</span></button>
+        </div>
+      </section>
+    </div>
+  </div>
+  <div class="counter">
+    <div id="menu" role="group" aria-label="选一种食物"></div>
+    <div id="guide"><svg><use href="#hand"/></svg><span id="tip"></span></div>
+  </div>
+  <div id="notice" role="status"></div>
+</main>
+<dialog id="panel" aria-labelledby="panelTitle"></dialog>
+</body>
+</html>

@@ -118,9 +118,23 @@
     }
     .card-honeyguard p { max-width: 59%; color: #f8f7df; }
     .card-honeyguard .pill { background: #152f24df; }
+    .card-munch {
+      grid-column: 1 / -1;
+      --accent: #ffe27c;
+      --glow: rgba(255, 174, 52, .2);
+      background:
+        linear-gradient(90deg, #321c40 0%, #321c40e6 55%, #321c4000 83%),
+        url("./munch/art/m0.webp") right 7% top 18% / auto 120% no-repeat,
+        url("./munch/art/forest.webp") center 65% / cover;
+    }
+    .card.card-munch p { max-width: 57%; color: #fff3dc; }
+    .card-munch .pill { background: #321c40db; }
     @media (max-width: 680px) {
       .card-starwood p { max-width: 80%; text-shadow: 0 1px 4px #05222f; }
       .card-honeyguard p { max-width: 80%; text-shadow: 0 1px 4px #102115; }
+      .card-munch { background-position: center, right -20px bottom, center; background-size: cover, 45% auto, cover; }
+      .card.card-munch h2 { font-size: 1.25rem; text-shadow: 0 1px 4px #321c40; }
+      .card.card-munch p { max-width: 64%; text-shadow: 0 1px 4px #321c40; }
     }
     .top {
       display: flex;
@@ -263,6 +277,18 @@
           <p>在弯道架弩，等怪物聚成一团，再用冰冻和火雨打出连击。守住三片森林的 30 波进攻，带着蜂后赐福迎战巨菇王，通关后还能继续挑战无尽模式。</p>
         </div>
         <span class="cta">出发守卫蜂巢 →</span>
+      </a>
+
+      <a class="card card-munch" href="./munch/">
+        <div>
+          <div class="top">
+            <span class="pill">08 · MUNCH!</span>
+            <span class="pill">英语听说游戏</span>
+          </div>
+          <h2>Munch! · 怪兽小餐厅</h2>
+          <p>当森林小店长，听怪兽用英语点餐，配双拼、猜谜语。再和怪兽交换角色，拼句子赢贴纸！</p>
+        </div>
+        <span class="cta">开门营业 →</span>
       </a>
     </section>
 
