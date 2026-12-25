@@ -207,3 +207,79 @@
     margin: 8px 0;
   }
 }
+
+/* Clearance controls remain reachable alongside the left-hand steering pad. */
+#altitudeControls,
+#summit,
+#flightLevel {
+  display: none;
+}
+.ground.hovering #flightLevel {
+  display: block;
+  height: 3px;
+  border-radius: 4px;
+  background: linear-gradient(90deg, var(--cyan) var(--level), #b6e5ff52 var(--level));
+}
+.ground.hovering #summit {
+  display: flex;
+  color: var(--cyan);
+}
+.ground.hovering #altitudeControls {
+  display: flex;
+  position: absolute;
+  top: calc(16% + 177px);
+  right: var(--inset);
+  gap: 6px;
+}
+#altitudeControls button {
+  touch-action: none;
+  padding: 0 10px;
+  font-size: 13px;
+  height: 42px;
+  gap: 6px;
+  border-color: #b9e5ff55;
+}
+#altitudeControls button.active {
+  color: var(--cyan);
+  background: #145169a1;
+  border-color: #95f7ff;
+}
+@media (max-width: 970px), (max-height: 640px) {
+  .ground.hovering #altitudeControls {
+    top: calc(23% + 164px);
+  }
+}
+@media (max-height: 550px) {
+  .ground.hovering #altitudeControls {
+    top: 246px;
+  }
+}
+@media (max-width: 680px), (pointer: coarse) {
+  .ground.hovering #altitudeControls {
+    top: auto;
+    right: calc(var(--inset) + 75px);
+    bottom: max(26px, env(safe-area-inset-bottom));
+  }
+  #altitudeControls button {
+    width: 50px;
+    height: 54px;
+    border-radius: 18px;
+  }
+}
+@media (max-height: 550px) and (pointer: coarse), (max-height: 550px) and (max-width: 680px) {
+  .ground.hovering #altitudeControls {
+    bottom: 15px;
+  }
+  .ground.hovering #conditions {
+    gap: 3px;
+  }
+  .ground.hovering #conditions button {
+    height: 29px;
+  }
+}
+@media (max-width: 355px) {
+  #altitudeControls button {
+    width: 44px;
+    min-width: 44px;
+  }
+}

@@ -132,6 +132,7 @@ document.addEventListener('visibilitychange', () => {
 
 let target = byId.sun,
   hover = false,
+  targetClearance = null,
   weatherCycle = false,
   surface = null,
   descent = null,
@@ -321,7 +322,7 @@ function finishPassage(where) {
     nearby = surface.update(0, { aspect, yaw, pitch, hover })
     notice(
       hover
-        ? target.name + ' · 低空穿行　V 着陆，T 切换天象'
+        ? target.name + ' · E 上升，Q 下降，H 一键俯瞰'
         : '已着陆 · ' + target.region + '　靠近金色信标寻找遗物',
     )
   }
@@ -337,6 +338,7 @@ function land(airborne = false) {
     backdrop.scale.setScalar(1)
     backdrop.position.set(0, 0, 0)
   }
+  targetClearance = null
   hover = airborne
   weatherCycle = false
   surface = createSurface(target, sets[target.id], sky, backdrop)
@@ -431,19 +433,27 @@ function directionText() {
 function lift() {
   if (busy || warp || descent) return
   if (surface) {
+    targetClearance = null
     hover = !hover
     pitch = bank = 0
-    notice(hover ? '低空穿行 · A / D 转向，Shift 加力' : '正在着陆 · 靠近信标后按 F 收集')
+    notice(hover ? 'E 上升，Q 下降，H 一键俯瞰' : '正在着陆 · 靠近信标后按 F 收集')
     groundHUD()
   } else if (target.region) {
     if (inOrbit()) land(true)
     else navigate(target, 'hover')
   } else if (target.id === 'sun') navigate(byId.mars, 'hover')
 }
+function changeAltitude() {
+  if (!surface || !hover || busy || dialog.open) return
+  targetClearance = (targetClearance ?? nearby.clearance) > 90 ? 17 : 240
+  pitch = 0
+  notice(targetClearance === 240 ? '升至 240 m · 俯瞰地貌' : '回到 17 m · 低空巡航')
+}
+$('summit').onclick = changeAltitude
 function align() {
   if (!surface || nearby.index < 0 || busy) return
   yaw += nearby.bearing
-  pitch = hover ? -Math.min(0.44, Math.atan2(nearby.altitude, nearby.distance) * 0.73) : 0
+  pitch = hover ? clamp(nearby.aimPitch, -1.5, 1.5) : 0
   nearby = surface.update(0, { yaw, pitch, aspect, hover })
   scan = 2.6
   notice('已对准最近遗物 · ' + Math.ceil(nearby.distance) + ' m' + (hover ? '　按 V 降落收集' : ''))
@@ -581,7 +591,7 @@ function panel(type) {
       <div class="option"><label for="quality">渲染精度</label><select id="quality"><option value="auto">自适应</option><option value="high">高清</option><option value="low">流畅</option></select></div>
       <div class="option"><label for="volume">音乐音量</label><input type="range" min="0" max="1" step=".01" id="volume"></div>
       <div class="option"><span>回到太阳起点，保留藏品</span><button id="home">返回起点</button></div>
-      <p>飞行 · W / S 前进和倒退，A / D 转向，方向键调整航向，Shift 加力，空格制动。巡航时按 F 取消。<br>地表 · V 起降，T 切换天气或光照，B 对准遗物。WASD 移动，拖动视角，Shift 奔跑，空格跳跃。F 扫描，在 5 米内按 F 收集，R 返回飞船。<br>触屏 · 左摇杆移动，拖动画面转向，长按双箭头加速。<br>快捷键 · P 隐藏或显示界面，M 星图，J 藏品，Esc 暂停或关闭。</p>
+      <p>飞行 · W / S 前进和倒退，A / D 转向，方向键调整航向，Shift 加力，空格制动。巡航时按 F 取消。<br>地表 · V 起降，E 爬升，Q 下降，松开保持离地高度。H 切换高低空。T 切换天气或光照，B 对准遗物。WASD 移动，拖动视角，Shift 奔跑，空格跳跃。F 扫描，在 5 米内按 F 收集，R 返回飞船。<br>触屏 · 左摇杆移动，拖动画面转向，长按双箭头加速。<br>快捷键 · P 隐藏或显示界面，M 星图，J 藏品，Esc 暂停或关闭。</p>
       <p>深部 · W / S 下潜与上浮，左右转向。按住空格保持深度平飞，Q / E 单独升降。升至顶部持续上浮可返航。点击右侧层位自动前往，F 采样，R 返航。</p>
       <p>星体内部采用简化模型，飞船耐压与地层穿透为科幻设定。为便于探索，薄层在航程中会放大，深度按模型换算。藏品与采样保存在本机浏览器中。</p>
       <p><a href="SCIENCE.md" target="_blank" rel="noopener">科学资料与模型说明</a></p>
@@ -654,6 +664,7 @@ addEventListener('keydown', (e) => {
   }
   if (e.code === 'KeyP') photo()
   if (e.code === 'KeyV') lift()
+  if (e.code === 'KeyH' && surface) changeAltitude()
   if (e.code === 'KeyT' && surface) weatherCycle = true
   if (e.code === 'KeyB') align()
   if (e.code === 'KeyF') action()
@@ -702,6 +713,8 @@ pad.onlostpointercapture = () => {
   pad.firstElementChild.style.transform = ''
 }
 for (const [id, key] of [
+  ['climb', 'KeyE'],
+  ['sink', 'KeyQ'],
   ['boost', 'ShiftLeft'],
   ['jump', 'Space'],
   ['level', 'Space'],
@@ -858,12 +871,30 @@ function groundHUD() {
   label('directText', '地层探针')
   $('satellite').hidden = true
   $('lift').hidden = false
-  label('liftText', hover ? '降落步行' : '低空起飞')
+  label('liftText', hover ? '降落步行' : nearby.descendingToLand ? '中止降落' : '低空起飞')
   label('weatherText', nearby.weather)
   label('height', '离地 ' + Math.max(0, Math.round(nearby.altitude)) + ' m')
   $('align').hidden = nearby.index === -1
+  const climbing = nearby.climbRate > 2
+  const diving = nearby.climbRate < -2
+  if (hover) {
+    const high = (targetClearance ?? nearby.clearance) > 90
+    label('summitText', high ? '回到低空' : '一键俯瞰')
+    $('flightLevel').style.setProperty('--level', clamp((nearby.altitude / 260) * 100, 0, 100) + '%')
+    $('climb').classList.toggle('active', climbing)
+    $('sink').classList.toggle('active', diving)
+  }
   document.body.classList.toggle('hovering', hover)
-  label('mode', scan > 0 ? '扫描中' : hover ? '低空穿行' : '地表探索')
+  const flying = climbing
+    ? '爬升中'
+    : diving
+      ? '下降中'
+      : nearby.altitude > 150
+        ? '高空巡航'
+        : nearby.altitude < 9
+          ? '贴地飞行'
+          : '低空穿行'
+  label('mode', scan > 0 ? '扫描中' : hover ? flying : nearby.descendingToLand ? '自动降落' : '地表探索')
   label('caption', target.name + ' · ' + target.region)
   label('name', '遗物 ' + sets[target.id].size + ' / 3')
   label('en', '')
@@ -946,10 +977,15 @@ function frame(now) {
   if (surface) {
     scan -= dt
     if (hover) yaw += right * dt * 1.43
+    const vertical = down('KeyE') - down('KeyQ')
+    if (vertical) targetClearance = null
+    const landing = nearby.descendingToLand
     nearby = surface.update(dt, {
       yaw,
       pitch,
       hover,
+      vertical,
+      setAltitude: targetClearance,
       weatherCycle,
       forward,
       right: hover ? 0 : right,
@@ -958,15 +994,19 @@ function frame(now) {
       scan: scan > 0,
       aspect,
     })
+    if (nearby.clearance === targetClearance) targetClearance = null
+    if (landing && !hover && !nearby.descendingToLand) notice('已着陆 · ' + target.region)
     speed = nearby.speed
     if (weatherCycle) notice(target.name + ' · ' + nearby.weather)
     weatherCycle = false
     renderer.render(surface.scene, surface.camera)
-    if (hover) {
+    if (hover || nearby.descendingToLand) {
+      const verticalTilt = clamp(nearby.climbRate / 55, -1, 1)
+      const touchdown = hover ? 0 : 1 - T.MathUtils.smoothstep(nearby.altitude, 1, 11)
       bank = damp(bank, right * 0.42, 5, dt)
       const d = Math.max(35, 20 / aspect)
-      ship.model.position.set(0, (-0.179 + 0.003 * Math.sin(elapsed * 2)) * d, -d)
-      ship.model.rotation.set(0.28 + speed * 0.001, -bank * 0.32, -bank)
+      ship.model.position.set(0, (-0.179 - 0.5 * touchdown + 0.003 * Math.sin(elapsed * 2)) * d, -d)
+      ship.model.rotation.set(0.28 + speed * 0.001 + verticalTilt * 0.27, -bank * 0.32, -bank)
       ship.update(dt, Math.min(1, speed / 46), boost && speed > 1)
       trails(dt, 0)
       renderer.clearDepth()

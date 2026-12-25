@@ -72,9 +72,25 @@
       </section>
       <aside id="conditions">
         <span id="height"></span>
+        <div id="flightLevel" aria-hidden="true"></div>
+        <button id="summit" title="切换 240 米俯瞰与 17 米巡航">
+          <span id="summitText">一键俯瞰</span><kbd>H</kbd>
+        </button>
         <button id="weather" title="切换天气或光照"><span id="weatherText"></span> ↻ <kbd>T</kbd></button>
         <button id="align">对准遗物 <kbd>B</kbd></button>
       </aside>
+      <div id="altitudeControls" role="group" aria-label="飞行高度">
+        <button id="sink" aria-label="按住下降" title="按住下降">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="m5 6 7 6 7-6m-14 6 7 6 7-6" /></svg
+          ><kbd>Q</kbd>
+        </button>
+        <button id="climb" aria-label="按住爬升" title="按住爬升">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="m5 18 7-6 7 6M5 12l7-6 7 6" /></svg
+          ><kbd>E</kbd>
+        </button>
+      </div>
       <div id="depthPanel">
         <small id="depthCaption">点击层位导航</small>
         <div id="column">

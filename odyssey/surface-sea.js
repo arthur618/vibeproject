@@ -2,7 +2,7 @@ import * as THREE from 'three'
 
 // Keep the shoreline fixed in world space. The triangle pair follows the
 // viewer so the horizon never falls off the edge during long flights.
-export function addSea(scene, shared) {
+export function addSea(scene, shared, highland) {
   const mat = new THREE.ShaderMaterial({
     uniforms: shared,
     vertexShader: `
@@ -15,14 +15,18 @@ export function addSea(scene, shared) {
     side: THREE.DoubleSide,
     fragmentShader: `
     varying vec3 wp;
-    uniform float volcanic,earth,time,scanRadius;
-    uniform vec3 sun,haze,scanOrigin,weather;
+    uniform float volcanic,earth,time,scanRadius,climb,air,seaLevel;
+    uniform vec3 sun,haze,scanOrigin,weather,low,high;
     uniform sampler2D grit;
+    ${highland}
     void main(){
       vec2 p=wp.xz;
       vec3 v=cameraPosition-wp;
       float dist=length(v);
       v/=dist;
+      // Keep water opaque for the cloud pass. Past the last terrain tile
+      // the same ray is already shaded by the landscape or the sky.
+      if(dist>565. && v.y>=.08) discard;
       vec3 a=texture2D(grit,p*vec2(.003,.009)+time*vec2(.004,-.002)).rgb;
       vec3 b=texture2D(grit,p*vec2(.009,.024)+time*vec2(-.006,.005)).rgb;
       vec3 wave=texture2D(grit,p*.001+time*.0008).rgb;
@@ -46,7 +50,8 @@ export function addSea(scene, shared) {
       }
       float scan=abs(length(p-scanOrigin.xz)-scanRadius);
       c+=vec3(.15,.82,1.)*exp(-scan*1.2)*(1.-smoothstep(56.,117.,scanRadius));
-      c=mix(c,haze,1.-exp(-dist*(.0039+.03*weather.x*weather.x)));
+      c=mix(c,haze,1.-exp(-dist*(.0039*(1.-.76*climb)+.03*weather.x*weather.x)));
+      if(dist>315.) c=mix(c,beyond(-v),smoothstep(315.,565.,dist));
       gl_FragColor=vec4(c,1.);
       #include <colorspace_fragment>
     }`,

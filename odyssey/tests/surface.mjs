@@ -79,6 +79,31 @@ for (const id of ids) {
         assert.ok(site.camera.position.distanceTo(track[i]) < 1e-5, id + ' retrace')
       }
     }
+    const fly = (steps, input = {}) => {
+      let current
+      for (let i = 0; i < steps; i++) current = site.update(0.05, { hover: true, ...input })
+      return current
+    }
+    const closeTo = (value, expected) =>
+      assert.ok(Math.abs(value - expected) < 0.1, id + ' altitude ' + value + ' vs ' + expected)
+    closeTo(fly(24, { boost: true }).altitude, 17)
+    const up = fly(18, { vertical: 1 })
+    assert.ok(up.climbRate > 1 && up.speed > 1 && up.altitude > 26, id + ' climb')
+    closeTo(fly(36, { boost: true }).altitude, up.clearance)
+    closeTo(fly(130, { setAltitude: 240 }).altitude, 240)
+    closeTo(fly(36, { vertical: 1 }).altitude, 260)
+    const summit = site.update(0, { hover: true, approach: 1 })
+    assert.ok(summit.altitude > 260 && summit.altitude < 310, id + ' high departure')
+    const descent = fly(14, { vertical: -1, setAltitude: 240 })
+    assert.ok(descent.climbRate < -1 && descent.altitude < 240, id + ' pilot override')
+    closeTo(fly(210, { vertical: -1, boost: true }).altitude, 3)
+    closeTo(fly(110, { setAltitude: 240 }).altitude, 240)
+    const first = site.update(0.05, {})
+    assert.ok(first.descendingToLand && first.altitude > 235, id + ' soft landing')
+    const cancel = fly(8)
+    assert.ok(cancel.altitude > 230 && !cancel.descendingToLand, id + ' abort landing')
+    closeTo(fly(110, { hover: false }).altitude, 0)
+    closeTo(fly(35).altitude, 17)
     console.log('PASS', id, found.size, 'relics', cycle.slice(0, 3).join(' / '))
   } finally {
     site.dispose()

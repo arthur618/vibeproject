@@ -86,8 +86,32 @@ const { chromium } = require('playwright'),
     await press('t')
     await page.waitForFunction((t) => document.querySelector('#weatherText').textContent !== t, sky)
     await page.waitForFunction(() => parseInt(document.querySelector('#height').textContent.slice(3)) > 10)
+    const altitude = (meters, direction) =>
+      page.waitForFunction(
+        ([meters, direction]) =>
+          (parseInt(document.querySelector('#height').textContent.slice(3)) - meters) * direction >= 0,
+        [meters, direction],
+        { timeout: 70000 },
+      )
+    await page.keyboard.down('e')
+    await altitude(35, 1)
+    await page.keyboard.up('e')
+    await page.click('#summit')
+    await altitude(238, 1)
+    await press('h')
+    await altitude(19, -1)
+    await page.keyboard.down('q')
+    await altitude(6, -1)
+    await page.keyboard.up('q')
+    const climb = await page.locator('#climb').boundingBox()
+    await page.mouse.move(climb.x + climb.width / 2, climb.y + climb.height / 2)
+    await page.mouse.down()
+    await altitude(35, 1)
+    await page.mouse.up()
+    console.log('PASS E / Q, 240 m, H, low flight and pointer climb')
     await press('v')
     await page.waitForSelector('body:not(.hovering)')
+    await altitude(1, -1)
     await press('ArrowLeft')
     await press('b')
     await page.waitForFunction(() => document.querySelector('#kind').textContent === '正前方')
