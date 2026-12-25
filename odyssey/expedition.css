@@ -478,3 +478,20 @@
     padding: 0 8px;
   }
 }
+
+#action.deploy {
+  color: #081d27;
+  background: #82f7de;
+  border-color: #cafff4;
+  box-shadow: 0 0 24px #66ffde55;
+}
+#action.deploy kbd { color: inherit; border-color: #0c394671; }
+#windLog {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  margin-bottom: 18px;
+}
+#windLog p { width: 100%; margin: 0; }
+#windLog span { color: #aec3cf; font-size: 13px; }
+#windLog .done { color: #82f7de; }

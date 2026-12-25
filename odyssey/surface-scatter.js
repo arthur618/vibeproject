@@ -82,6 +82,11 @@ export function scatter(scene, mat, height, shared, sites, ice, earth, texture) 
       if (grass && (y < -0.75 || y > 8 || noise(x * 0.29, z * 0.29) < 0.37)) continue
       // Keep the steep rock faces clear of loose pebbles.
       if (
+        height.canyon &&
+        (y > 11 || Math.abs(height(x + 1, z) - y) > 0.55 || Math.abs(height(x, z + 1) - y) > 0.55)
+      )
+        continue
+      if (
         earth &&
         y > 2 &&
         (y > 16 || Math.abs(height(x + 1, z) - y) > 0.8 || Math.abs(height(x, z + 1) - y) > 0.8)

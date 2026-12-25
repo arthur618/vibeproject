@@ -271,20 +271,21 @@ export const paints = [
   { name: '赤焰红', need: 6, base: 0xd44036, stripe: 0xffcc65 },
   { name: '暮光紫', need: 18, base: 0xae8cf9, stripe: 0x6efbff },
   { name: '星海金', need: 42, base: 0xffcb58, stripe: 0xfff5d9 },
+  { name: '风蚀蓝', wind: true, base: 0x2453ac, stripe: 0x69ffd9 },
 ]
-export function collectionPanel(sets, current, select) {
+export function collectionPanel(sets, current, select, winds = 0) {
   const count = Object.values(sets).reduce((n, set) => n + set.size, 0)
   const el = document.createElement('div')
   el.id = 'coatings'
-  paints.forEach(({ name, need, base }, i) => {
+  paints.forEach(({ name, need, base, wind }, i) => {
     const b = document.createElement('button')
-    b.disabled = need > count
+    b.disabled = wind ? winds < 3 : need > count
     b.innerHTML =
       '<span class="swatch" style="background:#' +
       base.toString(16).padStart(6, '0') +
       '"></span>' +
       name +
-      (b.disabled ? ' · ' + need + ' 枚' : '')
+      (b.disabled ? (wind ? ' · 火星测风 ' + winds + '/3' : ' · ' + need + ' 枚') : '')
     b.classList.toggle('selected', i === current)
     b.onclick = () => {
       select(i)
@@ -293,7 +294,7 @@ export function collectionPanel(sets, current, select) {
     }
     el.append(b)
   })
-  $('content').innerHTML = '<p>飞船涂装 · 收集遗物解锁，点击更换</p>'
+  $('content').innerHTML = '<p>飞船涂装 · 收集遗物或完成火星测风解锁，点击更换</p>'
   $('content').append(el)
   journal(sets)
 }

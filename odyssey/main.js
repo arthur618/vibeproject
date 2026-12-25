@@ -1,3 +1,4 @@
+import { targetWind, vortices } from './mars-dust.js'
 import { sunOrbit } from './sun-orbit.js'
 import { ejecta } from './solar-ejection.js'
 import { plumes, collector } from './tiger-stripes.js'
@@ -112,6 +113,9 @@ const ioLog = new Set(
 const plumeLog = new Set(
   Array.isArray(saved.plumes) ? saved.plumes.filter((i) => Number.isInteger(i) && plumes[i]) : [],
 )
+const winds = new Set(
+  Array.isArray(saved.winds) ? saved.winds.filter((i) => Number.isInteger(i) && !!vortices[i]) : [],
+)
 const scoop = collector(plumeLog)
 let samplingIce = false
 let samplingIo = false
@@ -138,6 +142,7 @@ function save() {
         salvage: [...recovered],
         rings: [...ringLog],
         io: [...ioLog],
+        winds: [...winds],
         plumes: [...plumeLog],
         storms: [...sightings],
         cores: [...cores],
@@ -336,6 +341,7 @@ function enterRings(entry = null) {
 }
 let orbitHeading
 function depart() {
+  $('action').classList.remove('deploy')
   samplingIce = false
   $('plumeGauge').hidden = true
   samplingIo = false
@@ -478,25 +484,29 @@ function finishPassage(where) {
   } else {
     nearby = surface.update(0, { aspect, yaw, pitch, hover })
     notice(
-      target.id === 'titan'
-        ? hover
-          ? '克拉肯海 · 穿越雨幕，降到海面滑行'
-          : '已着陆 · 靠近金色信标寻找遗物，L 穿越雨幕'
-        : target.id === 'enceladus'
-          ? plumeLog.size === plumes.length
-            ? '南极虎纹 · L 重游，J 查看冰羽图鉴'
-            : '南极虎纹 · L 冰羽穿行，飞行中按 F 采集冰粒'
-          : target.id === 'io'
-            ? ioLog.size === ioSites.length
-              ? '洛基火山口 · L 重游，J 查看火山图鉴'
-              : '洛基火山口 · L 火山巡游，飞行中按 F 开启探测'
-            : target.id === 'earth'
-              ? hover
-                ? '极地峡湾 · L 极光巡游，V 降落后按 H 冰下寻宝'
-                : '极地峡湾 · H 冰下寻宝，L 极光巡游'
-              : hover
-                ? target.name + ' · E 上升，Q 下降，H 一键俯瞰'
-                : '已着陆 · ' + target.region + '　靠近金色信标寻找遗物',
+      target.id === 'mars' && hover
+        ? matchMedia('(pointer: coarse)').matches
+          ? '点追风穿峡 · 接近尘卷风时投放风标'
+          : '水手谷 · L 追风穿峡，接近尘卷风时按 F 投放风标'
+        : target.id === 'titan'
+          ? hover
+            ? '克拉肯海 · 穿越雨幕，降到海面滑行'
+            : '已着陆 · 靠近金色信标寻找遗物，L 穿越雨幕'
+          : target.id === 'enceladus'
+            ? plumeLog.size === plumes.length
+              ? '南极虎纹 · L 重游，J 查看冰羽图鉴'
+              : '南极虎纹 · L 冰羽穿行，飞行中按 F 采集冰粒'
+            : target.id === 'io'
+              ? ioLog.size === ioSites.length
+                ? '洛基火山口 · L 重游，J 查看火山图鉴'
+                : '洛基火山口 · L 火山巡游，飞行中按 F 开启探测'
+              : target.id === 'earth'
+                ? hover
+                  ? '极地峡湾 · L 极光巡游，V 降落后按 H 冰下寻宝'
+                  : '极地峡湾 · H 冰下寻宝，L 极光巡游'
+                : hover
+                  ? target.name + ' · E 上升，Q 下降，H 一键俯瞰'
+                  : '已着陆 · ' + target.region + '　靠近金色信标寻找遗物',
     )
   }
   syncScene()
@@ -514,7 +524,7 @@ function land(airborne = false) {
   targetClearance = null
   hover = airborne
   weatherCycle = false
-  surface = createSurface(target, sets[target.id], sky, backdrop, recovered)
+  surface = createSurface(target, sets[target.id], sky, backdrop, recovered, winds)
   yaw = pitch = velocity = scan = bank = 0
   nearby = surface.update(0, { aspect, hover, approach: 1 })
   beginPassage(false)
@@ -581,6 +591,22 @@ function action() {
     return
   }
   if (surface) {
+    const wind = windTarget()
+    if (wind) {
+      if (wind.ready) {
+        winds.add(wind.id)
+        scan = 1.15
+        save()
+        notice(
+          winds.size === vortices.length
+            ? '三处测风完成 · 藏品中可选「风蚀蓝」涂装'
+            : wind.name + ' · 风标已升空　' + winds.size + ' / 3',
+        )
+        groundHUD()
+      } else notice(wind.range <= 43 ? '下降至尘柱下方 60 米内' : '靠近尘卷风至 43 米内投放')
+      return
+    }
+    if (target.id === 'mars' && tour && winds.size === vortices.length) return panel('journal')
     if (canScoop()) {
       if (plumeLog.size === plumes.length) return panel('journal')
       samplingIce = !samplingIce
@@ -656,8 +682,7 @@ function depthHint() {
   const delta = caches[nearby.index].depth - nearby.diveDepth
   return Math.abs(delta) < 1 ? '同层' : (delta > 0 ? '下潜 ' : '上浮 ') + Math.round(Math.abs(delta)) + ' m'
 }
-function directionText() {
-  const a = nearby.bearing
+function directionText(a = nearby.bearing) {
   return Math.abs(a) < 0.14
     ? '正前方'
     : (a < 0 ? '← 左转 ' : '右转 → ') + Math.round((Math.abs(a) * 180) / PI) + '°'
@@ -696,15 +721,19 @@ function toggleTour() {
     targetClearance = null
     $('tour').style.setProperty('--travel', '0%')
     tour = startTour(target.id)
-    if ((target.id === 'io' || target.id === 'enceladus') && nearby.pinned)
+    if ((target.id === 'io' || target.id === 'enceladus' || target.id === 'mars') && nearby.pinned)
       nearby = surface.update(0, { yaw, pitch, aspect, hover, pin: -1 })
     notice(
       plan.title +
-        (target.id === 'enceladus' && !samplingIce && plumeLog.size < plumes.length
-          ? ' · 按 F 打开集粒器'
-          : target.id === 'io' && !samplingIo && ioLog.size < ioSites.length
-            ? ' · 按 F 开启火山探测'
-            : ' · 移动或拖动视角即可接管'),
+        (target.id === 'mars' && winds.size < vortices.length
+          ? matchMedia('(pointer: coarse)').matches
+            ? ' · 按钮亮起时投放风标'
+            : ' · 按钮亮起时按 F 投放风标'
+          : target.id === 'enceladus' && !samplingIce && plumeLog.size < plumes.length
+            ? ' · 按 F 打开集粒器'
+            : target.id === 'io' && !samplingIo && ioLog.size < ioSites.length
+              ? ' · 按 F 开启火山探测'
+              : ' · 移动或拖动视角即可接管'),
     )
   }
   groundHUD()
@@ -884,11 +913,16 @@ function panel(type) {
       samples,
     )
   } else if (type === 'journal') {
-    collectionPanel(sets, paint, (i) => {
-      paint = i
-      ship.repaint(paints[i])
-      save()
-    })
+    collectionPanel(
+      sets,
+      paint,
+      (i) => {
+        paint = i
+        ship.repaint(paints[i])
+        save()
+      },
+      winds.size,
+    )
     const log = document.createElement('section')
     log.id = 'scienceLog'
     const total = Object.values(profiles).reduce((sum, p) => sum + p.layers.length, 0)
@@ -922,6 +956,16 @@ function panel(type) {
     }
     if (!count) log.innerHTML = '<p>深部样本　0 / ' + total + '　·　按 G 深入星体，按 F 采样。</p>'
     $('coatings').after(log)
+    const windLog = document.createElement('section')
+    windLog.id = 'windLog'
+    windLog.innerHTML = '<p>水手谷测风　' + winds.size + ' / 3　·　低飞至尘柱 43 米内投放风标</p>'
+    for (const [i, cell] of vortices.entries()) {
+      const tag = document.createElement('span')
+      tag.textContent = (winds.has(i) ? '✓ ' : '○ ') + cell.name
+      tag.classList.toggle('done', winds.has(i))
+      windLog.append(tag)
+    }
+    $('coatings').after(windLog)
     function observation(id, name, seen, note, image, core = false) {
       const entry = document.createElement('button')
       const solar = id === 'sun'
@@ -1469,6 +1513,13 @@ function canScoop() {
 function canProbeIo() {
   return target.id === 'io' && hover && !nearby.pinned && (!!tour || samplingIo || nearby.distance > 5)
 }
+// Keep relic scanning available at camp, on foot and whenever the player
+// locks onto a beacon. The assisted tour and nearby vortices use F to launch.
+function windTarget() {
+  if (!hover || !nearby?.dust || nearby.pinned) return null
+  const wind = targetWind(nearby, winds)
+  return tour || (wind?.range < 75 && nearby.altitude < 80) ? wind : null
+}
 function groundHUD() {
   const gauge = $('plumeGauge')
   gauge.hidden = true
@@ -1584,6 +1635,31 @@ function groundHUD() {
     label('en', '')
     label('distance', '')
     button('手动接管', 'focus')
+    return
+  }
+  const wind = windTarget()
+  const onRoute = target.id === 'mars' && tour
+  $('action').classList.toggle('deploy', !!wind?.ready)
+  if (nearby.gust > 0.45) label('mode', '尘卷风内')
+  if (wind || onRoute) {
+    label('alignText', '锁定遗物')
+    label('caption', '火星 · 测风 ' + winds.size + ' / ' + vortices.length)
+    label('name', wind ? wind.name : '风蚀蓝')
+    label('en', '')
+    label(
+      'kind',
+      !wind
+        ? '涂装已解锁'
+        : wind.ready
+          ? '进入投放区'
+          : wind.range <= 43
+            ? '降低高度'
+            : tour
+              ? '距尘柱'
+              : directionText(wind.angle),
+    )
+    label('distance', wind ? Math.ceil(wind.range) + ' m' : '')
+    button(!wind ? '查看藏品' : wind.ready ? '投放风标' : '投放距离 43 m', wind?.ready ? 'take' : 'focus')
     return
   }
   if (canScoop()) {
@@ -1845,8 +1921,16 @@ function frame(now) {
       const touchdown = hover || nearby.overSea ? 0 : 1 - T.MathUtils.smoothstep(nearby.altitude, 1, 11)
       bank = damp(bank, (guide?.turn ?? right) * 0.42, 5, dt)
       const d = Math.max(35, 20 / aspect)
-      ship.model.position.set(0, (-0.179 - 0.5 * touchdown + 0.003 * Math.sin(elapsed * 2)) * d, -d)
-      ship.model.rotation.set(0.28 + speed * 0.001 + verticalTilt * 0.27, -bank * 0.32, -bank)
+      ship.model.position.set(
+        0,
+        ((target.id === 'mars' ? -0.237 : -0.179) - 0.5 * touchdown + 0.003 * Math.sin(elapsed * 2)) * d,
+        -d,
+      )
+      ship.model.rotation.set(
+        0.28 + speed * 0.001 + verticalTilt * 0.27,
+        -bank * 0.32,
+        -bank + nearby.gust * 0.16 * Math.sin(elapsed * 7.4),
+      )
       ship.update(dt, Math.min(1, speed / 46), boost && speed > 1)
       trails(dt, 0)
       drawCraft(speed, Math.min(1, speed / 46), boost, { walk: touchdown })
@@ -1888,7 +1972,7 @@ if (location.hash === '#jupiter') {
   target = byId.jupiter
   camera.position.copy(orbitPosition(target))
   dive()
-} else if (location.hash === '#enceladus' || location.hash === '#titan') {
+} else if (location.hash === '#enceladus' || location.hash === '#titan' || location.hash === '#mars') {
   target = byId[location.hash.slice(1)]
   camera.position.copy(orbitPosition(target))
   land(true)

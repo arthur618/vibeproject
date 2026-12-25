@@ -66,7 +66,11 @@ export function outcrops(scene, id, height, mat, obstacles) {
       const u = t * 1.34 - 0.34
       const fracture = noise(4 * c + seed + u, 5 * s + u * 9)
       let w = 0.97 - 0.17 * u
-      if (type === 'scarp' || type === 'mesa')
+      if (id === 'mars') {
+        // A broader, fluted base breaks into stepped fins at the crown.
+        w = 1.02 - 0.46 * u + 0.05 * Math.floor(u * 6) + 0.045 * Math.sin(28 * u)
+        w += 0.12 * Math.sin(c * 9 + s * 6 + seed + u * 1.8)
+      } else if (type === 'scarp' || type === 'mesa')
         w += Math.sin(u * 48) * 0.055 + Math.cos(u * 23) * 0.065 + 0.12 * Math.floor(u * 4)
       if (type === 'stack') w += 0.096 * Math.sin(19 * u) + 0.077 * Math.cos(7 * u) - 0.22 * u
       if (type === 'vent' || type === 'ridge' || type === 'rim') w *= 1.08 - 0.87 * u
@@ -100,10 +104,13 @@ export function outcrops(scene, id, height, mat, obstacles) {
       sy = Math.sin(yaw)
     const base = height(x, z)
     passage = { x, z, r, cy, sy }
+    const thickness = id === 'mars' ? 0.64 : 1
     sweep(70, 22, (t, c, s) => {
       const theta = Math.PI * (t * 1.25 - 0.125)
       const w =
-        r * (0.21 + 0.14 * Math.abs(2 * t - 1) + 0.056 * Math.sin(22 * t) + 0.126 * noise(t * 21 + c, s * 4))
+        r *
+        thickness *
+        (0.21 + 0.14 * Math.abs(2 * t - 1) + 0.056 * Math.sin(22 * t) + 0.126 * noise(t * 21 + c, s * 4))
       const localX = (r + w * c) * Math.cos(theta)
       return [
         x + cy * localX - sy * w * s,
@@ -119,7 +126,7 @@ export function outcrops(scene, id, height, mat, obstacles) {
     }
   }
   if (id === 'titan') arch(26, -47, 13.5, 12, -0.36)
-  if (id === 'mars') arch(-5, -57, 18, 10, 0.16)
+  if (id === 'mars') arch(-5, -57, 18, 28, 0.16)
   if (id === 'europa') arch(-22, -43, 11, 12, 0.29)
   if (id === 'titania') arch(9, -72, 26, 21, -0.62)
   if (id === 'phobos') arch(31, -60, 18, 13, -0.15)
@@ -178,7 +185,7 @@ export function earthHeadlands(cliffs, x, z, floor) {
 }
 
 // Guide the unboosted skimmer through a gate when its projected track
-// goes between the pillars. Boost always chooses the overflight.
+// goes between the pillars. Boost keeps the pilot’s selected altitude.
 export function approach(passage, player, velocity) {
   if (!passage) return 0
   const { x, z, r, cy, sy } = passage

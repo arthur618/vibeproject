@@ -1,6 +1,7 @@
 import { kraken } from './kraken.js'
 import { tigerStripes } from './tiger-stripes.js'
 import { patera } from './io-caldera.js'
+import { marsChasm } from './mars-geology.js'
 import * as THREE from 'three'
 const { lerp: mix, smoothstep: smooth } = THREE.MathUtils
 
@@ -83,23 +84,6 @@ function europaRifts(x, z, n) {
     seam * (7 + rough) * (1 - fissure) -
     Math.max(fissure * 19, split * 10) +
     4 * n(63)
-  )
-}
-
-function marsChasm(x, z, n) {
-  const meander = 48 * Math.sin((z + 60) / 61) * smooth(-z, 65, 135)
-  // A distributary forks around an isolated tableland east of the channel.
-  const tributary = x - 121 - Math.sin((z + 176) / 42) * 54
-  const banks = Math.min(Math.abs(x - meander), Math.abs(tributary) + 8)
-  const cut = banks + n(49) * 18 + n(15) * 6 + n(5) * 1.7
-  const shelf = 14 * smooth(cut, 26, 39) + 21 * smooth(cut, 44, 56) + 18 * smooth(cut, 61, 72)
-  // Eroded passes and detached mesas continue beyond the main canyon.
-  const exterior = smooth(banks, 90, 182)
-  const plateau = n(101) + 0.23 * n(34)
-  return (
-    mix(shelf, 18 + 22 * smooth(plateau, -0.27, -0.1) + 29 * smooth(plateau, 0.01, 0.16), exterior) +
-    smooth(cut, 29, 66) * (n(53) * 10 + n(13) * 3) -
-    8 * (1 - smooth(cut, 11, 32))
   )
 }
 
@@ -216,6 +200,7 @@ export function landform(seed, ice, desert, seaLevel, id) {
     h += smooth(r, 72, 173) * (ridge * ridge * 31 + 15 * n(23) + 7 * n(10) + 3 * n(4))
     return h + smooth(r, 180, 400) * (45 * (1 - 2 * Math.abs(n(146))) ** 2 + 33 * n(219))
   }
+  if (id === 'mars') height.canyon = true
   if (id !== 'earth') return height
   // Preserve beaches, shallows, the three camp sites and the waterline.
   // Glacial erosion cuts deeper troughs into the submerged valley.
@@ -321,8 +306,10 @@ function tile(x, z, step, height, mat, chart) {
   let grid = step < 4 ? closeGrid : farGrid
   if (chart && step === 4) grid = closeGrid
   if (chart && step === 8) grid = basinGrid
-  if (height.fjord && step === 8) grid = fjordGrid
-  if (height.fjord && step === 16) grid = basinGrid
+  if (height.fjord || height.canyon) {
+    if (step === 8) grid = fjordGrid
+    if (step === 16) grid = basinGrid
+  }
   const count = grid === fjordGrid ? 48 : grid === basinGrid ? 32 : grid === closeGrid ? cells : 16
   const width = count + 3
   const stride = (cells * step) / count
@@ -384,9 +371,9 @@ export function landscape(scene, height, mat, chart) {
       active = new Set()
     function visit(i, j, step) {
       const size = cells * step
-      // Fjord levels 8 and 4 use the same spacing. Split a level 8
+      // Fjord and canyon levels 8 and 4 use the same spacing. Split a level 8
       // tile only when at least one of its children requires level 2.
-      const threshold = height.fjord && step === 8 ? 0.83 : 1.16
+      const threshold = (height.fjord || height.canyon) && step === 8 ? 0.83 : 1.16
       if (step > 1 && Math.max(Math.abs(px / size - i - 0.5), Math.abs(pz / size - j - 0.5)) < threshold) {
         visit(2 * i, 2 * j, step / 2)
         visit(2 * i + 1, 2 * j, step / 2)

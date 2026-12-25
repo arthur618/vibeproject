@@ -99,7 +99,7 @@ export const tours = {
     ],
   },
   mars: {
-    title: '峡谷巡游',
+    title: '追风穿峡',
     focus: [46, 342],
     path: [
       [0, 0, 17],
@@ -132,6 +132,11 @@ export const tours = {
 
 // Pitch in radians, before the surface camera's altitude-dependent tilt.
 function cameraPitch(id, step, vista) {
+  if (id === 'mars') {
+    if (vista) return -0.24
+    if (step === 0) return -0.11
+    return step === 1 ? 0.156 : step <= 7 ? 0.22 : 0.047
+  }
   if (id === 'titan') {
     if (vista) return -0.335
     if (step === 0) return -0.18
