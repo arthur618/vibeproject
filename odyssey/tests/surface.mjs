@@ -58,6 +58,27 @@ for (const id of ids) {
       for (let step = 0; step < 48; step++) status = site.update(0.08, {})
       assert.equal(status.altitude, 0, id + ' landing')
     }
+    // Finish the last jump and coast to rest before comparing fixed poses.
+    for (let n = 0; n < 64; n++) site.update(0.08, {})
+    // The flight path must not displace the pilot or the collectibles.
+    for (const hover of [false, true]) {
+      let previous = Infinity
+      const track = []
+      const start = site.update(0, { hover, approach: 1 })
+      for (let i = 20; i >= 0; i--) {
+        const state = site.update(0, { hover, approach: i / 20 })
+        assert.ok(state.altitude <= previous + 1e-5, id + ' glide should descend')
+        assert.equal(state.x, start.x)
+        assert.equal(state.z, start.z)
+        previous = state.altitude
+        track[i] = site.camera.position.clone()
+      }
+      assert.ok(Math.abs(previous - (hover ? 17 : 0)) < 1, id + ' arrival height')
+      for (let i = 0; i <= 20; i++) {
+        site.update(0, { hover, approach: i / 20 })
+        assert.ok(site.camera.position.distanceTo(track[i]) < 1e-5, id + ' retrace')
+      }
+    }
     console.log('PASS', id, found.size, 'relics', cycle.slice(0, 3).join(' / '))
   } finally {
     site.dispose()

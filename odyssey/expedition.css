@@ -131,3 +131,79 @@
     top: calc(12% + 92px);
   }
 }
+
+/* Keep the centre clear as the ship crosses the horizon. */
+#route,
+.transit #hud > :not(header, #route),
+.transit nav > :not(#photo, #sound) {
+  display: none !important;
+}
+.transit #hud > #route {
+  display: block !important;
+  position: absolute;
+  bottom: max(4.2vh, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(335px, 90vw);
+  font-size: 14px;
+  letter-spacing: 1px;
+}
+.transit #shade {
+  background: linear-gradient(#040b1759, transparent 22%, transparent 65%, #020812d9);
+}
+.route-heading,
+.route-buttons {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 7px;
+}
+#routePhase {
+  color: var(--cyan);
+}
+.route-track {
+  margin: 12px 0;
+  height: 2px;
+  background: #b4eff85c;
+}
+.route-track i {
+  display: block;
+  width: var(--progress);
+  background: var(--cyan);
+  position: relative;
+  height: 100%;
+}
+.route-track i::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  top: -3px;
+  width: 8px;
+  height: 8px;
+  background: white;
+  box-shadow: 0 0 10px var(--cyan);
+  transform: rotate(45deg);
+}
+.route-buttons button {
+  flex: auto;
+  font-size: 13px;
+  height: 36px;
+  padding: 0 11px;
+}
+@media (max-height: 530px) {
+  .transit #hud > #route {
+    left: var(--inset);
+    bottom: 14px;
+    transform: none;
+    width: min(260px, 50vw);
+    font-size: 12px;
+  }
+  .route-buttons button {
+    font-size: 12px;
+    height: 32px;
+    padding: 0 5px;
+  }
+  .route-track {
+    margin: 8px 0;
+  }
+}

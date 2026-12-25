@@ -1,3 +1,4 @@
+import { surfaceEntry } from './surface-entry.js'
 import { scatter } from './surface-scatter.js'
 import { outcrops, approach } from './surface-outcrops.js'
 import { addSea } from './surface-sea.js'
@@ -120,6 +121,9 @@ function atmosphere(sky, top, haze, air, sun, grit) {
           disc=1.-smoothstep(.021,.024,offset);
         }
         c+=shine*vec3(1.,.91,.71)*(.26*exp(-r*25.)+disc);
+        // Beyond the last terrain tiles the sky below the horizon should
+        // approach the same colour as the terrain's distance fog.
+        c=mix(c,haze,smoothstep(0.,.08,-d.y));
         gl_FragColor=vec4(c,1.);
         #include <colorspace_fragment>
       }`,
@@ -153,7 +157,7 @@ function groundMaterial(shared, rock) {
       uniform sampler2D grit,shadows;
       uniform vec2 shadowCenter;
       uniform vec3 sun,low,high,haze,scanOrigin,weather;
-      uniform float air,ice,scanRadius,earth,volcanic,time,seaLevel;
+      uniform float climb,air,ice,scanRadius,earth,volcanic,time,seaLevel;
       uniform vec4 relics[3];
       // Blend orthogonal projections. On cliffs the vertical faces keep
       // their physical texture scale even when the ground slope approaches 90°.
@@ -238,7 +242,7 @@ function groundMaterial(shared, rock) {
         float scan=abs(length(wp.xz-scanOrigin.xz)-scanRadius);
         color+=vec3(.15,.82,1.)*exp(-scan*1.2)*(1.-smoothstep(56.,117.,scanRadius));
         float gust=texture2D(grit,wp.xz*.00008+time*vec2(.001,.0001)).r;
-        float fog=1.-exp(-dist*(.0015+air*.0025+weather.x*weather.x*(air+.055)*(.013+.034*gust)));
+        float fog=1.-exp(-dist*((.0015+air*.0025)*(1.-.46*climb)+weather.x*weather.x*(air+.055)*(.013+.034*gust)));
         fog=max(fog,smoothstep(355.,565.,dist));
         color=mix(color,haze,fog*smoothstep(0.,mix(42.,11.,weather.x),dist));
         color*=1.-.14*cliff*seam*(1.-fog);
@@ -422,6 +426,7 @@ export function createSurface(body, collected, sky, parentMesh) {
     [-49 - rng() * 16, 22 + rng() * 31],
   ].map(([x, z]) => vec(x, height(x, z), z))
   const shared = {
+    climb: { value: 0 },
     seaLevel: { value: seaLevel },
     sun: { value: sun },
     haze: { value: haze },
@@ -439,6 +444,7 @@ export function createSurface(body, collected, sky, parentMesh) {
     relics: { value: sites.map((s) => new THREE.Vector4(s.x, s.y, s.z, 1)) },
   }
   const cycle = weatherCycle(body.id, scene, shared, dome.material, height)
+  const glide = surfaceEntry(scene, camera, shared)
   if (seaLevel > -999) addSea(scene, shared)
   const stream = landscape(scene, relief, groundMaterial(shared, false))
   const obstacles = [],
@@ -458,12 +464,15 @@ export function createSurface(body, collected, sky, parentMesh) {
     time = 0,
     stride = 0,
     tilt = 0,
+    cruiseFov = camera.fov,
     onGround = true,
     jumping = false,
     scanning = false
   function update(dt, input) {
     const { forward = 0, right = 0, yaw: turn = 0, pitch = 0, boost, jump, scan, aspect = 1 } = input
     const yaw = turn + heading
+    const phase = clamp(input.approach ?? 0, 0, 1)
+    shared.climb.value = THREE.MathUtils.smoothstep(phase, 0.08, 0.8)
     dt = clamp(dt, 0, 0.08)
     time += dt
     shared.time.value = time
@@ -499,6 +508,10 @@ export function createSurface(body, collected, sky, parentMesh) {
       const ahead = hover ? height(player.x + v.x * 0.3, player.z + v.z * 0.3) : floor
       const dive = hover && !boost ? approach(passage, player, v) : 0
       const targetHeight = mix(Math.max(floor, ahead) + clearance, floor + 2.1, dive)
+      if (hover && onGround && phase === 1) {
+        player.y = targetHeight
+        tilt = 0.113
+      }
       player.y = Math.max(floor, mix(player.y, targetHeight, 1 - Math.exp(-dt * (3.2 + dive * 6))))
       v.y = 0
       landing = hover || player.y - floor > 0.07
@@ -517,8 +530,9 @@ export function createSurface(body, collected, sky, parentMesh) {
     camera.position.copy(player)
     camera.position.y += 1.85 + (onGround ? 0.037 * Math.sin(stride) * Math.min(rate / 6, 1) : 0)
     tilt = mix(tilt, hover ? 0.113 : 0, 1 - Math.exp(-dt * 4))
-    camera.rotation.set(clamp(pitch - tilt, -1.54, 1.54), -yaw, 0, 'YXZ')
-    const fov = mix(camera.fov, 66 + (boost ? 5 : 0), grip)
+    const rise = glide(phase, yaw, clamp(pitch - tilt, -1.54, 1.54), floor, height)
+    cruiseFov = mix(cruiseFov, 66 + (boost ? 5 : 0), grip)
+    const fov = cruiseFov + 8 * Math.sin(Math.PI * phase)
     if (camera.aspect !== aspect || Math.abs(camera.fov - fov) > 0.001) {
       camera.aspect = aspect
       camera.fov = fov
@@ -564,7 +578,7 @@ export function createSurface(body, collected, sky, parentMesh) {
       bearing,
       speed: rate,
       weather,
-      altitude: player.y - floor,
+      altitude: player.y - floor + rise,
       x: player.x,
       z: player.z,
     }

@@ -1,3 +1,4 @@
+import { createPassage } from './passage.js'
 import * as T from 'three'
 import {
   worlds,
@@ -272,30 +273,76 @@ function approach() {
     entry: true,
   }
 }
+let passage
 function returnToOrbit() {
-  if (descent || surface) transitions(depart)
+  if (busy) return
+  if (surface) beginPassage(true)
+  else if (descent) transitions(depart)
 }
-function land(airborne = false) {
-  transitions(() => {
-    orbitHeading = { yaw, pitch }
-    const parent = target.parent || { earth: 'moon', mars: 'phobos' }[target.id]
-    if (parent) planetDetail(byId[parent], 0)
-    const backdrop = parent ? byId[parent].mesh.clone() : null
-    if (backdrop) {
-      backdrop.scale.setScalar(1)
-      backdrop.position.set(0, 0, 0)
-    }
-    hover = airborne
-    weatherCycle = false
-    surface = createSurface(target, sets[target.id], sky, backdrop)
-    yaw = pitch = velocity = scan = 0
-    nearby = surface.update(0, { aspect, hover })
+function beginPassage(ascending) {
+  busy = true
+  warp = null
+  keys.clear()
+  drag = null
+  stickX = stickY = 0
+  $('entry').style.opacity = 0
+  const initial = camera.clone()
+  initial.rotation.set(orbitHeading.pitch, -orbitHeading.yaw, 0, 'YXZ')
+  if (ascending && initial.position.distanceTo(target.pos) < 1.65 * target.r) {
+    initial.position.copy(orbitPosition(target))
+    initial.rotation.set(0, 0, 0)
+  }
+  planetDetail(target, 0)
+  passage = createPassage({
+    body: target,
+    ascending,
+    initial,
+    hover,
+    renderer,
+    space,
+    surface,
+    ship,
+    craftCam,
+    craftScene,
+    trails,
+    yaw,
+    pitch,
+  })
+}
+function finishPassage(where) {
+  passage.dispose()
+  passage = null
+  busy = false
+  keys.clear()
+  if (where === 'orbit') {
+    depart()
+    notice('已返回' + target.name + '近轨')
+  } else {
+    nearby = surface.update(0, { aspect, yaw, pitch, hover })
     notice(
-      airborne
+      hover
         ? target.name + ' · 低空穿行　V 着陆，T 切换天象'
         : '已着陆 · ' + target.region + '　靠近金色信标寻找遗物',
     )
-  })
+  }
+  syncScene()
+}
+function land(airborne = false) {
+  if (busy) return
+  orbitHeading = { yaw, pitch }
+  const parent = target.parent || { earth: 'moon', mars: 'phobos' }[target.id]
+  if (parent) planetDetail(byId[parent], 0)
+  const backdrop = parent ? byId[parent].mesh.clone() : null
+  if (backdrop) {
+    backdrop.scale.setScalar(1)
+    backdrop.position.set(0, 0, 0)
+  }
+  hover = airborne
+  weatherCycle = false
+  surface = createSurface(target, sets[target.id], sky, backdrop)
+  yaw = pitch = velocity = scan = bank = 0
+  nearby = surface.update(0, { aspect, hover, approach: 1 })
+  beginPassage(false)
 }
 function navigate(w, explore = false) {
   if (busy) return
@@ -351,7 +398,7 @@ function action() {
   }
   if (surface) {
     if (nearby.index === -1) {
-      transitions(depart)
+      returnToOrbit()
       return
     }
     if (nearby.distance <= 5) {
@@ -530,6 +577,7 @@ function panel(type) {
   } else {
     content.innerHTML = `
       <p>点击星图选择目的地，或拖动视角自行驾驶。按 F 自动巡航，到达后再次按 F 着陆或飞进巨行星。也可以直接驾驶飞船进入云层。按 C 查看剖面。</p>
+      <p>进场与返航 · 空格悬停或继续，R 反向，Shift 加速，F 跳过，P 隐藏界面。</p>
       <div class="option"><label for="quality">渲染精度</label><select id="quality"><option value="auto">自适应</option><option value="high">高清</option><option value="low">流畅</option></select></div>
       <div class="option"><label for="volume">音乐音量</label><input type="range" min="0" max="1" step=".01" id="volume"></div>
       <div class="option"><span>回到太阳起点，保留藏品</span><button id="home">返回起点</button></div>
@@ -578,6 +626,16 @@ addEventListener('keydown', (e) => {
   if (e.altKey || e.ctrlKey || e.metaKey) return
   if (dialog.open) {
     if (['KeyM', 'KeyJ', 'KeyC'].includes(e.code) && !e.repeat) dialog.close()
+    return
+  }
+  if (passage) {
+    if (e.code === 'Space') e.preventDefault()
+    if (e.repeat) return
+    if (e.code === 'KeyF') passage.skip()
+    if (e.code === 'KeyR') passage.reverse()
+    if (e.code === 'Space') passage.pause()
+    if (e.code === 'KeyP' || (e.code === 'Escape' && document.body.classList.contains('photo'))) photo()
+    if (e.code.startsWith('Shift')) keys.add(e.code)
     return
   }
   if (e.repeat || busy) return
@@ -844,8 +902,17 @@ function frame(now) {
   const boost = !!(down('ShiftLeft') || down('ShiftRight'))
   yaw += dt * (down('ArrowRight') - down('ArrowLeft')) * 1.45
   pitch = clamp(pitch + dt * (down('ArrowUp') - down('ArrowDown')) * 1.15, -1.52, 1.52)
-  adaptiveResolution(now, dt, warp || drag || forward || right || scan > 0 || keys.size)
+  adaptiveResolution(
+    now,
+    dt,
+    passage ? !passage.paused : warp || drag || forward || right || scan > 0 || keys.size,
+  )
   renderer.clear()
+  if (passage) {
+    const result = passage.update(Math.min(realDt, 0.18), aspect, boost)
+    if (result) finishPassage(result)
+    return
+  }
   let speed
   if (descent) {
     yaw += right * dt * 1.17
@@ -906,6 +973,7 @@ function frame(now) {
       renderer.render(craftScene, craftCam)
     }
   } else speed = fly(dt, forward, right, boost, Math.min(0.25, realDt))
+  if (passage) return
   if (descent) {
     descent.update(0, { yaw, pitch, aspect, boost: false, forward: 0, vertical: 0, level: true })
     renderer.render(descent.scene, descent.camera)

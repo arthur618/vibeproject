@@ -46,6 +46,15 @@
           </button>
         </nav>
       </header>
+      <section id="route" aria-label="起降控制">
+        <div class="route-heading"><strong id="routeName"></strong><span id="routePhase"></span></div>
+        <div class="route-track"><i></i></div>
+        <div class="route-buttons">
+          <button id="routeReverse">反向 <kbd>R</kbd></button>
+          <button id="routePause"><span id="routeHold">悬停</span> <kbd>Space</kbd></button>
+          <button id="routeSkip">跳过 <kbd>F</kbd></button>
+        </div>
+      </section>
       <div id="compass"><span id="ticks"></span><b id="heading">000°</b></div>
       <section id="target">
         <div class="eyebrow"><i data-icon="focus"></i><span id="caption">导航目标</span></div>
