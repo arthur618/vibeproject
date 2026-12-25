@@ -1,4 +1,7 @@
 import * as T from 'three'
+import { convection } from './convection.js'
+import { createDynamo } from './dynamo.js'
+import { coreSite } from './core-flight.js'
 
 // Display coordinates shared by the cloud field and the flight computer.
 export const stormSites = {
@@ -95,7 +98,7 @@ const fullscreen = `
 const clouds = `
   precision highp sampler3D;
   uniform sampler3D field;
-  uniform vec3 origin, shade, cloud, belt, sky, currents, bolt;
+  uniform vec3 origin, shade, cloud, belt, sky, bolt;
   uniform mat3 axes;
   uniform vec3 center;
   uniform vec2 focal, radii;
@@ -211,36 +214,9 @@ const clouds = `
     }
     return result+bg*transmit;
   }
-  vec3 interior(vec3 rd,vec3 bg,float s,float storm,float ice){
+  ${convection}
+  vec3 interior(vec3 rd,vec3 bg,float s,float storm){
     float top=1.-storm;
-    float pressure=smoothstep(.30,.48,depth);
-    float mantle=smoothstep(.48,.63,depth);
-    float core=smoothstep(.78,.96,depth);
-    vec3 hot=mix(vec3(.94,.27,.07),vec3(.08,.47,.7),ice);
-    vec3 metal=mix(vec3(.24,.44,.65),currents,ice);
-    vec3 light=mix(hot,metal,mantle);
-    light=mix(light,vec3(1.,.42,.11),core);
-    bg=mix(bg,light*(.084+.3*exp(-abs(rd.y)*8.)),pressure);
-    float facing=max(dot(rd,normalize(vec3(.28,.07,-1.))),0.);
-    if(pressure>.0){
-      // Stretched, thermally glowing cells behind the deep rolling currents.
-      vec3 p=origin*.0018+rd*vec3(.56,1.33,.77);
-      vec4 v=noise3(p+vec3(time*.013,0.,0.));
-      vec4 eddy=noise3(p*2.64+.41*v.zwx-vec3(0.,.019*time,0.));
-      float line=exp(-abs(eddy.x-.49)*41.);
-      bg+=mix(hot,currents,mantle)*(.5*line+.35)*pressure*eddy.z;
-    }
-    if(core>.0){
-      vec3 q=rd*1.32+origin*.0009+vec3(.0,.011*time,0.);
-      vec4 flow=noise3(q);
-      vec3 curl=(flow.zwx-.5)*.29;
-      vec4 cells=noise3(q*2.4+curl*2.5);
-      float vein=exp(-abs(cells.r-.54)*22.);
-      vec3 molten=mix(vec3(.22,.02,.04),vec3(1.14,.37,.04),flow.r);
-      molten+=vec3(1.,.75,.34)*(vein+.21*cells.z);
-      float rim=smoothstep(.987-.115*core,1.-.115*core,facing+flow.r*.011);
-      bg=mix(bg,molten,core*rim)+vec3(1.,.37,.15)*core*(.3*pow(facing,8.)+.41*rim*(1.-rim));
-    }
     vec3 strike=bolt-origin;
     if(flash>.0){
       float arc=length(rd-normalize(strike));
@@ -268,7 +244,7 @@ const clouds = `
       vec4 b=noise3(p*.014+warp*.18-advection*.007);
       float billow=a.r+.46*(b.r-.5);
       if(top>.0 && stepScale<1.1) billow+=top*.153*(noise3(p*.059+b.gbr*.23).r-.5);
-      float localY=delta.y+warp.z*24.+mantle*warp.x*47.;
+      float localY=delta.y+warp.z*24.;
       float nearBias=1.-smoothstep(13.,95.,t);
       float ceilingCloud=smoothstep(ceiling-20.,ceiling+26.,localY);
       float bed=smoothstep(floorLevel-25.,floorLevel+19.,localY);
@@ -277,10 +253,6 @@ const clouds = `
       // The turbulent belt is stretched along latitude, then bent by local eddies.
       float lane=sin(p.z*.055+a.b*3.5+time*.13);
       float density=clouds+.05*lane;
-      float channel=abs(a.r-.5+.127*(b.r-.5)+.07*sin(q.z*12.+time*.5));
-      float sheet=.044-channel;
-      density=mix(density,.52*clouds+sheet*.86+.02,pressure);
-      density=mix(density,sheet*.83+fill*.062-.015-.033*nearBias,mantle);
       float fog=max(density,0.)*.53;
       if(fog>.001){
         float normal=clamp(a.g*.61+b.g*.39,0.,1.);
@@ -293,17 +265,7 @@ const clouds = `
         cloudColor+=cloud*max(0.,normal-.47)*.31*storm;
         cloudColor+=vec3(.25,.39,.69)*storm*.028/(s*s+.048);
         cloudColor+=vec3(1.,.77,.53)*top*.005/(s*s+.014);
-        vec3 glow=mix(hot,currents,mantle);
-        glow=mix(glow,vec3(1.,.43,.09),core);
-        vec3 fluid=mix(light*.072,light*.75,normal);
-        float edge=exp(-abs(channel-.025)*87.);
-        float glint=pow(clamp(normal*1.38,0.,1.),9.);
-        fluid+=vec3(.54,.74,1.)*mantle*glint*.52;
-        fluid*=.43+.74*normal;
-        fluid+=glow*(edge+.045)*(.62+.63*mantle)*smoothstep(.23,.78,b.b);
-        fluid+=vec3(.9,.94,1.)*pow(normal,7.)*mantle;
-        vec3 c=mix(cloudColor,fluid,pressure);
-        c+=core*vec3(.94,.49,.06)*pow(facing,8.)*.27;
+        vec3 c=cloudColor;
         if(flash>0.) c+=vec3(.52,.68,1.)*flash*1150./(dot(delta-strike,delta-strike)+1300.);
         float mist=1.-exp(-t*.0038);
         c=mix(c,bg,mist*.52);
@@ -354,7 +316,9 @@ const clouds = `
     float transition=smoothstep(.112,.162,depth);
     vec3 rgb=vec3(0.);
     if(transition<1.) rgb=cyclone(rd,bg,.004/(s*s+.01));
-    if(transition>0.) rgb=mix(rgb,interior(rd,bg,s,storm,ice),transition);
+    float deep=smoothstep(.32,.42,depth);
+    if(transition>0. && deep<1.) rgb=mix(rgb,interior(rd,bg,s,storm),transition);
+    if(deep>0.) rgb=mix(rgb,currentsAt(rd),deep);
     rgb=rgb*1.12-.054;
     rgb*=1.-.26*dot(vUv-.5,vUv-.5);
     gl_FragColor=vec4(rgb,1.);
@@ -404,7 +368,7 @@ function gusts(uniforms) {
 
 // Precipitation follows a moving volume centred on the craft. The near-field
 // crystals and droplets are rendered at canvas resolution, in front of haze.
-function precipitation(ice) {
+function precipitation(ice, currents) {
   const points = new Float32Array(2200 * 3)
   for (let i = 0; i < points.length; i++) points[i] = Math.random() * 90 - 45
   const geometry = new T.BufferGeometry()
@@ -413,24 +377,29 @@ function precipitation(ice) {
     transparent: true,
     depthWrite: false,
     blending: T.AdditiveBlending,
-    uniforms: { time: { value: 0 }, depth: { value: 0 }, ice: { value: +ice }, boost: { value: 0 } },
+    uniforms: {
+      offset: { value: vec(0, 0, 0) },
+      rain: { value: 0 },
+      thermal: { value: 0 },
+      mantle: { value: 0 },
+      ice: { value: +ice },
+      currents: { value: currents },
+      boost: { value: 0 },
+    },
     vertexShader: `
-      uniform float time,depth,ice,boost;
+      uniform float rain,thermal,mantle,ice,boost;
+      uniform vec3 currents,offset;
       varying vec3 tint;
       varying float shine,crystal,stretch;
       void main(){
-        float rain=smoothstep(.06,.21,depth)*(1.-smoothstep(.32,.48,depth));
-        float mantle=smoothstep(.43,.60,depth)*(1.-smoothstep(.79,.9,depth));
         crystal=ice*mantle;
-        float thermal=smoothstep(.72,.94,depth);
-        vec3 wind=vec3(-3.-rain*11.,-(4.+rain*9.)+thermal*6.,-1.);
-        vec3 p=mod(position+wind*time-cameraPosition+45.,90.)-45.;
+        vec3 p=mod(position+offset-cameraPosition+45.,90.)-45.;
         vec3 eye=mat3(viewMatrix)*p;
         gl_Position=projectionMatrix*vec4(eye,1.);
         float seed=fract(position.x*76.);
         float alpha=smoothstep(1.,7.,length(p))*(1.-smoothstep(26.,44.,length(p)));
         shine=alpha*(.37+.67*rain+.71*mantle+.70*thermal)*(.43+.47*seed);
-        tint=mix(vec3(.94,.96,1.),vec3(1.,.5,.19),thermal);
+        tint=mix(vec3(.94,.96,1.),currents,thermal);
         stretch=rain*.65+boost*.31;
         gl_PointSize=clamp((55.+seed*130.)/max(-eye.z,2.),1.,26.)*(.8+crystal);
       }`,
@@ -505,6 +474,68 @@ function condensates(ice) {
   return particles
 }
 
+// Trace particles over a short interval in world space. Most rise and
+// curl, while helium-rich droplets settle in Saturn's metallic layer.
+function thermalTraces(uniforms) {
+  const geometry = new T.InstancedBufferGeometry().copy(new T.PlaneGeometry(1, 1))
+  geometry.instanceCount = 1800
+  const material = new T.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: T.AdditiveBlending,
+    side: T.DoubleSide,
+    forceSinglePass: true,
+    uniforms,
+    vertexShader: `
+      uniform float time,depth,planet;
+      uniform vec3 currents;
+      varying vec3 tint;
+      varying vec2 trail;
+      varying float shine;
+      void main(){
+        float id=float(gl_InstanceID);
+        vec3 seed=fract((id+1.)*vec3(.75487767,.56984029,.452169));
+        float grain=fract(id*.37743);
+        float lengthScale=fract(id*.31831);
+        float helium=step(.33,seed.z)*float(planet==1.);
+        float lag=(1.-uv.x)*(.11+.34*lengthScale*lengthScale);
+        float speed=.65+.3*lengthScale;
+        float angle=id*2.4+time*speed;
+        float rise=mix(4.+seed.x*4.,-7.-seed.x*6.,helium);
+        vec3 drift=vec3(5.*cos(angle),rise*time,6.*sin(angle));
+        drift.xz*=1.-.76*helium;
+        vec3 local=mod(seed*132.+drift-cameraPosition+66.,132.)-66.;
+        float d=length(local);
+        float spin=speed*(1.-helium*.76);
+        vec3 v=vec3(-5.*sin(angle)*spin,rise,6.*cos(angle)*spin);
+        local-=lag*v;
+        vec3 right=cross(local,v);
+        float width=.09+.21*grain;
+        local+=right/max(1.,length(right))*(uv.y-.5)*width;
+        gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*local,1.);
+        float fade=smoothstep(6.,17.,d)*(1.-smoothstep(34.,61.,d));
+        float zone=smoothstep(.45,.62,depth);
+        float pulse=.5+.5*sin(time*2.+id);
+        shine=fade*zone*(.37+grain*grain)*(.73+1.11*pulse);
+        tint=mix(currents,vec3(1.,.95,.81),grain*grain);
+        tint=mix(tint,vec3(.62,.86,1.),helium*.85);
+        trail=uv;
+      }`,
+    fragmentShader: `
+      varying vec3 tint;
+      varying vec2 trail;
+      varying float shine;
+      void main(){
+        float core=1.-abs(trail.y*2.-1.);
+        float alpha=sin(trail.x*3.14159)*trail.x*(.20+core*core);
+        gl_FragColor=vec4(tint,shine*alpha);
+      }`,
+  })
+  const mesh = new T.Mesh(geometry, material)
+  mesh.frustumCulled = false
+  return mesh
+}
+
 function discharge() {
   const positions = []
   function branch(x, y, z, length, angle, n, secondary) {
@@ -541,17 +572,19 @@ export function createAbyss(body) {
   const [shade, cloud, belt, sky, currents] = palettes[body.id].map(color)
   const scene = new T.Scene()
   const camera = new T.PerspectiveCamera(55, 1, 0.1, 2500)
-  const effect = new T.Scene(),
-    ortho = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1)
+  const effect = new T.Scene()
   const volume = cloudVolume()
   const target = new T.WebGLRenderTarget(1, 1, { depthBuffer: false, stencilBuffer: false })
   const plane = new T.PlaneGeometry(2, 2)
   const site = stormSites[body.id]
+  const core = coreSite(body.id)
+  const dynamo = createDynamo(scene, effect, body.id, volume, core)
   const uniforms = {
     center: { value: vec(site.x, -site.depth * 1250, site.z) },
     radii: { value: new T.Vector2(site.rx, site.rz) },
     axes: { value: new T.Matrix3() },
     origin: { value: camera.position },
+    nucleus: { value: new T.Vector4(core.x, core.y, core.z, core.radius) },
     focal: { value: new T.Vector2() },
     depth: { value: 0 },
     time: { value: 0 },
@@ -600,11 +633,12 @@ export function createAbyss(body) {
   )
   backdrop.frustumCulled = false
   backdrop.renderOrder = -100
-  const drops = precipitation(planet >= 2),
+  const drops = precipitation(planet >= 2, currents),
     lightning = discharge()
   const hail = condensates(planet >= 2)
   const trails = gusts(uniforms)
-  scene.add(backdrop, drops, lightning, hail, trails)
+  const traces = thermalTraces(uniforms)
+  scene.add(backdrop, drops, lightning, hail, trails, traces)
   const size = new T.Vector2()
   let budget = 0,
     coarse = false,
@@ -619,7 +653,7 @@ export function createAbyss(body) {
     const scale = Math.min(high ? 1 : 0.74, Math.sqrt(pixels / (size.x * size.y)))
     target.setSize(Math.max(1, Math.round(size.x * scale)), Math.max(1, Math.round(size.y * scale)))
     renderer.setRenderTarget(target)
-    renderer.render(effect, ortho)
+    renderer.render(effect, camera)
     renderer.setRenderTarget(previous)
   }
   let time = 0,
@@ -644,9 +678,11 @@ export function createAbyss(body) {
     uniforms.focal.value.set(aspect * extent, extent)
     uniforms.axes.value.setFromMatrix4(camera.matrixWorld)
     uniforms.depth.value = depth
+    dynamo.update(time, depth, coarse && quality === 'auto' ? 'low' : quality, !!input.scan)
     uniforms.time.value = time
     const range = Math.hypot((x - site.x) / site.rx, (z - site.z) / site.rz)
     const offset = Math.abs(site.depth - depth) * 1250
+    traces.visible = depth > 0.45
     trails.visible = range < 2.2 && offset < 126
     const nearby = (1 - smooth(range, 0.65, 1.1)) * (1 - smooth(offset, 28, 64))
     const activity = Math.max(nearby * 0.88, smooth(depth, 0.11, 0.21) * (1 - smooth(depth, 0.31, 0.42)))
@@ -667,12 +703,21 @@ export function createAbyss(body) {
     uniforms.flash.value = strength
     lightning.visible = strength > 0.005
     lightning.material.opacity = strength * 0.86
-    const rain = drops.material.uniforms
-    rain.time.value = time
-    rain.depth.value = depth
-    rain.boost.value = Number(boost)
-    const opacity =
-      smooth(depth, 0.36, 0.5) * (1 - smooth(depth, planet < 2 ? 0.56 : 0.76, planet < 2 ? 0.69 : 0.85))
+    // Integrate the changing drift. Multiplying the current speed by total
+    // flight time would make particles jump during late layer crossings.
+    const particles = drops.material.uniforms
+    const rain = smooth(depth, 0.06, 0.21) * (1 - smooth(depth, 0.32, 0.48))
+    const thermal = smooth(depth, 0.72, 0.94)
+    const drift = particles.offset.value
+    drift.x -= (3 + 11 * rain) * dt
+    drift.y += (6 * thermal - 4 - 9 * rain) * dt
+    drift.z -= dt
+    particles.rain.value = rain
+    particles.thermal.value = thermal
+    particles.mantle.value = smooth(depth, 0.43, 0.6) * (1 - smooth(depth, 0.79, 0.9))
+    particles.boost.value = Number(boost)
+    const lowerLimit = planet === 0 ? smooth(depth, 0.56, 0.69) : smooth(depth, 0.76, 0.85)
+    const opacity = smooth(depth, 0.36, 0.5) * (1 - lowerLimit)
     hail.visible = opacity > 0.001
     hail.material.uniforms.opacity.value = opacity
     hail.material.uniforms.fall.value = time
@@ -680,11 +725,14 @@ export function createAbyss(body) {
   function dispose() {
     scene.onBeforeRender = () => {}
     target.dispose()
+    dynamo.dispose()
     volume.dispose()
     plane.dispose()
     drops.geometry.dispose()
     trails.geometry.dispose()
     trails.material.dispose()
+    traces.geometry.dispose()
+    traces.material.dispose()
     hail.dispose()
     hail.geometry.dispose()
     lightning.geometry.dispose()
@@ -693,5 +741,5 @@ export function createAbyss(body) {
     effect.clear()
   }
   update(0, {})
-  return { scene, camera, update, dispose }
+  return { scene, camera, update, dispose, core }
 }

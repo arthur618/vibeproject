@@ -2,6 +2,7 @@ import { planeCrossing, regions } from './ring-course.js'
 import { ringFlight } from './ring-flight.js'
 import { caches, startSalvage } from './ice-dive.js'
 import { solarGates } from './solar-route.js'
+import { coreNotes } from './core-flight.js'
 import { stormNotes } from './storms.js'
 import { tours, startTour } from './surface-tour.js'
 import { createPassage } from './passage.js'
@@ -87,6 +88,9 @@ const samples = Object.fromEntries(worlds.map((w) => [w.id, new Set(saved.sample
 const sightings = new Set(
   Array.isArray(saved.storms) ? saved.storms.filter((id) => Object.hasOwn(stormNotes, id)) : [],
 )
+const cores = new Set(
+  Array.isArray(saved.cores) ? saved.cores.filter((id) => Object.hasOwn(coreNotes, id)) : [],
+)
 const passes = new Set(
   Array.isArray(saved.sunLoops) ? saved.sunLoops.filter((i) => Number.isInteger(i) && !!solarGates[i]) : [],
 )
@@ -117,6 +121,7 @@ function save() {
         salvage: [...recovered],
         rings: [...ringLog],
         storms: [...sightings],
+        cores: [...cores],
         sunLoops: [...passes],
         quality,
         music,
@@ -287,14 +292,14 @@ function dive() {
   warp = null
   yaw = pitch = bank = velocity = scan = 0
   if (stormNotes[target.id]) pitch = -0.36
-  descent = createDescent(target, profiles[target.id], samples[target.id], save, sightings, passes)
+  descent = createDescent(target, profiles[target.id], samples[target.id], save, sightings, passes, cores)
   syncScene()
   notice(
     target.id === 'sun'
       ? '日冕 · W 穿过焰桥，L 巡游两座日珥，F 采样'
       : target.region
         ? '地层探针已启动 · 内部为模拟成像'
-        : '穿入' + target.name + '云层 · W 飞入风暴，L 自动导航',
+        : '穿入' + target.name + '云层 · L 飞入风暴，B 星心环航',
   )
 }
 function requestDive(w = target) {
@@ -772,7 +777,7 @@ function panel(type) {
     }
     if (!count) log.innerHTML = '<p>深部样本　0 / ' + total + '　·　按 G 深入星体，按 F 采样。</p>'
     $('coatings').after(log)
-    function observation(id, name, seen, note, image) {
+    function observation(id, name, seen, note, image, core = false) {
       const entry = document.createElement('button')
       const solar = id === 'sun'
       entry.classList.toggle('recorded', seen)
@@ -785,7 +790,7 @@ function panel(type) {
       if (seen) {
         const photo = document.createElement('img')
         photo.src = image
-        photo.alt = name + (solar ? '模拟近景' : '模拟俯瞰')
+        photo.alt = name + (solar || core ? '模拟近景' : '模拟俯瞰')
         entry.prepend(photo)
       }
       entry.onclick = () => {
@@ -863,7 +868,15 @@ function panel(type) {
       }
       tracks.append(entry)
     })
-    log.after(tracks, hold, arches, gallery)
+    const nuclei = document.createElement('section')
+    nuclei.id = 'coreLog'
+    nuclei.innerHTML =
+      '<p>核心图鉴　' + cores.size + ' / 4　·　点「星心」直达或按 B 环航，穿入星心自动记录</p>'
+    for (const [id, [name, note]] of Object.entries(coreNotes)) {
+      nuclei.append(observation(id, name, cores.has(id), note, './core-' + id + '.jpg', true))
+    }
+    log.after(tracks, hold, arches, gallery, nuclei)
+    if (descent && coreNotes[target.id]) content.prepend(nuclei)
     if (rings) content.prepend(tracks)
   } else {
     content.innerHTML = `
@@ -874,7 +887,7 @@ function panel(type) {
       <div class="option"><span>回到太阳起点，保留藏品</span><button id="home">返回起点</button></div>
       <p>飞行 · W / S 前进和倒退，A / D 转向，方向键调整航向，Shift 加力，空格制动。巡航时按 F 取消。<br>地表 · V 起降，E 爬升，Q 下降，松开保持离地高度。H 切换高低空。T 切换天气或光照，B 对准并锁定遗物，再按解除。地球、火星、月球和木卫二按 L 自动巡游，移动或拖动画面即可接管。地球着陆后在营地按 H 引导入水，水中按 Q 下潜、E 上浮，松开定深。B 对准宝物，F 打捞，V 出水起飞。地球可按 T 切换极光夜、极昼晴空、阵雪和暴风雪。WASD 移动，拖动视角，Shift 奔跑，空格跳跃。F 扫描，在 5 米内按 F 收集，R 返回飞船。<br>触屏 · 左摇杆移动，拖动画面转向，长按双箭头加速。<br>太阳 · L 巡游日珥，穿过弧下自动记录。按住 W 继续下潜，空格保持深度，Q 上浮，E 下潜。<br>快捷键 · P 隐藏或显示界面，M 星图，J 藏品，Esc 暂停或关闭。</p>
       <p>土星环 · 土星近轨按 V 穿越星环，F 开启探测，在环面上下 18 米内飞过 A 环、卡西尼缝和 B 环可自动记录。L 切换巡游，移动或拖动接管，W/S 进退，A/D 转向，E/Q 升降，H 贴近或俯瞰，T 切换日食，G 飞入大气，R 返轨。</p>
-      <p>深部 · W / S 下潜与上浮，左右转向。按住空格保持深度平飞，Q / E 单独升降。升至顶部持续上浮可返航。点击右侧层位自动前往，F 采样，R 返航。<br>巨行星 · L 飞入风暴，靠近中心后自动记录。再按 L 回到云顶，移动或拖动视角可接管。风暴距离采用缩尺场景米，J 查看图鉴。</p>
+      <p>深部 · W / S 下潜与上浮，左右转向。按住空格保持深度平飞，Q / E 单独升降。升至顶部持续上浮可返航。点击右侧层位自动前往，F 采样，R 返航。<br>巨行星 · L 飞入风暴，靠近中心后自动记录。再按 L 回到云顶，移动或拖动视角可接管。按 B 环绕、穿越和回望星心。进入深层后 L 或左侧按钮也可开启环航。星心与风暴距离为场景米，磁场与深部为模拟成像，J 查看图鉴。</p>
       <p>星体内部采用简化模型，飞船耐压与地层穿透为科幻设定。为便于探索，薄层在航程中会放大，深度按模型换算。藏品与采样保存在本机浏览器中。</p>
       <p><a href="SCIENCE.md" target="_blank" rel="noopener">科学资料与模型说明</a></p>
       <small>ODYSSEY · <a href="assets/planets/credits.md" target="_blank" rel="noopener">星球贴图来源</a></small>`
@@ -950,7 +963,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyH' && (surface || rings)) changeAltitude()
   if (e.code === 'KeyT' && rings) rings.course.light()
   if (e.code === 'KeyT' && surface) weatherCycle = true
-  if (e.code === 'KeyB') align()
+  if (e.code === 'KeyB') descent ? descent.toggleCore() : align()
   if (e.code === 'KeyF') action()
   if (e.code === 'KeyR') returnToOrbit()
   if (e.code === 'KeyC') panel('atlas')

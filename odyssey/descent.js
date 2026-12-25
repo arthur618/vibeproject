@@ -3,6 +3,7 @@ import { createSolarFlight } from './solar.js'
 import { MathUtils } from 'three'
 import { stormCourse, stormNotes, stormPosition } from './storms.js'
 import { createAbyss, stormSites } from './abyss.js'
+import { coreCourse } from './core-flight.js'
 import { createProbe } from './probe.js'
 import { $, notice, label, button } from './hud.js'
 
@@ -35,11 +36,23 @@ export function scaleFor(body, profile) {
   }
 }
 
-export function createDescent(body, profile, sampled, save, sightings = new Set(), passes = new Set()) {
+export function createDescent(
+  body,
+  profile,
+  sampled,
+  save,
+  sightings = new Set(),
+  passes = new Set(),
+  cores = new Set(),
+) {
   const solar = body.id === 'sun'
   const giant = !body.region && !solar
   const world = solar ? createSolarFlight() : giant ? createAbyss(body) : createProbe(body, profile)
   const site = stormSites[body.id]
+  const core = world.core
+  let cruise = null
+  const coreRange = () => Math.hypot(core.x - x, core.z - z, 1250 * (1 - depth))
+  const nearCore = () => giant && (!!cruise || (!route && depth >= 0.45))
   const stormName = stormNotes[body.id]?.[0]
   const { controls, read } = scaleFor(body, profile)
   const nodes = profile.layers.map((layer, i) => {
@@ -73,7 +86,8 @@ export function createDescent(body, profile, sampled, save, sightings = new Set(
     heading = 0
   let pose = site ? stormPosition(site, 0, 0, 0, 0) : null
   function cancelStorm() {
-    if (route) {
+    if (route || cruise) {
+      cruise = null
       route = null
       guide = null
       phase = ''
@@ -81,7 +95,21 @@ export function createDescent(body, profile, sampled, save, sightings = new Set(
       thrust = 0
     }
   }
+  function toggleCore(direct = false) {
+    if (!giant || scanning) return
+    const stop = !!cruise
+    cancelStorm()
+    goal = null
+    if (stop) notice('已切回手动驾驶')
+    else {
+      cruise = coreCourse(core, x, z, depth, direct)
+      phase = direct ? '星心导航' : '深层进场'
+      notice(phase + ' · 移动或拖动画面即可接管')
+    }
+    hud()
+  }
   function toggleStorm() {
+    if (nearCore()) return toggleCore()
     if ((!site && !solar) || scanning) return
     if (route) {
       cancelStorm()
@@ -102,7 +130,6 @@ export function createDescent(body, profile, sampled, save, sightings = new Set(
   if (site || solar) {
     $('storm').onclick = toggleStorm
     $('storm').classList.toggle('solar', solar)
-    $('storm').title = (solar ? '日珥穿行' : '风暴导航') + ' · 距离按场景比例显示'
   }
   const finish = nodes.length
   const origin = solar ? '光球' : giant ? '参考面' : '表面'
@@ -115,6 +142,7 @@ export function createDescent(body, profile, sampled, save, sightings = new Set(
     if (index === null || index < 0 || index > finish) return
     cancelStorm()
     scanning = false
+    if (giant && index === finish) return toggleCore(true)
     goal = index
     notice('自动导航 · ' + (index === finish ? '星心' : profile.layers[index].name) + '　手动升降可接管')
   }
@@ -149,11 +177,15 @@ export function createDescent(body, profile, sampled, save, sightings = new Set(
     const steer = vertical || forward
     if (steer || level) goal = null
     if (steer || level || input.turning || boost) cancelStorm()
-    const course = guide
-      ? guide(dt, x, z, depth, yaw, pitch)
-      : route
-        ? stormCourse(site, pose, yaw, pitch, depth, route === 'out', dt)
-        : null
+    const frame = cruise?.(dt, yaw, pitch, input.aspect ?? 1)
+    if (frame) phase = frame.phase
+    const course =
+      frame ??
+      (guide
+        ? guide(dt, x, z, depth, yaw, pitch)
+        : route
+          ? stormCourse(site, pose, yaw, pitch, depth, route === 'out', dt)
+          : null)
     if (course) {
       yaw = course.yaw
       pitch = course.pitch
@@ -171,15 +203,19 @@ export function createDescent(body, profile, sampled, save, sightings = new Set(
         : solar && forward > 0 && !vertical
           ? MathUtils.lerp(0.0195, 0.045, MathUtils.smoothstep(depth, 0.135, 0.25))
           : 0.045
-    sink = damp(
-      sink,
-      course ? course.sink : scanning || level ? 0 : motor * acceleration * (guided ? 0.119 : slope),
-      7,
-      dt,
-    )
+    sink = frame
+      ? dt
+        ? (frame.depth - depth) / dt
+        : 0
+      : damp(
+          sink,
+          course ? course.sink : scanning || level ? 0 : motor * acceleration * (guided ? 0.119 : slope),
+          7,
+          dt,
+        )
     if (level) sink = 0
     const oldDepth = depth
-    depth = clamp(depth + sink * dt, 0, 1)
+    depth = frame?.depth ?? clamp(depth + sink * dt, 0, 1)
     if (guided && (dest - depth) * sign <= 0.0001) {
       depth = dest
       sink = 0
@@ -189,9 +225,9 @@ export function createDescent(body, profile, sampled, save, sightings = new Set(
     exitHold = depth === 0 && requested < -0.3 && !scanning && !guided ? exitHold + dt : 0
     const old = current.i
     current = read(depth)
-    if (depth === 1 && oldDepth < 1) {
+    if (!giant && depth === 1 && oldDepth < 1) {
       notice(body.name + ' · 抵达星心　按 S 上浮或按 R 返回轨道')
-    } else if (old !== current.i && !guided) {
+    } else if (old !== current.i && !guided && !frame) {
       notice(current.layer.name + ' · ' + current.layer.material)
     }
     if (scanning) {
@@ -216,8 +252,16 @@ export function createDescent(body, profile, sampled, save, sightings = new Set(
     const wall = pose?.wall ?? 0
     const swirl = wall * (body.id === 'neptune' ? 11 : 7)
     const cross = pose ? swirl / Math.max(1, Math.hypot(pose.dx, pose.dz)) : 0
-    const vx = course?.vx ?? Math.sin(yaw) * thrust + drift + (pose?.dz ?? 0) * cross
-    const vz = course?.vz ?? -Math.cos(yaw) * thrust - (pose?.dx ?? 0) * cross
+    const vx = frame
+      ? dt
+        ? (frame.x - x) / dt
+        : 0
+      : (course?.vx ?? Math.sin(yaw) * thrust + drift + (pose?.dz ?? 0) * cross)
+    const vz = frame
+      ? dt
+        ? (frame.z - z) / dt
+        : 0
+      : (course?.vz ?? -Math.cos(yaw) * thrust - (pose?.dx ?? 0) * cross)
     let preheat = 0
     if (solar) {
       heading = yaw
@@ -249,7 +293,16 @@ export function createDescent(body, profile, sampled, save, sightings = new Set(
     z += vz * dt
     if (site) {
       pose = stormPosition(site, x, z, depth, yaw)
-      if (course?.arrived) {
+      heading = yaw
+      if (!cores.has(body.id) && coreRange() < core.radius * 0.36) {
+        cores.add(body.id)
+        save()
+        notice('已穿入' + body.name + '星心 · J 查看核心图鉴')
+      }
+      if (frame?.arrived) {
+        cancelStorm()
+        notice(depth === 1 ? '已抵达星心 · 可采样或开启星心环航' : '环航完成 · 已恢复手动驾驶，可定深平飞')
+      } else if (course?.arrived) {
         const returning = route === 'out'
         cancelStorm()
         if (returning) depth = 0
@@ -298,7 +351,8 @@ export function createDescent(body, profile, sampled, save, sightings = new Set(
     const { i, layer, km } = current
     const depthKm = Math.abs(km).toLocaleString('en-US', { maximumFractionDigits: km < 10 ? 2 : 1 })
     let mode = '定深巡航'
-    if (guide) mode = phase || '日珥穿行'
+    if (cruise) mode = phase
+    else if (guide) mode = phase || '日珥穿行'
     else if (route) mode = route === 'in' ? '风暴导航' : '返回云顶'
     else if (scanning) mode = '光谱扫描'
     else if (goal !== null) mode = '自动导航'
@@ -309,9 +363,11 @@ export function createDescent(body, profile, sampled, save, sightings = new Set(
       const el = $('storm')
       el.hidden = false
       el.disabled = scanning
+      el.title = (solar ? '日珥穿行' : nearCore() ? '星心环航' : '风暴导航') + ' · 距离按场景比例显示'
       const recorded = solar ? passes.size === solarGates.length : sightings.has(body.id)
-      el.classList.toggle('guided', !!route)
-      el.classList.toggle('recorded', recorded)
+      el.classList.toggle('core', nearCore())
+      el.classList.toggle('guided', !!route || !!cruise)
+      el.classList.toggle('recorded', nearCore() ? cores.has(body.id) : recorded)
     }
     if (solar) {
       const gate = solarGates[nextArch]
@@ -321,6 +377,10 @@ export function createDescent(body, profile, sampled, save, sightings = new Set(
       label('stormAction', guide ? '手动接管' : '穿越日珥')
       label('stormStatus', phase || gate.name + ' · ' + range + ' m')
       $('stormArrow').style.transform = 'rotate(' + (Math.atan2(dx, -dz) - heading) + 'rad)'
+    } else if (nearCore()) {
+      label('stormAction', cruise ? '手动接管' : '星心环航')
+      label('stormStatus', (cruise ? phase : '星心') + ' · ' + Math.round(coreRange()) + ' m')
+      $('stormArrow').style.transform = 'rotate(' + (Math.atan2(core.x - x, z - core.z) - heading) + 'rad)'
     } else if (site) {
       const action = route ? '手动接管' : pose.inside ? '返回云顶' : '飞入' + stormName
       label('stormAction', action)
@@ -344,7 +404,16 @@ export function createDescent(body, profile, sampled, save, sightings = new Set(
     label('matter', layer.material)
     label('reading', layer.description)
     label('count', '已采样 ' + sampled.size + ' / ' + nodes.length)
-    label('depthCaption', exitHold > 0 ? '正在返航' : depth >= 1 ? '已抵达星心' : '点击层位导航')
+    label(
+      'depthCaption',
+      exitHold > 0
+        ? '正在返航'
+        : depth >= 1
+          ? giant && coreRange() > core.radius * 0.36
+            ? '星心深度'
+            : '已抵达星心'
+          : '点击层位导航',
+    )
     $('plumb').style.setProperty('--d', depth * 100 + '%')
     nodes.forEach((n, index) => {
       n.classList.toggle('here', i === index && depth !== 1)
@@ -352,7 +421,7 @@ export function createDescent(body, profile, sampled, save, sightings = new Set(
       n.classList.toggle('chosen', index === goal)
     })
     finishButton.classList.toggle('here', depth === 1)
-    finishButton.classList.toggle('chosen', goal === finish)
+    finishButton.classList.toggle('chosen', goal === finish || !!cruise)
     if (goal !== null) button('停止导航', 'close')
     else if (scanning) button('采样 ' + Math.round(progress * 100) + '%', 'scan')
     else if (!sampled.has(i)) button('光谱采样', 'scan')
@@ -378,6 +447,7 @@ export function createDescent(body, profile, sampled, save, sightings = new Set(
     dispose,
     interact,
     toggleStorm,
+    toggleCore,
     cancelStorm,
     get index() {
       return current.i
