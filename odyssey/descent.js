@@ -449,6 +449,9 @@ export function createDescent(
     toggleStorm,
     toggleCore,
     cancelStorm,
+    get km() {
+      return current.km
+    },
     get index() {
       return current.i
     },

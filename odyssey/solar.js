@@ -212,6 +212,7 @@ export function createSolarFlight() {
     axes: { value: new T.Matrix3() },
     offset: { value: new T.Vector3() },
     ratio: { value: 1 },
+    extent: { value: 0.543 },
     pulse: { value: 0 },
   }
   const volume = new T.Mesh(
@@ -224,11 +225,11 @@ export function createSolarFlight() {
       vertexShader: `varying vec2 uv0;void main(){uv0=uv;gl_Position=vec4(position.xy,0.,1.);}`,
       fragmentShader: `
     varying vec2 uv0;
-    uniform float seconds,depth,ratio,pulse;
+    uniform float seconds,depth,ratio,pulse,extent;
     uniform sampler2D plasma;
     uniform mat3 axes; uniform vec3 offset;
     void main(){
-      vec3 ray=axes*normalize(vec3((uv0*2.-1.)*vec2(ratio,1.)*.543,-1.));
+      vec3 ray=axes*normalize(vec3((uv0*2.-1.)*vec2(ratio,1.)*extent,-1.));
       vec2 p=ray.xy*.34+ray.z*vec2(.23,.15);
       float t=seconds*.014;
       vec2 wander=offset.xz*.00045+vec2(-t,t*.24);
@@ -319,7 +320,7 @@ export function createSolarFlight() {
   sparks.renderOrder = 6
   sparks.frustumCulled = false
   scene.add(sparks)
-  function update(dt, { depth, x, z, yaw, pitch, aspect, scan, eruption = 0 }) {
+  function update(dt, { depth, x, z, yaw, pitch, aspect, scan, view, eruption = 0 }) {
     clock.value += dt
     const alt = solarAltitude(depth)
     // Follow a curved path, without ever driving off the surface patch.
@@ -331,21 +332,18 @@ export function createSolarFlight() {
     globe.visible = depth < 0.312
     arcs.material.uniforms.eruption.value = eruption
     arcs.material.uniforms.fade.value = 1 - T.MathUtils.smoothstep(depth, 0.22, 0.31)
-    camera.rotation.set(
-      pitch - 0.16 * (1 - T.MathUtils.smoothstep(depth, 0.17, 0.34)),
-      -yaw,
-      0,
-      'YXZ',
-    )
+    camera.rotation.set(pitch - 0.16 * (1 - T.MathUtils.smoothstep(depth, 0.17, 0.34)), -yaw, 0, 'YXZ')
     if (camera.aspect !== aspect) {
       camera.aspect = aspect
       camera.updateProjectionMatrix()
     }
+    view?.(camera)
     camera.updateMatrixWorld()
     u.axes.value.setFromMatrix4(camera.matrixWorld)
     u.offset.value.set(x, -depth * 2200, z)
     u.depth.value = depth
     u.ratio.value = aspect
+    u.extent.value = Math.tan((camera.fov * Math.PI) / 360) / camera.zoom
     u.pulse.value = scan ? 1 : 0
   }
   function dispose() {

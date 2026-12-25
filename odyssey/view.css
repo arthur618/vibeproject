@@ -1,0 +1,152 @@
+#viewMode[hidden],
+.cockpit #tips,
+.cockpit #speedometer {
+  display: none;
+}
+#lens {
+  font:
+    600 14px Chakra,
+    sans-serif;
+  padding: 0 6px;
+  letter-spacing: 0;
+}
+#lens.magnified,
+#viewMode:not([data-view='0']) {
+  color: var(--cyan);
+  border-color: #65e6fa8a;
+  background: #0b3443c7;
+}
+#sight {
+  position: absolute;
+  left: 50%;
+  top: 57%;
+  transform: translateX(-50%);
+  color: #c5f6ff;
+  border: 1px solid #99dddd45;
+  background: #06131eb0;
+  padding: 3px 10px;
+  border-radius: 5px;
+  font:
+    13px Chakra,
+    sans-serif;
+  letter-spacing: 1px;
+  pointer-events: none;
+  white-space: nowrap;
+}
+.cockpit #shade {
+  opacity: 0.33;
+}
+.cockpit #notice {
+  bottom: 26%;
+}
+.cockpit.transit #hud > #route {
+  bottom: 23%;
+}
+@media (max-width: 1820px) {
+  nav kbd {
+    display: none;
+  }
+}
+@media (max-width: 1360px) {
+  #compass {
+    display: none;
+  }
+}
+@media (max-width: 515px) {
+  .brand div {
+    display: none;
+  }
+}
+@media (max-width: 408px) {
+  .brand {
+    display: none;
+  }
+  header {
+    justify-content: center;
+  }
+  nav {
+    gap: 3px;
+    width: 100%;
+    justify-content: space-between;
+  }
+  .transit nav {
+    justify-content: end;
+  }
+  nav button,
+  #settings,
+  #sound,
+  #photo,
+  #lens {
+    padding: 0 3px;
+    min-width: 29px;
+    height: 34px;
+  }
+  #journal {
+    gap: 3px;
+  }
+}
+/* On a phone, keep the touch row clear of the instruments in the lower window. */
+@media (max-width: 680px), (pointer: coarse) {
+  .cockpit {
+    --console: clamp(62px, calc(11dvh + 10vw), 21dvh);
+  }
+  .cockpit #pad,
+  .cockpit #boost,
+  .cockpit.deep #level,
+  .cockpit.ground.hovering #altitudeControls {
+    bottom: max(var(--console), env(safe-area-inset-bottom));
+  }
+  .cockpit #radar {
+    bottom: calc(var(--console) + 65px);
+    width: 100px;
+  }
+  .cockpit #notice {
+    bottom: calc(var(--console) + 110px);
+    pointer-events: none;
+  }
+}
+@media (max-width: 360px), (max-height: 635px) and (max-width: 680px) {
+  .cockpit #pad {
+    width: 84px;
+    height: 84px;
+  }
+  .cockpit #radar {
+    width: 84px;
+  }
+}
+@media (min-aspect-ratio: 9/5) and (min-width: 660px) and (pointer: coarse) {
+  .cockpit {
+    --console: 16px;
+  }
+}
+@media (min-width: 910px) and (min-height: 591px) and (pointer: fine) {
+  #viewMode kbd {
+    display: inline-flex;
+  }
+}
+@media (min-width: 1361px) and (max-width: 1900px) {
+  #compass {
+    left: 38%;
+    width: 18vw;
+  }
+}
+@media (orientation: landscape) and (max-height: 550px) {
+  .cockpit {
+    --console: 16px;
+  }
+}
+@media (orientation: landscape) and (max-width: 680px) and (max-height: 430px) {
+  .cockpit #altitudeControls button {
+    min-width: 42px;
+    width: 42px;
+    height: 46px;
+  }
+  .cockpit.ground.hovering #altitudeControls {
+    right: calc(var(--inset) + 64px);
+    gap: 4px;
+  }
+  .cockpit #boost {
+    width: 56px;
+    height: 56px;
+  }
+}

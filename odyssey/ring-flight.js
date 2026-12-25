@@ -40,6 +40,7 @@ export function ringFlight(sky, saturn, entry, found, save) {
       camera.aspect = input.aspect
       camera.updateProjectionMatrix()
     }
+    input.view?.(camera)
     const daylight = background.update(time, camera.position, eclipse)
     ice.update(time, camera, input.quality, daylight, status.detector)
     if (status.end) notice('已抵达观景点 · T 切换光照，L 重游')

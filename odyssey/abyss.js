@@ -673,8 +673,9 @@ export function createAbyss(body) {
       camera.aspect = aspect
       camera.updateProjectionMatrix()
     }
+    input.view?.(camera)
     camera.updateMatrixWorld()
-    const extent = Math.tan((camera.fov * Math.PI) / 360)
+    const extent = Math.tan((camera.fov * Math.PI) / 360) / camera.zoom
     uniforms.focal.value.set(aspect * extent, extent)
     uniforms.axes.value.setFromMatrix4(camera.matrixWorld)
     uniforms.depth.value = depth

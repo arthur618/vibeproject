@@ -148,8 +148,7 @@ export function createPassage({
   space,
   surface,
   ship,
-  craftCam,
-  craftScene,
+  drawCraft,
   trails,
   yaw,
   pitch,
@@ -227,8 +226,10 @@ export function createPassage({
     )
     ship.update(dt, 0.18 + 0.82 * bend, !down || bend > 0.72)
     trails(dt, paused ? 0 : 0.26 * bend * bend)
-    renderer.clearDepth()
-    renderer.render(craftScene, craftCam)
+    drawCraft(0, 0.18 + 0.82 * bend, !down || bend > 0.72, {
+      walk,
+      transit: { p, down, roll: ship.model.rotation.z },
+    })
     return down && p === 1 ? 'surface' : !down && p === 0 ? 'orbit' : null
   }
   return {

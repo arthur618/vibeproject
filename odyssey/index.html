@@ -9,6 +9,7 @@
     <link rel="stylesheet" href="./atlas.css" />
     <link rel="stylesheet" href="./descent.css" />
     <link rel="stylesheet" href="./expedition.css" />
+    <link rel="stylesheet" href="./view.css" />
     <link rel="icon" href="./mark.svg" />
     <script type="importmap">
       { "imports": { "three": "./three.module.js" } }
@@ -34,6 +35,16 @@
           <button id="journal" title="遗物收藏 (J)" aria-label="遗物收藏">
             <i data-icon="gem"></i><span>藏品</span><b id="total">0</b>
           </button>
+          <button id="viewMode" title="切换视角 (X)" aria-label="切换视角">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round">
+              <path d="M2 16 5 6l7-2 7 2 3 10-5 3H7Z M6 18l2-5h8l2 5 M8 13 5 6 M16 13l3-7"/>
+              <path d="M10 16h4"/>
+            </svg>
+            <span id="viewName">跟随</span><kbd>X</kbd>
+          </button>
+          <button id="lens" title="变焦 (Z) · 滚轮或双指捏合" aria-label="切换变焦倍率 (Z)">
+            <b id="factor">1×</b>
+          </button>
           <button id="photo" title="隐藏界面 (P) · 双击画面恢复" aria-label="隐藏界面">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
               <path d="M3 8h4l2-3h6l2 3h4v12H3Z" />
@@ -56,6 +67,7 @@
         </div>
       </section>
       <div id="compass"><span id="ticks"></span><b id="heading">000°</b></div>
+      <div id="sight" hidden></div>
       <section id="target">
         <div class="eyebrow"><i data-icon="focus"></i><span id="caption">导航目标</span></div>
         <h1><span id="name">太阳</span> <small id="en">SUN</small></h1>

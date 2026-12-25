@@ -243,7 +243,7 @@ export function createProbe(body, profile) {
     return { color, haze, heat, ice: +ice, liquid: +melt }
   })
   let ping = -3
-  function update(dt, { x, z, layer, yaw, pitch, aspect, depth, scan }) {
+  function update(dt, { x, z, layer, yaw, pitch, aspect, depth, scan, view }) {
     const tone = tones[layer]
     const blend = uniforms.clock.value === 0 ? 1 : 1 - Math.exp(-dt * 6)
     uniforms.stone.value.lerp(tone.color, blend)
@@ -256,6 +256,7 @@ export function createProbe(body, profile) {
     uniforms.phase.value = depth
     camera.position.set(x, 0, z)
     camera.rotation.set(pitch - 0.077, -yaw, 0, 'YXZ')
+    view?.(camera)
     if (camera.aspect !== aspect) {
       camera.aspect = aspect
       camera.updateProjectionMatrix()

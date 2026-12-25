@@ -825,6 +825,7 @@ export function createSurface(body, collected, sky, parentMesh, recovered = new 
       camera.fov = fov
       camera.updateProjectionMatrix()
     }
+    input.view?.(camera)
     dome.position.copy(camera.position)
     upperFog.position.copy(camera.position)
     upperFog.material.opacity =

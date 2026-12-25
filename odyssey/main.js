@@ -1,3 +1,5 @@
+import { createPilotView } from './pilot-view.js'
+import { readout } from './flight-dials.js'
 import { ioSites, ioSurvey } from './io-caldera.js'
 import { planeCrossing, regions } from './ring-course.js'
 import { ringFlight } from './ring-flight.js'
@@ -112,6 +114,7 @@ ship.repaint(paints[paint])
 let music = saved.music ?? true,
   quality = saved.quality || 'auto',
   volume = saved.volume ?? 0.46
+const view = createPilotView(canvas, saved.view, save, () => !busy && !dialog.open, steer)
 function save() {
   label(
     'total',
@@ -122,6 +125,7 @@ function save() {
     localStorage.setItem(
       saveKey,
       JSON.stringify({
+        view: view.mode,
         collect,
         salvage: [...recovered],
         rings: [...ringLog],
@@ -215,6 +219,12 @@ function home() {
 }
 home()
 tips(false)
+if (saved.view === undefined)
+  notice(
+    matchMedia('(pointer: coarse)').matches
+      ? '点顶部舱窗进入驾驶舱 · 双指捏合变焦'
+      : 'X 进入驾驶舱 · 右键拖动环视 · Z 变焦',
+  )
 
 function transitions(change) {
   if (busy) return
@@ -231,6 +241,7 @@ function transitions(change) {
 }
 
 function syncScene() {
+  view.reset()
   document.body.classList.toggle('ground', !!surface || !!rings)
   document.body.classList.toggle('rings', !!rings)
   if (rings) document.body.classList.add('hovering')
@@ -253,7 +264,6 @@ function enterRings(entry = null) {
     pitch = entry ? -0.08 * Math.sign(entry.y) : -0.23
     keys.clear()
     stickX = stickY = 0
-    drag = null
     rings = ringFlight(sky, target, entry, ringLog, save)
     notice(
       ringLog.size === regions.length
@@ -323,6 +333,7 @@ function requestDive(w = target) {
   approach()
 }
 function approach() {
+  view.reset()
   if (target.region) {
     transitions(dive)
     return
@@ -359,10 +370,13 @@ function beginPassage(ascending) {
   busy = true
   warp = null
   keys.clear()
-  drag = null
+  view.reset()
   stickX = stickY = 0
   $('entry').style.opacity = 0
   const initial = camera.clone()
+  initial.zoom = surface.camera.zoom = 1
+  initial.updateProjectionMatrix()
+  surface.camera.updateProjectionMatrix()
   initial.rotation.set(orbitHeading.pitch, -orbitHeading.yaw, 0, 'YXZ')
   if (ascending && initial.position.distanceTo(target.pos) < 1.65 * target.r) {
     initial.position.copy(orbitPosition(target))
@@ -378,8 +392,7 @@ function beginPassage(ascending) {
     space,
     surface,
     ship,
-    craftCam,
-    craftScene,
+    drawCraft,
     trails,
     yaw,
     pitch,
@@ -446,6 +459,7 @@ function orbitPosition(w) {
     .addScaledVector(V(-Math.min(0.22, aspect * 0.16), -0.113, 1), w.r * (w.region ? 2.88 : 3.14))
 }
 function startWarp(w, explore) {
+  view.reset()
   target = w
   const distance = camera.position.distanceTo(w.pos)
   const end = orbitPosition(w)
@@ -648,7 +662,7 @@ function changeAltitude() {
     if (!canSalvage()) return
     if (nearby.pinned) nearby = surface.update(0, { yaw, pitch, aspect, hover, pin: -1 })
     salvage = salvage ? null : startSalvage(recovered, nearby)
-    notice(salvage ? salvageTitle() + ' · 移动或拖动画面即可接管' : '已切回手动')
+    notice(salvage ? salvageTitle() + ' · 移动或单指、左键拖动即可接管' : '已切回手动')
     groundHUD()
     return
   }
@@ -938,7 +952,7 @@ function panel(type) {
       <div class="option"><label for="quality">渲染精度</label><select id="quality"><option value="auto">自适应</option><option value="high">高清</option><option value="low">流畅</option></select></div>
       <div class="option"><label for="volume">音乐音量</label><input type="range" min="0" max="1" step=".01" id="volume"></div>
       <div class="option"><span>回到太阳起点，保留藏品</span><button id="home">返回起点</button></div>
-      <p>飞行 · W / S 前进和倒退，A / D 转向，方向键调整航向，Shift 加力，空格制动。巡航时按 F 取消。<br>地表 · V 起降，E 爬升，Q 下降，松开保持离地高度。H 切换高低空。T 切换天气或光照，B 对准并锁定遗物，再按解除。地球、火星、月球、木卫一和木卫二按 L 自动巡游，移动或拖动画面即可接管。木卫一按 L 穿过喷发柱，飞行中按 F 开启火山探测。手动飞行时按 B 可切回遗物追踪。地球着陆后在营地按 H 引导入水，水中按 Q 下潜、E 上浮，松开定深。B 对准宝物，F 打捞，V 出水起飞。地球可按 T 切换极光夜、极昼晴空、阵雪和暴风雪。WASD 移动，拖动视角，Shift 奔跑，空格跳跃。F 扫描，在 5 米内按 F 收集，R 返回飞船。<br>触屏 · 左摇杆移动，拖动画面转向，长按双箭头加速。<br>太阳 · L 巡游日珥，穿过弧下自动记录。按住 W 继续下潜，空格保持深度，Q 上浮，E 下潜。<br>快捷键 · P 隐藏或显示界面，M 星图，J 藏品，Esc 暂停或关闭。</p>
+      <p>飞行 · W / S 前进和倒退，A / D 转向，方向键调整航向，Shift 加力，空格制动。巡航时按 F 取消。<br>地表 · V 起降，E 爬升，Q 下降，松开保持离地高度。H 切换高低空。T 切换天气或光照，B 对准并锁定遗物，再按解除。地球、火星、月球、木卫一和木卫二按 L 自动巡游，移动或单指、左键拖动即可接管。木卫一按 L 穿过喷发柱，飞行中按 F 开启火山探测。手动飞行时按 B 可切回遗物追踪。地球着陆后在营地按 H 引导入水，水中按 Q 下潜、E 上浮，松开定深。B 对准宝物，F 打捞，V 出水起飞。地球可按 T 切换极光夜、极昼晴空、阵雪和暴风雪。WASD 移动，拖动视角，Shift 奔跑，空格跳跃。F 扫描，在 5 米内按 F 收集，R 返回飞船。<br>触屏 · 左摇杆移动，拖动画面转向，长按双箭头加速。<br>太阳 · L 巡游日珥，穿过弧下自动记录。按住 W 继续下潜，空格保持深度，Q 上浮，E 下潜。<br>视角 · X 切换跟随、驾驶舱与舷外。右键或双指拖动环视，松手回正，巡游继续。Z 切换 1、2、4 倍，滚轮或双指捏合连续变焦。<br>快捷键 · P 隐藏或显示界面，M 星图，J 藏品，Esc 暂停或关闭。</p>
       <p>土星环 · 土星近轨按 V 穿越星环，F 开启探测，在环面上下 18 米内飞过 A 环、卡西尼缝和 B 环可自动记录。L 切换巡游，移动或拖动接管，W/S 进退，A/D 转向，E/Q 升降，H 贴近或俯瞰，T 切换日食，G 飞入大气，R 返轨。</p>
       <p>深部 · W / S 下潜与上浮，左右转向。按住空格保持深度平飞，Q / E 单独升降。升至顶部持续上浮可返航。点击右侧层位自动前往，F 采样，R 返航。<br>巨行星 · L 飞入风暴，靠近中心后自动记录。再按 L 回到云顶，移动或拖动视角可接管。按 B 环绕、穿越和回望星心。进入深层后 L 或左侧按钮也可开启环航。星心与风暴距离为场景米，磁场与深部为模拟成像，J 查看图鉴。</p>
       <p>星体内部采用简化模型，飞船耐压与地层穿透为科幻设定。为便于探索，薄层在航程中会放大，深度按模型换算。藏品与采样保存在本机浏览器中。</p>
@@ -1000,6 +1014,8 @@ addEventListener('keydown', (e) => {
   if (e.code === 'Space') e.preventDefault()
   play()
   keys.add(e.code)
+  if (e.code === 'KeyX') view.cycle()
+  if (e.code === 'KeyZ') view.nextZoom()
   if (e.code === 'KeyM') panel('map')
   if (e.code === 'KeyJ') panel('journal')
   if (e.code === 'Escape') {
@@ -1029,24 +1045,16 @@ addEventListener('blur', () => {
   keys.clear()
   stickX = stickY = 0
 })
-let drag
-canvas.onpointerdown = (e) => {
-  canvas.setPointerCapture(e.pointerId)
-  drag = { id: e.pointerId, x: e.clientX, y: e.clientY }
-}
-canvas.onpointermove = (e) => {
-  if (drag?.id !== e.pointerId || warp || busy) return
+function steer(dx, dy) {
+  if (warp || busy) return
   tour = null
   descent?.cancelStorm()
   rings?.course.cancel()
   salvage = null
   const s = 2.8 / Math.max(570, innerHeight)
-  yaw += (e.clientX - drag.x) * s
-  pitch = clamp(pitch - (e.clientY - drag.y) * s, -1.52, 1.52)
-  drag.x = e.clientX
-  drag.y = e.clientY
+  yaw += dx * s
+  pitch = clamp(pitch - dy * s, -1.52, 1.52)
 }
-canvas.onlostpointercapture = () => (drag = null)
 const pad = $('pad')
 pad.onpointerdown = (e) => {
   pad.setPointerCapture(e.pointerId)
@@ -1080,6 +1088,36 @@ for (const [id, key] of [
   $(id).onlostpointercapture = () => keys.delete(key)
 }
 
+let refreshInstruments = true
+function drawCraft(speed, throttle, boost, { status, transit, walk = 0 } = {}) {
+  const orbit = !surface && !rings && !descent
+  let metric, value
+  if (transit) {
+    metric = transit.down ? '进场' : '返航'
+    value = Math.round((transit.down ? transit.p : 1 - transit.p) * 100) + '%'
+  } else if (view.mode === 1) {
+    const altitude = orbit
+      ? Math.max(0, camera.position.distanceTo(target.pos) / target.r - 1) * profiles[target.id].radius
+      : 0
+    ;[metric, value] = readout(surface, descent, rings, nearby, status, altitude)
+  }
+  view.render(renderer, craftScene, craftCam, {
+    aspect,
+    bank: transit?.roll ?? (rings ? status.roll : bank),
+    throttle,
+    tint: target.id === 'io' ? 0xff672c : target.color,
+    walk,
+    yaw: surface && nearby ? nearby.heading : yaw,
+    pitch,
+    speed: transit ? 100 * throttle : orbit ? speed * 600 : speed,
+    unit: transit ? '%' : orbit ? 'km/s' : 'm/s',
+    target: target.name,
+    value,
+    metric,
+    boost,
+    refresh: refreshInstruments || !!transit,
+  })
+}
 function fly(dt, forward, right, boost, travelTime) {
   let speed
   if (warp) {
@@ -1170,7 +1208,7 @@ function fly(dt, forward, right, boost, travelTime) {
     if (!warp && d < w.r * 3.3 && target !== w && d / w.r < camera.position.distanceTo(target.pos) / target.r)
       target = w
     w.mesh.userData.advance?.(dt, d / w.r)
-    planetDetail(w, d)
+    planetDetail(w, d / view.zoom)
     w.mesh.children[0].rotation.y += dt * 0.012
   }
   if (camera.position.length() > 34000) camera.position.setLength(34000)
@@ -1180,6 +1218,7 @@ function fly(dt, forward, right, boost, travelTime) {
     camera.updateProjectionMatrix()
   }
   camera.rotation.set(pitch, -yaw, 0, 'YXZ')
+  view.apply(camera)
   camera.updateMatrixWorld()
   const throttle = Math.min(1, speed / 84)
   bank = damp(bank, right * 0.32, 5, dt)
@@ -1196,8 +1235,7 @@ function fly(dt, forward, right, boost, travelTime) {
   $('entry').style.backgroundColor = target.color
   $('entry').style.opacity = target.region ? 0 : clamp((1.46 - reach) * 1.86, 0, 0.84)
   renderer.render(space, camera)
-  renderer.clearDepth()
-  renderer.render(craftScene, craftCam)
+  drawCraft(speed, throttle, !!warp || (boost && !!forward))
   return speed
 }
 
@@ -1229,7 +1267,7 @@ function flightHUD() {
     const p = scratch.copy(w.pos).project(camera)
     if (p.z > 1 || p.z < 0 || Math.abs(p.x) > 0.87 || Math.abs(p.y) > 0.64) continue
     const x = ((p.x + 1) * innerWidth) / 2,
-      y = ((1 - p.y) * innerHeight) / 2 + (innerHeight * w.r) / dist + 20
+      y = ((1 - p.y) * innerHeight) / 2 + (innerHeight * w.r * camera.zoom) / dist + 20
     if ((x < 270 && y < innerHeight * 0.59) || y > innerHeight * 0.79) continue
     tag.hidden = false
     tag.style.left = x + 'px'
@@ -1399,6 +1437,8 @@ function frame(now) {
   requestAnimationFrame(frame)
   if (dialog.open || document.hidden) return
   elapsed += dt
+  refreshInstruments = now - lastHud > 48
+  view.update(dt, !!passage || !surface || hover || !!nearby?.descendingToLand)
   const forward = clamp(down('KeyW') - down('KeyS') + stickY, -1, 1)
   const right = clamp(down('KeyD') - down('KeyA') + stickX, -1, 1)
   const boost = !!(down('ShiftLeft') || down('ShiftRight'))
@@ -1409,7 +1449,7 @@ function frame(now) {
     dt,
     passage
       ? !passage.paused
-      : warp || tour || rings || salvage || drag || forward || right || scan > 0 || keys.size,
+      : warp || tour || rings || salvage || view.dragging || forward || right || scan > 0 || keys.size,
   )
   renderer.clear()
   if (passage) {
@@ -1423,6 +1463,7 @@ function frame(now) {
     if (!rings) yaw += right * dt * 1.17
     const status = local.update(rings ? dt : Math.min(realDt, 0.22), {
       quality,
+      view: view.apply,
       yaw,
       pitch,
       aspect,
@@ -1449,9 +1490,8 @@ function frame(now) {
     ship.update(dt, Math.min(1, speed / 52), boost && speed > 1)
     trails(dt, 0)
     renderer.render(local.scene, local.camera)
-    renderer.clearDepth()
-    renderer.render(craftScene, craftCam)
-    if (now - lastHud > 48) {
+    drawCraft(speed, Math.min(1, speed / 52), boost, { status })
+    if (refreshInstruments) {
       lastHud = now
       local.hud()
       instruments(yaw, speed, rings ? 102 : 165, true)
@@ -1523,6 +1563,7 @@ function frame(now) {
       pitch,
       hover,
       vertical,
+      view: view.apply,
       setAltitude: guide?.clearance ?? targetClearance,
       weatherCycle,
       touring: !!guide,
@@ -1566,19 +1607,27 @@ function frame(now) {
       ship.model.rotation.set(0.28 + speed * 0.001 + verticalTilt * 0.27, -bank * 0.32, -bank)
       ship.update(dt, Math.min(1, speed / 46), boost && speed > 1)
       trails(dt, 0)
-      renderer.clearDepth()
-      renderer.render(craftScene, craftCam)
+      drawCraft(speed, Math.min(1, speed / 46), boost, { walk: touchdown })
     }
   } else speed = fly(dt, forward, right, boost, Math.min(0.25, realDt))
   if (passage) return
   if (descent) {
-    descent.update(0, { quality, yaw, pitch, aspect, boost: false, forward: 0, vertical: 0, level: true })
+    descent.update(0, {
+      view: view.apply,
+      quality,
+      yaw,
+      pitch,
+      aspect,
+      boost: false,
+      forward: 0,
+      vertical: 0,
+      level: true,
+    })
     renderer.render(descent.scene, descent.camera)
-    renderer.clearDepth()
-    renderer.render(craftScene, craftCam)
+    drawCraft(0, 0, false)
     return
   }
-  if (now - lastHud > 48) {
+  if (refreshInstruments) {
     lastHud = now
     if (surface) groundHUD()
     else flightHUD()
