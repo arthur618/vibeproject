@@ -1,3 +1,4 @@
+import { lavaField } from './io-caldera.js'
 import * as THREE from 'three'
 import { seawater } from './underwater.js'
 import { polarGlow } from './polar.js'
@@ -23,7 +24,7 @@ export function addSea(scene, shared, highland) {
   const earth = shared.earth.value
   if (earth) shared.coast = { value: shared.terrainChart.value.userData.coast }
   const mat = new THREE.ShaderMaterial({
-    defines: earth ? { FJORD: 1 } : {},
+    defines: earth ? { FJORD: 1 } : shared.volcanic.value ? { LAVA: 1 } : {},
     uniforms: shared,
     vertexShader: `
     varying vec3 wp;
@@ -35,10 +36,11 @@ export function addSea(scene, shared, highland) {
     side: THREE.DoubleSide,
     fragmentShader: `
     varying vec3 wp;
-    uniform float volcanic,earth,time,scanRadius,climb,air,seaLevel;
+    uniform float volcanic,earth,time,scanRadius,climb,air,seaLevel,shield;
     uniform vec3 sun,haze,scanOrigin,weather,low,high;
     uniform sampler2D grit;
     ${highland}
+    ${shared.volcanic.value ? lavaField : ''}
     #ifdef FJORD
     uniform float polar;
     ${seawater}
@@ -132,6 +134,16 @@ export function addSea(scene, shared, highland) {
         return;
       }
       vec3 c=fjordWater(p,v,dist,a,b,wave);
+      #elif defined(LAVA)
+      vec3 c=molten(p);
+      if(shield>.001){
+        float r=length(p-cameraPosition.xz);
+        float u=fract(time*.79);
+        float wavefront=exp(-13.*abs(r-1.3-u*3.));
+        float edge=exp(-24.*abs(r-1.84-.09*sin(time*4.)));
+        c*=1.-shield*.48*(1.-smoothstep(1.5,2.,r));
+        c+=shield*vec3(.1,1.5,2.6)*(wavefront*(1.-u)+edge);
+      }
       #else
       vec3 N=normalize(vec3((a.x+b.y+wave.z-1.5)*.13,1.,(a.y+b.z+wave.x-1.5)*.29));
       vec3 R=reflect(-v,N);
@@ -146,15 +158,11 @@ export function addSea(scene, shared, highland) {
       float phase=fract(time*2.1+texture2D(grit,floor(p*2.3)*.001953).r);
       float ring=abs(length(drop)-phase*.45);
       c+=.36*weather.x*(1.-volcanic)*glow*(1.-smoothstep(.01,.033,ring))*(1.-phase)*(1.-smoothstep(5.,20.,dist));
-      if(volcanic>.5){
-        float crack=abs(wave.x+.29*a.r+.06*b.r-.64);
-        c=vec3(.019,.006,.009)+vec3(1.65,.095,.003)*exp(-crack*28.);
-        c+=vec3(3.,1.1,.15)*exp(-crack*92.);
-      }
       #endif
       float scan=abs(length(p-scanOrigin.xz)-scanRadius);
       c+=vec3(.15,.82,1.)*exp(-scan*1.2)*(1.-smoothstep(56.,117.,scanRadius));
-      c=mix(c,haze,1.-exp(-dist*(.0039*(1.-.76*climb)+.03*weather.x*weather.x)));
+      float fog=mix(.0039+.03*weather.x*weather.x,.0013+.0029*weather.x*weather.x,volcanic);
+      c=mix(c,haze,1.-exp(-dist*(fog-.76*climb*mix(.0039,.0013,volcanic))));
       if(dist>315.) c=mix(c,beyond(-v),smoothstep(315.,565.,dist));
       gl_FragColor=vec4(c,1.);
       #include <colorspace_fragment>

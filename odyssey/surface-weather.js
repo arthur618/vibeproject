@@ -9,7 +9,7 @@ const cycles = {
   mars: ['晴空', '扬尘', '沙尘暴'],
   phobos: ['日照', '火星反照', '星夜'],
   ceres: ['星夜', '晨光', '日照'],
-  io: ['硫磺雾', '火山喷发', '火山灰'],
+  io: ['熔岩潮', '火山喷发', '火山灰'],
   europa: ['星夜', '木星反照', '冰粒喷流'],
   titan: ['薄霾', '甲烷阵雨', '甲烷风暴'],
   enceladus: ['星夜', '冰粒喷流', '冰羽'],
@@ -27,6 +27,9 @@ export function weatherCycle(id, scene, shared, sky, height) {
   const air = atmospheres.has(id)
   const vent = vents.has(id)
   const daylight = {
+    熔岩潮: 0.72,
+    火山喷发: 0.42,
+    火山灰: 0.22,
     极光夜: 0.25,
     日照: 1,
     日冕辉光: 1.38,
@@ -54,19 +57,20 @@ export function weatherCycle(id, scene, shared, sky, height) {
     index = 0,
     manual = false,
     touring = false
-  if ((air && id !== 'venus') || vent) particles(scene, shared, id, height, vent)
+  if ((air && id !== 'venus') || (vent && id !== 'io')) particles(scene, shared, id, height, vent)
   if (id === 'io') particles(scene, shared, 'ash', height, false)
-  return (dt, advance, polarTour) => {
-    if (!polarTour) elapsed += dt
-    if (polarTour && !touring && !advance) {
-      elapsed = index = 0
+  return (dt, advance, onTour) => {
+    if (!onTour) elapsed += dt
+    if (onTour && !touring && !advance) {
+      elapsed = 0
+      index = id === 'io' ? 1 : 0
       manual = false
     } else if (advance || elapsed > 24) {
       elapsed = 0
       index = (index + 1) % names.length
       manual = advance
     }
-    touring = polarTour
+    touring = onTour
     const k = 1 - Math.exp(-dt * (manual ? 3.6 : 0.85))
     polar.value += (Number(names[index] === '极光夜') - polar.value) * k
     const density =
@@ -77,6 +81,7 @@ export function weatherCycle(id, scene, shared, sky, height) {
           : names[index] === '蓝霾'
             ? 0.36
             : 0
+    if (id === 'io') shared.eruption.value += ([0.43, 1, 0.13][index] - shared.eruption.value) * k
     state.x += (density - state.x) * k
     state.y += ((daylight[names[index]] ?? 1) - state.y) * k
     const pulse = elapsed % 6.7

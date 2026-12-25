@@ -1,3 +1,4 @@
+import { ioSites, ioSurvey } from './io-caldera.js'
 import { planeCrossing, regions } from './ring-course.js'
 import { ringFlight } from './ring-flight.js'
 import { caches, startSalvage } from './ice-dive.js'
@@ -100,6 +101,10 @@ const recovered = new Set(
 const ringLog = new Set(
   Array.isArray(saved.rings) ? saved.rings.filter((i) => Number.isInteger(i) && regions[i]) : [],
 )
+const ioLog = new Set(
+  Array.isArray(saved.io) ? saved.io.filter((i) => Number.isInteger(i) && ioSites[i]) : [],
+)
+let samplingIo = false
 let rings = null
 let salvage = null
 let paint = paints[saved.paint] ? saved.paint : 0
@@ -120,6 +125,7 @@ function save() {
         collect,
         salvage: [...recovered],
         rings: [...ringLog],
+        io: [...ioLog],
         storms: [...sightings],
         cores: [...cores],
         sunLoops: [...passes],
@@ -260,6 +266,7 @@ function enterRings(entry = null) {
 }
 let orbitHeading
 function depart() {
+  samplingIo = false
   if (rings) {
     rings.dispose()
     rings = null
@@ -389,13 +396,17 @@ function finishPassage(where) {
   } else {
     nearby = surface.update(0, { aspect, yaw, pitch, hover })
     notice(
-      target.id === 'earth'
-        ? hover
-          ? '极地峡湾 · L 极光巡游，V 降落后按 H 冰下寻宝'
-          : '极地峡湾 · H 冰下寻宝，L 极光巡游'
-        : hover
-          ? target.name + ' · E 上升，Q 下降，H 一键俯瞰'
-          : '已着陆 · ' + target.region + '　靠近金色信标寻找遗物',
+      target.id === 'io'
+        ? ioLog.size === ioSites.length
+          ? '洛基火山口 · L 重游，J 查看火山图鉴'
+          : '洛基火山口 · L 火山巡游，飞行中按 F 开启探测'
+        : target.id === 'earth'
+          ? hover
+            ? '极地峡湾 · L 极光巡游，V 降落后按 H 冰下寻宝'
+            : '极地峡湾 · H 冰下寻宝，L 极光巡游'
+          : hover
+            ? target.name + ' · E 上升，Q 下降，H 一键俯瞰'
+            : '已着陆 · ' + target.region + '　靠近金色信标寻找遗物',
     )
   }
   syncScene()
@@ -478,6 +489,14 @@ function action() {
     return
   }
   if (surface) {
+    if (canProbeIo()) {
+      if (ioLog.size === ioSites.length) return panel('journal')
+      samplingIo = !samplingIo
+      scan = samplingIo ? 2.6 : 0
+      notice(samplingIo ? '探测已开 · 飞过目标高度自动记录' : '已停止火山探测')
+      groundHUD()
+      return
+    }
     if (salvage && !nearby.underwater) {
       changeAltitude()
       return
@@ -564,7 +583,14 @@ function toggleTour() {
     targetClearance = null
     $('tour').style.setProperty('--travel', '0%')
     tour = startTour(target.id)
-    notice(plan.title + ' · 移动或拖动视角即可接管')
+    if (target.id === 'io' && nearby.pinned)
+      nearby = surface.update(0, { yaw, pitch, aspect, hover, pin: -1 })
+    notice(
+      plan.title +
+        (target.id === 'io' && !samplingIo && ioLog.size < ioSites.length
+          ? ' · 按 F 开启火山探测'
+          : ' · 移动或拖动视角即可接管'),
+    )
   }
   groundHUD()
 }
@@ -580,6 +606,7 @@ function lift() {
     targetClearance = null
     tour = null
     hover = !hover
+    if (!hover) samplingIo = false
     pitch = bank = 0
     notice(
       nearby.underwater
@@ -635,6 +662,7 @@ function align() {
   salvage = null
   if (!surface || nearby.index < 0 || busy) return
   tour = null
+  samplingIo = false
   if (nearby.pinned) {
     nearby = surface.update(0, { yaw, pitch, aspect, hover, pin: -1 })
     notice('已解除锁定 · 追踪最近遗物')
@@ -875,7 +903,32 @@ function panel(type) {
     for (const [id, [name, note]] of Object.entries(coreNotes)) {
       nuclei.append(observation(id, name, cores.has(id), note, './core-' + id + '.jpg', true))
     }
-    log.after(tracks, hold, arches, gallery, nuclei)
+    const volcano = document.createElement('section')
+    volcano.id = 'ioLog'
+    const here = !!surface && target.id === 'io'
+    const instruction = ioLog.size === ioSites.length ? '已集齐 · L 重游' : 'L 巡游，F 开启探测'
+    volcano.innerHTML = '<p>木卫一火山　' + ioLog.size + ' / 3　·　' + instruction + '</p>'
+    ioSites.forEach(({ name, note }, i) => {
+      const entry = document.createElement('button')
+      const seen = ioLog.has(i)
+      entry.classList.toggle('recorded', seen)
+      entry.innerHTML =
+        (seen ? '<img src="./io-' + i + '.jpg" alt="' + name + '近景">' : '') +
+        '<b>' +
+        name +
+        '</b><span>' +
+        (seen ? note : here ? (tour ? '返回巡游' : '开始巡游') : '尚未探测 · 前往木卫一') +
+        '</span>'
+      entry.onclick = () => {
+        dialog.close()
+        if (here) {
+          if (!tour) toggleTour()
+        } else navigate(byId.io)
+      }
+      volcano.append(entry)
+    })
+    log.after(tracks, hold, arches, gallery, nuclei, volcano)
+    if (here) content.prepend(volcano)
     if (descent && coreNotes[target.id]) content.prepend(nuclei)
     if (rings) content.prepend(tracks)
   } else {
@@ -885,7 +938,7 @@ function panel(type) {
       <div class="option"><label for="quality">渲染精度</label><select id="quality"><option value="auto">自适应</option><option value="high">高清</option><option value="low">流畅</option></select></div>
       <div class="option"><label for="volume">音乐音量</label><input type="range" min="0" max="1" step=".01" id="volume"></div>
       <div class="option"><span>回到太阳起点，保留藏品</span><button id="home">返回起点</button></div>
-      <p>飞行 · W / S 前进和倒退，A / D 转向，方向键调整航向，Shift 加力，空格制动。巡航时按 F 取消。<br>地表 · V 起降，E 爬升，Q 下降，松开保持离地高度。H 切换高低空。T 切换天气或光照，B 对准并锁定遗物，再按解除。地球、火星、月球和木卫二按 L 自动巡游，移动或拖动画面即可接管。地球着陆后在营地按 H 引导入水，水中按 Q 下潜、E 上浮，松开定深。B 对准宝物，F 打捞，V 出水起飞。地球可按 T 切换极光夜、极昼晴空、阵雪和暴风雪。WASD 移动，拖动视角，Shift 奔跑，空格跳跃。F 扫描，在 5 米内按 F 收集，R 返回飞船。<br>触屏 · 左摇杆移动，拖动画面转向，长按双箭头加速。<br>太阳 · L 巡游日珥，穿过弧下自动记录。按住 W 继续下潜，空格保持深度，Q 上浮，E 下潜。<br>快捷键 · P 隐藏或显示界面，M 星图，J 藏品，Esc 暂停或关闭。</p>
+      <p>飞行 · W / S 前进和倒退，A / D 转向，方向键调整航向，Shift 加力，空格制动。巡航时按 F 取消。<br>地表 · V 起降，E 爬升，Q 下降，松开保持离地高度。H 切换高低空。T 切换天气或光照，B 对准并锁定遗物，再按解除。地球、火星、月球、木卫一和木卫二按 L 自动巡游，移动或拖动画面即可接管。木卫一按 L 穿过喷发柱，飞行中按 F 开启火山探测。手动飞行时按 B 可切回遗物追踪。地球着陆后在营地按 H 引导入水，水中按 Q 下潜、E 上浮，松开定深。B 对准宝物，F 打捞，V 出水起飞。地球可按 T 切换极光夜、极昼晴空、阵雪和暴风雪。WASD 移动，拖动视角，Shift 奔跑，空格跳跃。F 扫描，在 5 米内按 F 收集，R 返回飞船。<br>触屏 · 左摇杆移动，拖动画面转向，长按双箭头加速。<br>太阳 · L 巡游日珥，穿过弧下自动记录。按住 W 继续下潜，空格保持深度，Q 上浮，E 下潜。<br>快捷键 · P 隐藏或显示界面，M 星图，J 藏品，Esc 暂停或关闭。</p>
       <p>土星环 · 土星近轨按 V 穿越星环，F 开启探测，在环面上下 18 米内飞过 A 环、卡西尼缝和 B 环可自动记录。L 切换巡游，移动或拖动接管，W/S 进退，A/D 转向，E/Q 升降，H 贴近或俯瞰，T 切换日食，G 飞入大气，R 返轨。</p>
       <p>深部 · W / S 下潜与上浮，左右转向。按住空格保持深度平飞，Q / E 单独升降。升至顶部持续上浮可返航。点击右侧层位自动前往，F 采样，R 返航。<br>巨行星 · L 飞入风暴，靠近中心后自动记录。再按 L 回到云顶，移动或拖动视角可接管。按 B 环绕、穿越和回望星心。进入深层后 L 或左侧按钮也可开启环航。星心与风暴距离为场景米，磁场与深部为模拟成像，J 查看图鉴。</p>
       <p>星体内部采用简化模型，飞船耐压与地层穿透为科幻设定。为便于探索，薄层在航程中会放大，深度按模型换算。藏品与采样保存在本机浏览器中。</p>
@@ -1183,6 +1236,9 @@ function flightHUD() {
     tag.style.top = y + 'px'
   }
 }
+function canProbeIo() {
+  return target.id === 'io' && hover && !nearby.pinned && (!!tour || samplingIo || nearby.distance > 5)
+}
 function groundHUD() {
   $('direct').hidden = false
   label('directText', '地层探针')
@@ -1264,6 +1320,10 @@ function groundHUD() {
               ? '水面浮航'
               : '地表探索',
   )
+  if (nearby.shield > 0.1) {
+    label('mode', '隔热悬浮')
+    label('height', '离熔岩 ' + nearby.shield.toFixed(1) + ' m')
+  }
   if (wet) {
     label('mode', hover ? '自动上浮' : salvage ? '寻宝引导' : scan > 0 ? '声呐扫描' : '冰下潜游')
     label('caption', '地球 · 冰下宝物 ' + recovered.size + ' / ' + caches.length)
@@ -1285,6 +1345,17 @@ function groundHUD() {
     label('en', '')
     label('distance', '')
     button('手动接管', 'focus')
+    return
+  }
+  if (canProbeIo()) {
+    const sample = ioSurvey(nearby, ioLog)
+    label('alignText', '锁定遗物')
+    label('caption', '木卫一 · 火山探测 ' + ioLog.size + ' / 3')
+    label('name', sample ? sample.site.name : '火山图鉴')
+    label('en', '')
+    label('kind', sample ? '离地 ' + sample.site.min + '–' + sample.site.max + ' m' : '观测完成')
+    label('distance', sample?.inside && !samplingIo ? '可探测' : (sample?.guide ?? 'J 查看记录'))
+    button(!sample ? '查看图鉴' : samplingIo ? '停止探测' : '开启探测', 'scan')
     return
   }
   label('caption', target.name + ' · ' + target.region)
@@ -1463,6 +1534,21 @@ function frame(now) {
       scan: scan > 0,
       aspect,
     })
+    if (samplingIo) {
+      const sample = ioSurvey(nearby, ioLog)
+      if (sample?.inside) {
+        ioLog.add(sample.index)
+        save()
+        scan = 1.5
+        const full = ioLog.size === ioSites.length
+        if (full) samplingIo = false
+        notice(
+          '已记录 · ' +
+            sample.site.name +
+            (full ? '　J 查看火山图鉴' : '　' + ioLog.size + ' / ' + ioSites.length),
+        )
+      }
+    }
     if (nearby.canDive && !wasAfloat && !salvage) notice('Q 下潜 · E 上浮 · H ' + salvageTitle())
     if (nearby.clearance === targetClearance) targetClearance = null
     if (landing && !hover && !nearby.descendingToLand)

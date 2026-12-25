@@ -1,3 +1,4 @@
+import { patera } from './io-caldera.js'
 import * as THREE from 'three'
 const { lerp: mix, smoothstep: smooth } = THREE.MathUtils
 
@@ -148,6 +149,7 @@ export function landform(seed, ice, desert, seaLevel, id) {
   function height(x, z, coarse = false) {
     const n = (s) => noise(x / s + seed, z / s - seed) - 0.5
     const r = Math.sqrt(x * x + z * z)
+    if (id === 'io' && (r >= 108 || -z >= 82)) return patera(x, z, n)
     if (id === 'earth' && (r >= 107 || -z >= 73)) return fjord(x, -z, n)
     // The 10 m horizon samples omit grain and small ripples.
     if (coarse && feature) return smooth(r, 69, 98) * feature(x, z, n)
@@ -184,6 +186,10 @@ export function landform(seed, ice, desert, seaLevel, id) {
       h += 0.8 - 5.9 * bay * (1 - cape) * (1 - smooth(r, 78, 125))
     }
     if (seaLevel > -999) h -= smooth(r, 90, 163) * (id === 'earth' ? 10 : 16)
+    if (id === 'io') {
+      const weight = Math.max(smooth(r, 77, 108), smooth(-z, 35, 82))
+      return weight ? mix(h, patera(x, z, n), weight) : h
+    }
     if (id === 'earth') {
       const weight = Math.max(smooth(r, 74, 107), smooth(-z, 34, 73))
       return weight ? mix(h, fjord(x, -z, n), weight) : h

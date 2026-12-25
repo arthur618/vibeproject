@@ -481,17 +481,17 @@
   border-color: #ffcd82;
   color: #ffdb9b;
 }
-:is(#coreLog, #stormLog, #solarLog, #salvageLog, #ringLog) {
+:is(#ioLog, #coreLog, #stormLog, #solarLog, #salvageLog, #ringLog) {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
   margin-bottom: 18px;
 }
-:is(#coreLog, #stormLog, #solarLog, #salvageLog, #ringLog) p {
+:is(#ioLog, #coreLog, #stormLog, #solarLog, #salvageLog, #ringLog) p {
   grid-column: 1/-1;
   margin: 0 0 5px;
 }
-:is(#coreLog, #stormLog, #solarLog, #salvageLog, #ringLog) button {
+:is(#ioLog, #coreLog, #stormLog, #solarLog, #salvageLog, #ringLog) button {
   min-width: 0;
   height: auto;
   min-height: 68px;
@@ -501,16 +501,16 @@
   text-align: left;
   justify-content: stretch;
 }
-:is(#coreLog, #stormLog, #solarLog, #salvageLog, #ringLog) b {
+:is(#ioLog, #coreLog, #stormLog, #solarLog, #salvageLog, #ringLog) b {
   font-size: 14px;
   font-weight: 500;
 }
-:is(#coreLog, #stormLog, #solarLog, #salvageLog, #ringLog) span {
+:is(#ioLog, #coreLog, #stormLog, #solarLog, #salvageLog, #ringLog) span {
   color: #c1d7eb;
   font-size: 12px;
   line-height: 1.6;
 }
-:is(#coreLog, #stormLog, #solarLog, #salvageLog, #ringLog) .recorded b,
+:is(#ioLog, #coreLog, #stormLog, #solarLog, #salvageLog, #ringLog) .recorded b,
 #storm.recorded:not(.guided) {
   color: #ffdc9b;
 }
@@ -533,7 +533,7 @@
   }
 }
 @media (max-width: 560px) {
-  :is(#coreLog, #stormLog, #solarLog, #salvageLog, #ringLog) {
+  :is(#ioLog, #coreLog, #stormLog, #solarLog, #salvageLog, #ringLog) {
     grid-template-columns: 1fr;
   }
 }
@@ -552,7 +552,7 @@
     position: static;
   }
 }
-:is(#coreLog, #stormLog, #solarLog, #salvageLog, #ringLog) img {
+:is(#ioLog, #coreLog, #stormLog, #solarLog, #salvageLog, #ringLog) img {
   width: 100%;
   aspect-ratio: 2.1;
   object-fit: cover;

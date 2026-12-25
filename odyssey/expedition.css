@@ -371,3 +371,11 @@
 .rings #notice {
   bottom: 11%;
 }
+
+/* Leave room below the logo for the extra tour control on short desktops. */
+@media (min-width: 851px) and (min-height: 591px) and (max-height: 764px) and (pointer: fine) {
+  .ground:not(.rings) #target:has(#tour:not([hidden])) {
+    top: 87px;
+    transform: none;
+  }
+}
