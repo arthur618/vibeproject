@@ -40,48 +40,63 @@ export function notice(msg) {
   $('notice').classList.add('show')
   timer = setTimeout(() => $('notice').classList.remove('show'), 2700)
 }
-export function tips(ground, deep = false, swimming = false, rings = false, probing = false) {
+export function tips(
+  ground,
+  deep = false,
+  swimming = false,
+  rings = false,
+  probing = false,
+  crossing = false,
+) {
   const key = (s) => '<kbd>' + s + '</kbd>'
   $('tips').innerHTML = (
-    rings
+    crossing
       ? [
-          [key('WS'), '进退'],
-          [key('AD'), '转向'],
-          [key('E') + key('Q'), '升降'],
-          [key('Shift'), '加力'],
-          [key('F'), '环带探测'],
+          [key('AD') + key('QE'), '横移'],
+          [key('L'), '悬停'],
+          [key('V'), '折返'],
+          [key('H'), '跳过'],
+          [key('F'), '<span id="surfaceTip">冰芯采样</span>'],
         ]
-      : deep
+      : rings
         ? [
-            [key('W') + key('S'), '下潜 / 上浮'],
-            [key('A') + key('D'), '转向'],
+            [key('WS'), '进退'],
+            [key('AD'), '转向'],
+            [key('E') + key('Q'), '升降'],
             [key('Shift'), '加力'],
-            [key('Space'), '平飞'],
-            [key('F'), '<span id="deepTip">采样</span>'],
+            [key('F'), '环带探测'],
           ]
-        : swimming
+        : deep
           ? [
-              [key('WASD'), '潜游'],
-              [key('Q') + key('E'), '下潜 / 上浮'],
-              [key('Shift'), '加速'],
-              [key('H'), '寻宝引导'],
-              [key('F'), '扫描 / 打捞'],
+              [key('W') + key('S'), '下潜 / 上浮'],
+              [key('A') + key('D'), '转向'],
+              [key('Shift'), '加力'],
+              [key('Space'), '平飞'],
+              [key('F'), '<span id="deepTip">采样</span>'],
             ]
-          : ground
+          : swimming
             ? [
-                [key('WASD'), '移动'],
-                [icon('drag'), '拖动视角'],
+                [key('WASD'), '潜游'],
+                [key('Q') + key('E'), '下潜 / 上浮'],
                 [key('Shift'), '加速'],
-                [key('V'), probing ? '收回' : '起降'],
-                [key('F'), '<span id="surfaceTip">扫描 / 收集</span>'],
+                [key('H'), '寻宝引导'],
+                [key('F'), '扫描 / 打捞'],
               ]
-            : [
-                [key('W') + key('S'), '进退'],
-                [key('A') + key('D'), '转向'],
-                [icon('drag'), '拖动视角'],
-                [key('Shift'), '加力'],
-                [key('Space'), '制动'],
-              ]
+            : ground
+              ? [
+                  [key('WASD'), '移动'],
+                  [icon('drag'), '拖动视角'],
+                  [key('Shift'), '加速'],
+                  [key('V'), probing ? '收回' : '起降'],
+                  [key('F'), '<span id="surfaceTip">扫描 / 收集</span>'],
+                ]
+              : [
+                  [key('W') + key('S'), '进退'],
+                  [key('A') + key('D'), '转向'],
+                  [icon('drag'), '拖动视角'],
+                  [key('Shift'), '加力'],
+                  [key('Space'), '制动'],
+                ]
   )
     .map(([k, v]) => '<span>' + k + ' ' + v + '</span>')
     .join('')

@@ -1,3 +1,5 @@
+import { iceCrossing, cores as iceSamples } from './ice-crossing.js'
+import { iceHUD } from './ice-hud.js'
 import { createOcean, vents } from './europa-ocean.js'
 import { showers } from './diamond-flight.js'
 import { strikes } from './lunar-impact.js'
@@ -127,7 +129,11 @@ const winds = new Set(
 const ventLog = new Set(
   Array.isArray(saved.vents) ? saved.vents.filter((i) => Number.isInteger(i) && vents[i]) : [],
 )
-let ocean = null,
+const iceLog = new Set(
+  Array.isArray(saved.iceCores) ? saved.iceCores.filter((i) => Number.isInteger(i) && iceSamples[i]) : [],
+)
+let crossing = null,
+  ocean = null,
   iceFlight = null
 const diamonds = new Set(
   Array.isArray(saved.diamonds) ? saved.diamonds.filter((i) => Number.isInteger(i) && showers[i]) : [],
@@ -173,6 +179,7 @@ function save() {
         lunar: [...lunarLog],
         diamonds: [...diamonds],
         vents: [...ventLog],
+        iceCores: [...iceLog],
         venus: survey.coverage.flatMap((v, i) => (v === 1 ? [i] : [])),
         plumes: [...plumeLog],
         storms: [...sightings],
@@ -378,7 +385,7 @@ function syncScene() {
   document.body.classList.toggle('pluto', !!surface && target.id === 'pluto')
   if (rings) document.body.classList.add('hovering')
   document.body.classList.toggle('deep', !!descent)
-  tips(!!surface, !!descent, false, !!rings, !!ocean)
+  tips(!!surface, !!descent, false, !!rings, !!ocean, !!crossing)
   $('tags').hidden = !!surface || !!descent || !!rings
   $('entry').style.opacity = 0
   lastHud = -1000
@@ -413,22 +420,46 @@ function canLaunch() {
   return target.id === 'europa' && hover && !nearby.pinned && (tour || nearby.distance > 5)
 }
 function deployOcean(id) {
-  transitions(() => {
-    iceFlight = { yaw, pitch, nearby }
-    ocean = createOcean(ventLog)
-    tour = targetClearance = null
-    yaw = bank = scan = 0
-    pitch = -0.15
-    if (id !== undefined) tour = ocean.course(id)
+  iceFlight = { yaw, pitch, nearby }
+  ocean = createOcean(ventLog)
+  yaw = bank = scan = 0
+  pitch = -0.15
+  nearby = ocean.update(0, { aspect, yaw, pitch })
+  startCrossing(false, id)
+}
+function startCrossing(returning, id) {
+  keys.clear()
+  tour = targetClearance = null
+  weatherCycle = false
+  crossing = iceCrossing(iceLog, returning)
+  crossing.vent = id
+  syncScene()
+  notice(iceLog.size === 3 ? '冰芯已集齐 · 可直达出口' : '导引已开启 · 进入光环前点冰芯采样')
+}
+function finishCrossing() {
+  const { dir, vent } = crossing
+  crossing.dispose()
+  crossing = null
+  bank = 0
+  if (dir < 0) {
+    recallOcean()
+    notice('已收回潜航器 · 返回冰原上空')
+  } else {
+    if (vent !== undefined) tour = ocean.course(vent)
     nearby = ocean.update(0, { aspect, yaw, pitch, touring: !!tour })
     notice(
-      matchMedia('(pointer: coarse)').matches
-        ? '模拟冰下海洋 · 点寻访热泉，靠近后采样'
-        : '模拟冰下海洋 · L 寻访热泉，H 声呐，T 热成像',
+      tour
+        ? '寻访热泉 · ' + vents[vent].name
+        : matchMedia('(pointer: coarse)').matches
+          ? '模拟冰下海洋 · 点寻访热泉，靠近后采样'
+          : '模拟冰下海洋 · L 寻访热泉，H 声呐，T 热成像',
     )
-  })
+  }
+  syncScene()
 }
 function recallOcean() {
+  crossing?.dispose()
+  crossing = null
   ocean.dispose()
   ocean = null
   ;({ yaw, pitch, nearby } = iceFlight)
@@ -748,6 +779,27 @@ function action() {
     return
   }
   if (surface) {
+    if (crossing) {
+      const sample = crossing.sample()
+      if (sample) {
+        save()
+        notice(
+          '冰芯已封存 · ' +
+            sample.name +
+            '　' +
+            iceLog.size +
+            ' / 3' +
+            (crossing.paused ? '　点继续穿冰' : ''),
+        )
+      } else if (iceLog.size === 3) return panel('journal')
+      else {
+        if (crossing.index === -1) crossing.reverse()
+        crossing.guide = true
+        notice('自动对准 · 32 m 内采样')
+      }
+      groundHUD()
+      return
+    }
     if (ocean) {
       if (ventLog.size === vents.length) return panel('journal')
       const sample = ocean.sample()
@@ -900,6 +952,11 @@ function directionText(a = nearby.bearing) {
     : (a < 0 ? '← 左转 ' : '右转 → ') + Math.round((Math.abs(a) * 180) / PI) + '°'
 }
 function toggleTour() {
+  if (crossing && !busy && !dialog.open) {
+    crossing.paused = !crossing.paused
+    groundHUD()
+    return
+  }
   if (nearEarth() && !busy && !dialog.open) {
     if (solarCourse) {
       solarCourse = null
@@ -1000,11 +1057,12 @@ function lift() {
   observing = false
   salvage = null
   if (busy || warp || descent || rings) return
-  if (ocean)
-    return transitions(() => {
-      recallOcean()
-      notice('已收回潜航器 · 返回冰原上空')
-    })
+  if (crossing) {
+    crossing.reverse()
+    groundHUD()
+    return
+  }
+  if (ocean) return startCrossing(true)
   if (!surface && target.id === 'saturn' && inOrbit()) {
     enterRings()
     return
@@ -1054,6 +1112,7 @@ function changeAltitude() {
     return
   }
   if (!surface || busy || dialog.open) return
+  if (crossing) return finishCrossing()
   if (ocean) {
     ocean.sonar()
     notice('声呐脉冲 · ' + vents[nearby.index].name + '　' + Math.round(nearby.distance) + ' m')
@@ -1074,6 +1133,12 @@ function changeAltitude() {
 }
 $('summit').onclick = changeAltitude
 function align() {
+  if (crossing && !busy) {
+    crossing.stopAt = null
+    crossing.guide = !crossing.guide
+    groundHUD()
+    return
+  }
   observing = false
   salvage = null
   if (!surface || nearby.index < 0 || busy) return
@@ -1489,7 +1554,13 @@ function panel(type) {
         dialog.close()
         if (!atEuropa) navigate(byId.europa, 'hover')
         else if (!seen && !busy) {
-          if (ocean) {
+          if (crossing) {
+            if (crossing.dir < 0) crossing.reverse()
+            crossing.paused = false
+            crossing.stopAt = null
+            crossing.vent = i
+            notice('穿冰后寻访 · ' + name)
+          } else if (ocean) {
             tour = ocean.course(i)
             nearby = ocean.update(0, { aspect, yaw, pitch, touring: true })
             notice('寻访热泉 · ' + name)
@@ -1501,6 +1572,43 @@ function panel(type) {
     })
     if (atEuropa) content.prepend(springs)
     else hold.after(springs)
+    const iceGallery = document.createElement('section')
+    iceGallery.id = 'iceLog'
+    iceGallery.innerHTML =
+      '<p>木卫二 · 模拟冰芯　' + iceLog.size + ' / 3　·　穿冰途中自动对准，32 米内采样</p>'
+    iceSamples.forEach(({ name, note }, i) => {
+      const seen = iceLog.has(i)
+      const entry = observation('europa', name, seen, note, './ice-core-' + i + '.jpg', true)
+      entry.title = !atEuropa
+        ? '前往木卫二低空'
+        : seen
+          ? '继续探索'
+          : crossing
+            ? '导引至冰芯'
+            : ocean
+              ? '穿冰上浮'
+              : hover
+                ? '穿冰下潜'
+                : '低空起飞'
+      if (!seen) entry.querySelector('span').textContent = entry.title
+      entry.onclick = () => {
+        dialog.close()
+        if (!atEuropa) return navigate(byId.europa, 'hover')
+        if (seen || busy) return
+        if (!crossing) {
+          if (ocean) startCrossing(true)
+          else if (hover) deployOcean()
+          else return lift()
+        }
+        crossing.vent = undefined
+        crossing.locate(i)
+        notice('抵达后自动悬停 · ' + name)
+        groundHUD()
+      }
+      iceGallery.append(entry)
+    })
+    if (crossing) springs.before(iceGallery)
+    else springs.after(iceGallery)
     if (rings) content.prepend(tracks)
   } else {
     content.innerHTML = `
@@ -1593,6 +1701,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyT' && surface) weatherCycle = true
   if (/^Digit[1-5]$/.test(e.code)) visit(Number(e.code.at(-1)) - 1)
   if (e.code === 'KeyB') nearSun() || nearEarth() ? toggleBand() : descent ? descent.toggleCore() : align()
+  if (e.code === 'Space' && crossing) toggleTour()
   if (e.code === 'Space' && solarCourse) pauseSun()
   if (e.code === 'KeyF') action()
   if (e.code === 'KeyR') returnToOrbit()
@@ -1608,6 +1717,7 @@ addEventListener('blur', () => {
 })
 function steer(dx, dy) {
   if (warp || busy) return
+  if (crossing) return crossing.move(dx * 0.028, -dy * 0.028)
   solarCourse = null
   tour = null
   observing = false
@@ -1662,7 +1772,10 @@ function spaceScale() {
 function drawCraft(speed, throttle, boost, { status, transit, walk = 0 } = {}) {
   const orbit = !surface && !rings && !descent
   let metric, value
-  if (transit) {
+  if (crossing) {
+    metric = '穿冰'
+    value = Math.round(crossing.progress * 100) + '%'
+  } else if (transit) {
     metric = transit.down ? '进场' : '返航'
     value = Math.round((transit.down ? transit.p : 1 - transit.p) * 100) + '%'
   } else if (view.mode === 1) {
@@ -2022,6 +2135,7 @@ function groundHUD() {
               ? '水面浮航'
               : '地表探索',
   )
+  if (crossing) return iceHUD(crossing, iceLog)
   if (target.id === 'europa') {
     label(
       'surfaceTip',
@@ -2299,8 +2413,8 @@ function frame(now) {
   const forward = clamp(down('KeyW') - down('KeyS') + stickY, -1, 1)
   const right = clamp(down('KeyD') - down('KeyA') + stickX, -1, 1)
   const boost = !!(down('ShiftLeft') || down('ShiftRight'))
-  yaw += dt * (down('ArrowRight') - down('ArrowLeft')) * 1.45
-  pitch = clamp(pitch + dt * (down('ArrowUp') - down('ArrowDown')) * 1.15, -1.52, 1.52)
+  if (!crossing) yaw += dt * (down('ArrowRight') - down('ArrowLeft')) * 1.45
+  if (!crossing) pitch = clamp(pitch + dt * (down('ArrowUp') - down('ArrowDown')) * 1.15, -1.52, 1.52)
   adaptiveResolution(
     now,
     dt,
@@ -2310,6 +2424,7 @@ function frame(now) {
           (solarCourse && !solarCourse.paused) ||
           tour ||
           rings ||
+          crossing ||
           salvage ||
           view.dragging ||
           forward ||
@@ -2321,6 +2436,30 @@ function frame(now) {
   if (passage) {
     const result = passage.update(Math.min(realDt, 0.18), aspect, boost)
     if (result) finishPassage(result)
+    return
+  }
+  if (crossing) {
+    if (weatherCycle) crossing.slow = !crossing.slow
+    weatherCycle = false
+    crossing.update(clamp(realDt, 0, 0.15), {
+      aspect,
+      right: right + down('ArrowRight') - down('ArrowLeft'),
+      forward,
+      boost,
+      vertical: down('KeyE') - down('KeyQ') + down('ArrowUp') - down('ArrowDown'),
+    })
+    bank = crossing.bank
+    view.apply(crossing.camera)
+    crossing.render(renderer, surface, ocean)
+    const speed = crossing.speed
+    ocean.craft.update(dt, speed, bank, aspect, elapsed)
+    drawCraft(speed, speed / 58, boost)
+    if (refreshInstruments) {
+      lastHud = now
+      groundHUD()
+      instruments(crossing.dir === 1 ? 0 : Math.PI, speed, 58, true)
+    }
+    if (crossing.done && !busy) finishCrossing()
     return
   }
   let speed
