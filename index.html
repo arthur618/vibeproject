@@ -109,8 +109,18 @@
     }
     .card-starwood p { max-width: 60%; color: #e3f5fa; }
     .card-starwood .pill { background: #053244cf; }
+    .card-honeyguard {
+      grid-column: 1 / -1;
+      --accent: #ffe085;
+      --glow: rgba(250, 191, 61, .12);
+      background: linear-gradient(95deg, #102e25 5%, #103524ed 44%, #12362105 86%),
+        url("./honeyguard/assets/meadow.webp") center 32% / cover;
+    }
+    .card-honeyguard p { max-width: 59%; color: #f8f7df; }
+    .card-honeyguard .pill { background: #152f24df; }
     @media (max-width: 680px) {
       .card-starwood p { max-width: 80%; text-shadow: 0 1px 4px #05222f; }
+      .card-honeyguard p { max-width: 80%; text-shadow: 0 1px 4px #102115; }
     }
     .top {
       display: flex;
@@ -241,6 +251,18 @@
           <p>和小狐狸阿栗一起踩蘑菇、乘风飞过六片天空岛，解开宝箱，送迷路的飞星回家。支持键盘和触屏操作，自动保存进度。</p>
         </div>
         <span class="cta">出发去星岛 →</span>
+      </a>
+
+      <a class="card card-honeyguard" href="./honeyguard/">
+        <div>
+          <div class="top">
+            <span class="pill">07 · HONEYGUARD</span>
+            <span class="pill">森林塔防</span>
+          </div>
+          <h2>Honeyguard · 蜂巢保卫战</h2>
+          <p>在弯道架弩，等怪物聚成一团，再用冰冻和火雨打出连击。守住三片森林的 30 波进攻，带着蜂后赐福迎战巨菇王，通关后还能继续挑战无尽模式。</p>
+        </div>
+        <span class="cta">出发守卫蜂巢 →</span>
       </a>
     </section>
 
