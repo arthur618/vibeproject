@@ -14,6 +14,10 @@ The game uses recompressed JPEGs. Earth’s day and cloud maps were composited t
 - `uranus.jpg` [Source image](https://commons.wikimedia.org/wiki/File:Solarsystemscope_texture_2k_uranus.jpg)
 - `neptune.jpg` [Source image](https://commons.wikimedia.org/wiki/File:Solarsystemscope_texture_2k_neptune.jpg)
 
+## Earth at orbital distances
+
+Solar System Scope’s [day](https://commons.wikimedia.org/wiki/File:Solarsystemscope_texture_8k_earth_daymap.jpg), [cloud](https://commons.wikimedia.org/wiki/File:Solarsystemscope_texture_8k_earth_clouds.jpg) and [night](https://commons.wikimedia.org/wiki/File:Solarsystemscope_texture_8k_earth_nightmap.jpg) textures are licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Odyssey resizes these maps to 4,096 × 2,048 JPEGs, stores the red channel of the cloud and night maps as intensity, and shades them in real time. Cloud movement, atmospheric lighting and the colour and brightness of city lights are artistic approximations.
+
 ## Spacecraft mosaics
 
 These maps were resized and converted to sRGB JPEGs. The JPL Solar System Simulator textures follow the [JPL Image Use Policy](https://www.jpl.nasa.gov/jpl-image-use-policy/). The NASA mission mosaics are published for reuse under the [NASA Images and Media Usage Guidelines](https://www.nasa.gov/nasa-brand-center/images-and-media/).

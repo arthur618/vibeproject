@@ -1,3 +1,4 @@
+import { createEarth } from './earth-globe.js'
 import { createSun } from './solar.js'
 import * as T from 'three'
 
@@ -106,22 +107,24 @@ function rings() {
 }
 const sphere = new T.SphereGeometry(1, 128, 80)
 const small = new T.SphereGeometry(1, 32, 20)
+const nearEarth = new T.SphereGeometry(1, 256, 160)
 export function planetDetail(w, d) {
   if (w.id === 'sun') return
   w.mesh.visible = d < 1800 * w.r
-  const geo = d > 16 * w.r ? small : sphere
+  const geo = d > 16 * w.r ? small : w.id === 'earth' && d < 3 * w.r ? nearEarth : sphere
   w.mesh.children[0].geometry = geo
   if (w.mesh.children.length > 1) w.mesh.children.at(-1).geometry = geo
 }
 export function createPlanet(w) {
   if (w.id === 'sun') return createSun()
+  if (w.id === 'earth') return createEarth(sphere, loader, byId.sun.pos.clone().sub(w.pos).normalize())
   const root = new T.Group()
   const uniforms = {
     tint: { value: new T.Color(w.color).convertLinearToSRGB() },
     ready: { value: false },
     albedo: { value: null },
     saturn: { value: w.id === 'saturn' },
-    air: { value: w.type.includes('巨') ? 0.7 : ['earth', 'titan', 'venus'].includes(w.id) ? 1 : 0.16 },
+    air: { value: w.type.includes('巨') ? 0.7 : ['titan', 'venus'].includes(w.id) ? 1 : 0.16 },
   }
   loader.load('./assets/planets/' + w.id + '.jpg', (tex) => {
     tex.anisotropy = 4
@@ -132,7 +135,7 @@ export function createPlanet(w) {
     sphere,
     new T.ShaderMaterial({ vertexShader: vert, fragmentShader: frag, uniforms }),
   )
-  globe.rotation.y = w.id === 'earth' ? -2.1 : 0.5
+  globe.rotation.y = 0.5
   root.add(globe)
   root.rotation.z = w.id === 'uranus' ? 1.52 : 0.18
   if (w.id === 'saturn') {

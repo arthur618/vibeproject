@@ -1,3 +1,5 @@
+import { earthOrbit, earthHome, earthStops } from './earth-orbit.js'
+import { earthWeather } from './earth-weather.js'
 import { eclipseStages } from './pluto-sky.js'
 import { lightAlbum } from './light-album.js'
 import { radarFix, radarSurvey, radarChart, bearings } from './venus-radar.js'
@@ -235,7 +237,27 @@ function resize() {
 }
 resize()
 addEventListener('resize', resize)
+const earth = byId.earth
 const sun = byId.sun
+const orbitalWeather = earthWeather(space, earth, sun)
+let magnetic = false
+function nearEarth() {
+  return !warp && !surface && !descent && !rings && target === earth && inOrbit()
+}
+const stopBar = $('orbitStops')
+const stopKeys = earthStops.map(([name], i) => {
+  const node = document.createElement('button')
+  node.textContent = name
+  node.title = '飞往' + name + '并悬停 · ' + (i + 1)
+  node.onclick = () => visit(i)
+  stopBar.append(node)
+  return node
+})
+function visit(i) {
+  if (!nearEarth() || busy || dialog.open || !solarCourse?.earth) return
+  solarCourse.visit(i)
+  flightHUD()
+}
 const disk = sun.mesh.children[0]
 const corona = sun.mesh.userData
 const eruption = ejecta(disk, corona.regions[2], corona.euv)
@@ -248,6 +270,8 @@ function nearSun() {
   return !warp && !surface && !descent && !rings && target === sun && inOrbit()
 }
 function releaseSun() {
+  stopBar.hidden = true
+  magnetic = false
   solarCourse = null
   falseColor = false
   orbitRoll = 0
@@ -255,13 +279,21 @@ function releaseSun() {
   $('helioscope').hidden = true
 }
 function toggleBand() {
-  if (busy || dialog.open || !nearSun()) return
+  if (busy || dialog.open) return
+  if (nearEarth()) {
+    magnetic = !magnetic
+    notice(magnetic ? '磁暴增强 · 极光带向低纬扩展' : '恢复常态极光')
+    flightHUD()
+    return
+  }
+  if (!nearSun()) return
   falseColor = !falseColor
   flightHUD()
 }
 function pauseSun() {
   if (!solarCourse || busy || dialog.open) return
-  solarCourse.paused = !solarCourse.paused
+  if (solarCourse.earth) solarCourse.hold()
+  else solarCourse.paused = !solarCourse.paused
   flightHUD()
 }
 $('solarTour').onclick = toggleTour
@@ -271,6 +303,10 @@ $('band').onclick = toggleBand
 // Fit the prominences on a portrait screen without pulling the ship
 // outside the approach zone. Fade back to normal as it nears the limb.
 function solarFov() {
+  if (target === earth && aspect < 0.91 && !warp) {
+    const r = camera.position.distanceTo(earth.pos) / earth.r
+    return 55 + clamp((0.91 - aspect) * 68, 0, 32) * T.MathUtils.smoothstep(r, 1.24, 2.75)
+  }
   if (aspect >= 0.85 || target !== sun) return 55
   const fit = clamp((2 * Math.atan(0.305 / aspect) * 180) / PI, 55, 83)
   return 55 + (fit - 55) * T.MathUtils.smoothstep(camera.position.distanceTo(sun.pos) / sun.r, 1.3, 2.8)
@@ -319,6 +355,7 @@ function transitions(change) {
 
 function syncScene() {
   view.reset()
+  if (surface || rings || descent) stopBar.hidden = true
   document.body.classList.toggle('ground', !!surface || !!rings)
   document.body.classList.toggle('rings', !!rings)
   document.body.classList.toggle('pluto', !!surface && target.id === 'pluto')
@@ -380,10 +417,12 @@ function depart() {
   velocity = bank = scan = 0
   yaw = orbitHeading.yaw
   pitch = orbitHeading.pitch
+  orbitRoll = orbitHeading.roll ?? 0
   // Reappear safely outside the cloud tops after a manual fly-through.
   if (camera.position.distanceTo(target.pos) < 1.65 * target.r) {
     camera.position.copy(orbitPosition(target))
-    yaw = pitch = 0
+    yaw = pitch = orbitRoll = 0
+    if (target === earth) ({ yaw, pitch } = homeAngles())
   }
 }
 function dive() {
@@ -480,14 +519,19 @@ function beginPassage(ascending) {
   initial.zoom = surface.camera.zoom = 1
   initial.updateProjectionMatrix()
   surface.camera.updateProjectionMatrix()
-  initial.rotation.set(orbitHeading.pitch, -orbitHeading.yaw, 0, 'YXZ')
+  initial.rotation.set(orbitHeading.pitch, -orbitHeading.yaw, orbitHeading.roll ?? 0, 'YXZ')
   if (ascending && initial.position.distanceTo(target.pos) < 1.65 * target.r) {
     initial.position.copy(orbitPosition(target))
     initial.rotation.set(0, 0, 0)
+    if (target === earth) {
+      const a = homeAngles()
+      initial.rotation.set(a.pitch, -a.yaw, 0, 'YXZ')
+    }
   }
   planetDetail(target, 0)
   passage = createPassage({
     body: target,
+    orbitalWeather,
     ascending,
     initial,
     hover,
@@ -549,7 +593,8 @@ function finishPassage(where) {
 }
 function land(airborne = false) {
   if (busy) return
-  orbitHeading = { yaw, pitch }
+  orbitHeading = { yaw, pitch, roll: orbitRoll }
+  releaseSun()
   const parent = target.parent || { earth: 'moon', mars: 'phobos' }[target.id]
   if (parent) planetDetail(byId[parent], 0)
   const backdrop = parent ? byId[parent].mesh.clone() : null
@@ -576,7 +621,12 @@ function navigate(w, explore = false) {
   }
   startWarp(w, explore)
 }
+function homeAngles() {
+  const n = earthHome().normalize()
+  return { yaw: Math.atan2(-n.x, n.z), pitch: -Math.asin(n.y) }
+}
 function orbitPosition(w) {
+  if (w === earth) return earthHome().multiplyScalar(w.r).add(w.pos)
   return w.pos
     .clone()
     .addScaledVector(V(-Math.min(0.22, aspect * 0.16), -0.113, 1), w.r * (w.region ? 2.88 : 3.14))
@@ -596,8 +646,13 @@ function startWarp(w, explore) {
     yaw: yaw % (PI * 2),
     pitch,
   }
-  if (warp.yaw > PI) warp.yaw -= 2 * PI
-  if (warp.yaw < -PI) warp.yaw += 2 * PI
+  if (w === earth) {
+    const a = homeAngles()
+    warp.endYaw = a.yaw
+    warp.endPitch = a.pitch
+  }
+  const endYaw = warp.endYaw ?? 0
+  warp.yaw = endYaw + Math.atan2(Math.sin(warp.yaw - endYaw), Math.cos(warp.yaw - endYaw))
   velocity = 0
 }
 function inOrbit() {
@@ -748,6 +803,20 @@ function directionText(a = nearby.bearing) {
     : (a < 0 ? '← 左转 ' : '右转 → ') + Math.round((Math.abs(a) * 180) / PI) + '°'
 }
 function toggleTour() {
+  if (nearEarth() && !busy && !dialog.open) {
+    if (solarCourse) {
+      solarCourse = null
+      notice('已切回自由飞行')
+    } else {
+      velocity = 0
+      const offset = camera.position.clone().sub(earth.pos).divideScalar(earth.r)
+      solarCourse = earthOrbit(offset, yaw, pitch, orbitRoll)
+      view.reset()
+      notice('环地飞行 · 选择下方观景点可前往悬停')
+    }
+    flightHUD()
+    return
+  }
   if (nearSun() && !busy && !dialog.open) {
     if (solarCourse) {
       solarCourse = null
@@ -1306,7 +1375,8 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyT' && descent) descent.slowStorm()
   if (e.code === 'KeyT' && rings) rings.course.light()
   if (e.code === 'KeyT' && surface) weatherCycle = true
-  if (e.code === 'KeyB') nearSun() ? toggleBand() : descent ? descent.toggleCore() : align()
+  if (/^Digit[1-5]$/.test(e.code)) visit(Number(e.code.at(-1)) - 1)
+  if (e.code === 'KeyB') nearSun() || nearEarth() ? toggleBand() : descent ? descent.toggleCore() : align()
   if (e.code === 'Space' && solarCourse) pauseSun()
   if (e.code === 'KeyF') action()
   if (e.code === 'KeyR') returnToOrbit()
@@ -1368,6 +1438,7 @@ for (const [id, key] of [
 let refreshInstruments = true
 // Near the Sun use the same local scale as the altitude readout.
 function spaceScale() {
+  if (nearEarth()) return profiles.earth.radius / earth.r
   if (target !== sun || warp) return 600
   const gap = camera.position.distanceTo(sun.pos) / sun.r
   return T.MathUtils.lerp(profiles.sun.radius / sun.r, 600, T.MathUtils.smoothstep(gap, 5, 9))
@@ -1412,20 +1483,20 @@ function fly(dt, forward, right, boost, travelTime) {
   }
   // Advance in the same rotating frame used by the photosphere. Holding
   // position arrests orbital motion, while the fine plasma keeps moving.
-  if (!solarCourse?.paused) disk.rotation.y += dt * 0.012
+  if (!solarCourse?.paused || solarCourse.earth) disk.rotation.y += dt * 0.012
   if (solarCourse) {
     const leg = solarCourse.update(dt, disk.rotation.y, boost)
     solarCourse.leg = leg
     scratch.copy(camera.position)
-    camera.position.copy(sun.pos).addScaledVector(leg.pos, sun.r)
+    camera.position.copy(target.pos).addScaledVector(leg.pos, target.r)
     speed = scratch.distanceTo(camera.position) / Math.max(0.00001, dt)
     yaw = leg.yaw
     pitch = leg.pitch
     orbitRoll = leg.roll
-    burstAge = leg.time - 4.6
+    if (!solarCourse.earth) burstAge = leg.time - 4.6
     if (leg.done) {
       solarCourse = null
-      notice('环航完成 · 可飞入太阳')
+      notice(target === earth ? '环地飞行完成 · 可着陆或进入低空' : '环航完成 · 可飞入太阳')
     }
   } else if (warp) {
     const t = Math.min(1, (warp.elapsed += travelTime) / warp.duration)
@@ -1510,6 +1581,7 @@ function fly(dt, forward, right, boost, travelTime) {
     if (burstAge > 12) burstAge = -7
   }
   if (!nearSun()) falseColor = false
+  if (!nearEarth()) magnetic = false
   corona.euv.value = damp(corona.euv.value, Number(falseColor), 6.9, dt)
   corona.flare = eruption(dt, burstAge, camera.position.distanceTo(sun.pos) < sun.r * 18)
   for (const w of worlds) {
@@ -1526,7 +1598,8 @@ function fly(dt, forward, right, boost, travelTime) {
       target = w
     w.mesh.userData.advance?.(dt, d / w.r)
     planetDetail(w, d / view.zoom)
-    if (w !== sun) w.mesh.children[0].rotation.y += dt * 0.012
+    if (w !== sun && !(w === earth && solarCourse?.earth && solarCourse.paused))
+      w.mesh.children[0].rotation.y += dt * 0.012
   }
   if (camera.position.length() > 34000) camera.position.setLength(34000)
   const fov = damp(camera.fov, solarFov() + (warp ? 14 : boost && forward ? 7 : 0), 5, dt)
@@ -1555,6 +1628,7 @@ function fly(dt, forward, right, boost, travelTime) {
     : target === sun
       ? clamp((1.09 - reach) * 2.9, 0, 0.22)
       : clamp((1.46 - reach) * 1.86, 0, 0.84)
+  orbitalWeather(dt, camera, magnetic)
   renderer.render(space, camera)
   drawCraft(speed, throttle, !!warp || (boost && !!forward))
   return speed
@@ -1562,20 +1636,35 @@ function fly(dt, forward, right, boost, travelTime) {
 
 function flightHUD() {
   const atSun = nearSun()
-  $('helioscope').hidden = !atSun
-  if (atSun) {
-    label('solarTourText', solarCourse ? '手动接管' : '追日环航')
+  const atEarth = nearEarth()
+  $('helioscope').hidden = !atSun && !atEarth
+  stopBar.hidden = !(atEarth && solarCourse?.earth)
+  if (!stopBar.hidden) {
+    const t = solarCourse.leg?.time ?? 0
+    stopBar.style.setProperty('--progress', (solarCourse.leg?.progress ?? 0) * 100 + '%')
+    stopKeys.forEach((node, i) => {
+      node.classList.toggle('seeking', solarCourse.destination === i)
+      node.classList.toggle('current', Math.abs(t - earthStops[i][1]) < 1.4)
+    })
+  }
+  if (atSun || atEarth) {
+    $('band').title = atEarth ? '增强或恢复极光活动' : '切换极紫外伪彩与可见光'
+    label('solarTourText', solarCourse ? '手动接管' : atEarth ? '环地飞行' : '追日环航')
     $('solarTour').style.setProperty('--travel', 100 * (solarCourse?.leg?.progress ?? 0) + '%')
     $('sunHold').hidden = !solarCourse
     label('holdText', solarCourse?.paused ? '继续环航' : '悬停观测')
-    label('bandText', falseColor ? '切回可见光' : '极紫外伪彩')
-    $('band').setAttribute('aria-pressed', String(falseColor))
+    label(
+      'bandText',
+      atEarth ? (magnetic ? '恢复常态' : '磁暴增强') : falseColor ? '切回可见光' : '极紫外伪彩',
+    )
+    $('band').setAttribute('aria-pressed', String(atEarth ? magnetic : falseColor))
   }
   const showRings = target.id === 'saturn' && inOrbit()
   $('lift').hidden = !!solarCourse || !!warp || (!showRings && !target.region && target.id !== 'sun')
   label('liftText', showRings ? '穿越星环' : target.id === 'sun' ? '火星低空穿行' : '低空穿行')
-  label('mode', solarCourse ? (solarCourse.paused ? '悬停观测' : '追日环航') : warp ? '自动巡航' : '自由飞行')
-  label('caption', falseColor ? '极紫外 · 伪彩' : solarCourse ? '追日环航' : warp ? '正在前往' : '导航目标')
+  const orbitName = atEarth ? '环地飞行' : '追日环航'
+  label('mode', solarCourse ? (solarCourse.paused ? '悬停观测' : orbitName) : warp ? '自动巡航' : '自由飞行')
+  label('caption', falseColor ? '极紫外 · 伪彩' : solarCourse ? orbitName : warp ? '正在前往' : '导航目标')
   label('name', target.name)
   label('en', target.en)
   label('kind', solarCourse?.leg?.phase ?? target.type)
@@ -1586,7 +1675,7 @@ function flightHUD() {
   else if (target.region) button('着陆探索', 'land')
   else if (target.id === 'sun') button('飞入太阳', 'land')
   else button('飞入大气', 'land')
-  $('direct').hidden = !!warp || (!target.region && inOrbit())
+  $('direct').hidden = !!warp || !!solarCourse?.earth || (!target.region && inOrbit())
   label('directText', target.region ? '地层探针' : '直接飞入')
   $('satellite').hidden = !!warp || !!target.region || !inOrbit() || target.id === 'sun'
   if (!$('satellite').hidden) label('moonText', '前往' + moonOf(target).name)
@@ -1594,7 +1683,7 @@ function flightHUD() {
     const dist = w.pos.distanceTo(camera.position)
     const tag = w.tag
     tag.hidden = true
-    if (w === target || dist > 1000 || warp) continue
+    if (w === target || dist > 1000 || warp || solarCourse?.earth) continue
     const p = scratch.copy(w.pos).project(camera)
     if (p.z > 1 || p.z < 0 || Math.abs(p.x) > 0.87 || Math.abs(p.y) > 0.64) continue
     const x = ((p.x + 1) * innerWidth) / 2,
@@ -1909,7 +1998,7 @@ function frame(now) {
     passage
       ? !passage.paused
       : warp ||
-          solarCourse ||
+          (solarCourse && !solarCourse.paused) ||
           tour ||
           rings ||
           salvage ||
@@ -2176,7 +2265,15 @@ function frame(now) {
 }
 // The shared flight link starts on the ordinary approach. The main
 // entry and the reset button keep their original solar starting point.
-if (location.hash === '#fusion') {
+if (location.hash === '#earth') {
+  releaseSun()
+  target = earth
+  camera.position.copy(orbitPosition(target))
+  ;({ yaw, pitch } = homeAngles())
+  camera.fov = solarFov()
+  camera.updateProjectionMatrix()
+  toggleTour()
+} else if (location.hash === '#fusion') {
   dive()
   descent.toggleChase()
 } else if (location.hash === '#jupiter') {

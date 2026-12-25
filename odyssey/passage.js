@@ -141,6 +141,7 @@ function orbitArc(body, initial) {
 
 export function createPassage({
   body,
+  orbitalWeather,
   ascending,
   initial,
   hover,
@@ -205,6 +206,7 @@ export function createPassage({
     route.style.setProperty('--progress', 100 * p + '%')
     if (orb) {
       const cam = cameraAt(p, aspect)
+      orbitalWeather?.(paused ? 0 : dt, cam, false)
       if (ground) composite.capture(renderer, space, cam)
       else renderer.render(space, cam)
     }

@@ -458,7 +458,7 @@
   }
 }
 /* Keep the lower left thumbstick free on short landscape displays. */
-@media (max-height: 375px) {
+@media (max-height: 480px) and (orientation: landscape) {
   #target:has(#helioscope:not([hidden])) {
     display: grid;
     grid-template-columns: repeat(2, max-content);
@@ -524,3 +524,62 @@
 #venusLog span:first-of-type { color: #75e9df; }
 #venusLog button:hover { border-color: #75e9df; }
 #venusLog small { display: inline-block; margin-right: 6px; font-size: inherit; white-space: nowrap; }
+
+/* The stops are positions on the same orbit. Leave the central horizon
+   and, on touch displays, the two thumb controls unobstructed. */
+#orbitStops:not([hidden]) {
+  display: flex;
+  position: absolute;
+  bottom: max(5vh,env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  gap: 3px;
+  padding: 5px;
+  background: #030f20c9;
+  border: 1px solid #99dcff42;
+  border-radius: 12px;
+  overflow: hidden;
+}
+#orbitStops::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  width: var(--progress,0%);
+  height: 2px;
+  background: #8af6ee;
+}
+#orbitStops button {
+  height: 35px;
+  min-width: clamp(48px,6.1vw,92px);
+  padding: 0 8px;
+  font-size: 13px;
+  background: transparent;
+  border-color: transparent;
+  white-space: nowrap;
+  backdrop-filter: none;
+}
+#orbitStops button:is(.current,:hover,:focus-visible) {
+  background: #224962bd;
+  border-color: #83e7ff6b;
+  color: #b3faff;
+}
+#orbitStops button.seeking { color: #ffdb98; border-color: #ffdb98; }
+#orbitStops:not([hidden]) ~ #tips { display:none; }
+#hud:has(#orbitStops:not([hidden])) #notice { bottom: max(16%,86px); }
+@media (orientation:portrait) and (max-width:720px) {
+  #orbitStops:not([hidden]) { bottom: max(138px,17vh); }
+  #hud:has(#orbitStops:not([hidden])) :is(#speedometer,#radar) { display:none; }
+  #hud:has(#orbitStops:not([hidden])) #notice { bottom: max(191px,25vh); }
+}
+@media (max-height:480px) and (orientation:landscape) {
+  #hud:has(#orbitStops:not([hidden])) #target { top:58px; }
+  #hud:has(#orbitStops:not([hidden])) #speedometer { display:none; }
+  #orbitStops:not([hidden]) { bottom:12px; }
+  #hud:has(#orbitStops:not([hidden])) #notice { bottom:66px; font-size:11px; }
+}
+.cockpit #orbitStops:not([hidden]) { bottom:25vh; }
+.cockpit #hud:has(#orbitStops:not([hidden])) #notice { bottom:calc(25vh + 52px); }
+@media (orientation:portrait) and (max-width:720px) {
+  .cockpit #orbitStops:not([hidden]) { bottom:max(25vh, calc(var(--console) + 112px)); }
+  .cockpit #hud:has(#orbitStops:not([hidden])) #notice { bottom:calc(var(--console) + 164px); }
+}
