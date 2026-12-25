@@ -379,7 +379,11 @@ function dive() {
       ? '日冕 · W 穿过焰桥，L 巡游两座日珥，F 采样'
       : target.region
         ? '地层探针已启动 · 内部为模拟成像'
-        : '穿入' + target.name + '云层 · L 飞入风暴，B 星心环航',
+        : target.id === 'jupiter'
+          ? matchMedia('(pointer: coarse)').matches
+            ? '点追逐闪电环飞 · 拖动画面可接管'
+            : 'H 追逐闪电 · L 飞入大红斑 · B 星心环航'
+          : '穿入' + target.name + '云层 · L 飞入风暴，B 星心环航',
   )
 }
 function requestDive(w = target) {
@@ -945,7 +949,8 @@ function panel(type) {
     gallery.id = 'stormLog'
     gallery.innerHTML = '<p>风暴图鉴　' + sightings.size + ' / 4　·　进入风暴中心自动记录</p>'
     for (const [id, [name, note]] of Object.entries(stormNotes)) {
-      gallery.append(observation(id, name, sightings.has(id), note, './storm-' + id + '.jpg'))
+      const photo = id === 'jupiter' ? './jupiter-vortex.jpg' : './storm-' + id + '.jpg'
+      gallery.append(observation(id, name, sightings.has(id), note, photo))
     }
     const arches = document.createElement('section')
     arches.id = 'solarLog'
@@ -1154,6 +1159,8 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyL') toggleTour()
   if (e.code === 'KeyV') lift()
   if (e.code === 'KeyH' && (surface || rings)) changeAltitude()
+  if (e.code === 'KeyH' && descent) descent.toggleChase()
+  if (e.code === 'KeyT' && descent) descent.slowStorm()
   if (e.code === 'KeyT' && rings) rings.course.light()
   if (e.code === 'KeyT' && surface) weatherCycle = true
   if (e.code === 'KeyB') nearSun() ? toggleBand() : descent ? descent.toggleCore() : align()
@@ -1877,7 +1884,11 @@ function frame(now) {
 }
 // The shared flight link starts on the ordinary approach. The main
 // entry and the reset button keep their original solar starting point.
-if (location.hash === '#enceladus' || location.hash === '#titan') {
+if (location.hash === '#jupiter') {
+  target = byId.jupiter
+  camera.position.copy(orbitPosition(target))
+  dive()
+} else if (location.hash === '#enceladus' || location.hash === '#titan') {
   target = byId[location.hash.slice(1)]
   camera.position.copy(orbitPosition(target))
   land(true)

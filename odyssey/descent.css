@@ -580,3 +580,56 @@
   background: linear-gradient(90deg, #ffc979 var(--fill), transparent var(--fill)),
     linear-gradient(90deg, #78f6ff8c var(--flux), #39566888 var(--flux));
 }
+
+:is(#chase, #slowStorm) {
+  justify-content: flex-start;
+  margin-top: 8px;
+  min-width: 178px;
+  color: #ffdfa9;
+  border-color: #f7bd757d;
+  background: linear-gradient(105deg, #53291bed, #1e1423cf);
+  height: 38px;
+  font-size: 14px;
+}
+:is(#chase, #slowStorm) kbd { margin-left: auto; }
+#slowStorm {
+  position: relative;
+  overflow: hidden;
+}
+#slowStorm::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 2px;
+  width: var(--chase);
+  background: #ffd3a2;
+}
+#slowStorm[aria-pressed="true"] {
+  color: #92f0ff;
+  background: #102445ef;
+  border-color: #83ecff99;
+}
+@media (max-height: 770px), (max-width: 970px), (pointer: coarse) {
+  :is(#chase, #slowStorm) {
+    margin-top: 6px;
+    font-size: 12px;
+    min-width: 0;
+    padding: 0 10px;
+    height: 33px;
+  }
+  .deep #target:has(:is(#chase, #slowStorm):not([hidden])) #reading { display: none; }
+}
+@media (max-height: 550px) {
+  #target:has(:is(#chase, #slowStorm):not([hidden])) #storm {
+    left: calc(50% - 58px);
+  }
+  #target :is(#chase, #slowStorm) {
+    position: fixed;
+    top: 58px;
+    left: calc(50% + 78px);
+    translate: -50% 0;
+    margin-top: 0;
+    height: 40px;
+  }
+}

@@ -1,3 +1,5 @@
+import { redSpot } from './red-spot.js'
+import { jovianLightning } from './jovian-lightning.js'
 import * as T from 'three'
 import { convection } from './convection.js'
 import { createDynamo } from './dynamo.js'
@@ -95,7 +97,7 @@ const fullscreen = `
     vUv=uv;
     gl_Position=vec4(position.xy,1.,1.);
   }`
-const clouds = `
+const clouds = (jupiter) => `
   precision highp sampler3D;
   uniform sampler3D field;
   uniform vec3 origin, shade, cloud, belt, sky, bolt;
@@ -111,6 +113,10 @@ const clouds = `
     return texture(field,p);
   }
 
+  ${
+    jupiter
+      ? redSpot
+      : `
   // Intersect a fixed cloud deck. Shear winds the noise into spiral filaments.
   // The eye cuts a tapered shaft through the deck, exposing its lit inner wall.
   vec3 cyclone(vec3 rd,vec3 bg,float glare){
@@ -214,6 +220,8 @@ const clouds = `
     }
     return result+bg*transmit;
   }
+  `
+  }
   ${convection}
   vec3 interior(vec3 rd,vec3 bg,float s,float storm){
     float top=1.-storm;
@@ -315,7 +323,7 @@ const clouds = `
     bg=mix(bg,under,storm);
     float transition=smoothstep(.112,.162,depth);
     vec3 rgb=vec3(0.);
-    if(transition<1.) rgb=cyclone(rd,bg,.004/(s*s+.01));
+    if(transition<1.) rgb=${jupiter ? 'greatRedSpot' : 'cyclone'}(rd,bg,.004/(s*s+.01));
     float deep=smoothstep(.32,.42,depth);
     if(transition>0. && deep<1.) rgb=mix(rgb,interior(rd,bg,s,storm),transition);
     if(deep>0.) rgb=mix(rgb,currentsAt(rd),deep);
@@ -599,6 +607,8 @@ export function createAbyss(body) {
     sky: { value: sky },
     currents: { value: currents },
   }
+  const bolts = planet === 0 ? jovianLightning(uniforms.center.value) : null
+  if (bolts) scene.add(bolts.mesh)
   const volumePass = new T.Mesh(
     plane,
     new T.ShaderMaterial({
@@ -606,7 +616,7 @@ export function createAbyss(body) {
       depthTest: false,
       depthWrite: false,
       vertexShader: fullscreen,
-      fragmentShader: clouds,
+      fragmentShader: clouds(planet === 0),
     }),
   )
   volumePass.frustumCulled = false
@@ -656,6 +666,7 @@ export function createAbyss(body) {
     renderer.render(effect, camera)
     renderer.setRenderTarget(previous)
   }
+  let electricalTime = 0
   let time = 0,
     lastStrike = -10,
     nextStrike = 0
@@ -687,7 +698,12 @@ export function createAbyss(body) {
     trails.visible = range < 2.2 && offset < 126
     const nearby = (1 - smooth(range, 0.65, 1.1)) * (1 - smooth(offset, 28, 64))
     const activity = Math.max(nearby * 0.88, smooth(depth, 0.11, 0.21) * (1 - smooth(depth, 0.31, 0.42)))
-    if (activity > 0.38 && time >= nextStrike) {
+    const inSpot = !!bolts && depth < 0.15
+    if (bolts) {
+      electricalTime = input.chaseTime ?? electricalTime + dt
+      bolts.mesh.visible = false
+    }
+    if (!inSpot && activity > 0.38 && time >= nextStrike) {
       lastStrike = time
       nextStrike = time + 3.1 + Math.random() * 3.2
       const angle = yaw + (Math.random() > 0.5 ? 1 : -1) * (0.19 + Math.random() * 0.31)
@@ -701,8 +717,8 @@ export function createAbyss(body) {
     }
     const age = time - lastStrike
     const strength = activity * smooth(age, 0, 0.15) * (1 - smooth(age, 0.2, 0.84))
-    uniforms.flash.value = strength
-    lightning.visible = strength > 0.005
+    uniforms.flash.value = inSpot ? bolts.update(electricalTime, uniforms.bolt.value) : strength
+    lightning.visible = !inSpot && strength > 0.005
     lightning.material.opacity = strength * 0.86
     // Integrate the changing drift. Multiplying the current speed by total
     // flight time would make particles jump during late layer crossings.
@@ -727,6 +743,7 @@ export function createAbyss(body) {
     scene.onBeforeRender = () => {}
     target.dispose()
     dynamo.dispose()
+    bolts?.dispose()
     volume.dispose()
     plane.dispose()
     drops.geometry.dispose()
