@@ -1,3 +1,4 @@
+import { lightAlbum } from './light-album.js'
 import { radarFix, radarSurvey, radarChart, bearings } from './venus-radar.js'
 import { targetWind, vortices } from './mars-dust.js'
 import { sunOrbit } from './sun-orbit.js'
@@ -118,6 +119,8 @@ const winds = new Set(
   Array.isArray(saved.winds) ? saved.winds.filter((i) => Number.isInteger(i) && !!vortices[i]) : [],
 )
 const survey = radarSurvey(saved.venus)
+const album = lightAlbum(profiles.sun.layers)
+let capture = false
 let radar = false
 const scoop = collector(plumeLog)
 let samplingIce = false
@@ -346,6 +349,7 @@ function enterRings(entry = null) {
 let orbitHeading
 function depart() {
   radar = false
+  capture = false
   $('action').classList.remove('deploy')
   samplingIce = false
   $('plumeGauge').hidden = true
@@ -383,11 +387,22 @@ function dive() {
   warp = null
   yaw = pitch = bank = velocity = scan = 0
   if (stormNotes[target.id]) pitch = -0.36
-  descent = createDescent(target, profiles[target.id], samples[target.id], save, sightings, passes, cores)
+  descent = createDescent(
+    target,
+    profiles[target.id],
+    samples[target.id],
+    save,
+    sightings,
+    passes,
+    cores,
+    album,
+  )
   syncScene()
   notice(
     target.id === 'sun'
-      ? '日冕 · W 穿过焰桥，L 巡游两座日珥，F 采样'
+      ? matchMedia('(pointer: coarse)').matches
+        ? '点潜入日心探索内部，或点穿越日珥'
+        : '日冕 · H 潜入日心，L 穿越日珥，F 采样'
       : target.region
         ? '地层探针已启动 · 内部为模拟成像'
         : target.id === 'jupiter'
@@ -597,7 +612,9 @@ function action() {
     return
   }
   if (descent) {
-    if (descent.interact() === 'exit') returnToOrbit()
+    const intent = descent.interact()
+    if (intent === 'exit') returnToOrbit()
+    if (intent === 'capture') capture = true
     return
   }
   if (surface) {
@@ -1152,6 +1169,9 @@ function panel(type) {
     if (atVenus) content.prepend(venusLog)
     else windLog.after(venusLog)
     log.after(tracks, hold, arches, gallery, nuclei, volcano, ice)
+    const photos = album.panel()
+    if (descent && target.id === 'sun') content.prepend(photos)
+    else arches.after(photos)
     if (atIce) content.prepend(ice)
     if (here) content.prepend(volcano)
     if (descent && coreNotes[target.id]) content.prepend(nuclei)
@@ -1163,7 +1183,7 @@ function panel(type) {
       <div class="option"><label for="quality">渲染精度</label><select id="quality"><option value="auto">自适应</option><option value="high">高清</option><option value="low">流畅</option></select></div>
       <div class="option"><label for="volume">音乐音量</label><input type="range" min="0" max="1" step=".01" id="volume"></div>
       <div class="option"><span>回到太阳起点，保留藏品</span><button id="home">返回起点</button></div>
-      <p>飞行 · W / S 前进和倒退，A / D 转向，方向键调整航向，Shift 加力，空格制动。巡航时按 F 取消。<br>地表 · V 起降，E 爬升，Q 下降，松开保持离地高度。H 切换高低空。T 切换天气或光照，B 对准并锁定遗物，再按解除。金星飞行中按 F 切换穿云雷达，B 锁定遗物。金星、地球、火星、月球、木卫一、木卫二、土卫六和土卫二按 L 自动巡游，移动或单指、左键拖动即可接管。土卫二按 L 沿裂谷飞行，F 打开集粒器。穿过冰羽或在其中悬停，T 切换喷发强度，J 查看冰粒。木卫一按 L 穿过喷发柱，飞行中按 F 开启火山探测。手动飞行时按 B 可切回遗物追踪。地球着陆后在营地按 H 引导入水，水中按 Q 下潜、E 上浮，松开定深。B 对准宝物，F 打捞，V 出水起飞。地球可按 T 切换极光夜、极昼晴空、阵雪和暴风雪。WASD 移动，拖动视角，Shift 奔跑，空格跳跃。F 扫描，在 5 米内按 F 收集，R 返回飞船。<br>触屏 · 左摇杆移动，拖动画面转向，长按双箭头加速。<br>太阳 · L 巡游日珥，穿过弧下自动记录。按住 W 继续下潜，空格保持深度，Q 上浮，E 下潜。<br>视角 · X 切换跟随、驾驶舱与舷外。右键或双指拖动环视，松手回正，巡游继续。Z 切换 1、2、4 倍，滚轮或双指捏合连续变焦。<br>快捷键 · P 隐藏或显示界面，M 星图，J 藏品，Esc 暂停或关闭。</p>
+      <p>飞行 · W / S 前进和倒退，A / D 转向，方向键调整航向，Shift 加力，空格制动。巡航时按 F 取消。<br>地表 · V 起降，E 爬升，Q 下降，松开保持离地高度。H 切换高低空。T 切换天气或光照，B 对准并锁定遗物，再按解除。金星飞行中按 F 切换穿云雷达，B 锁定遗物。金星、地球、火星、月球、木卫一、木卫二、土卫六和土卫二按 L 自动巡游，移动或单指、左键拖动即可接管。土卫二按 L 沿裂谷飞行，F 打开集粒器。穿过冰羽或在其中悬停，T 切换喷发强度，J 查看冰粒。木卫一按 L 穿过喷发柱，飞行中按 F 开启火山探测。手动飞行时按 B 可切回遗物追踪。地球着陆后在营地按 H 引导入水，水中按 Q 下潜、E 上浮，松开定深。B 对准宝物，F 打捞，V 出水起飞。地球可按 T 切换极光夜、极昼晴空、阵雪和暴风雪。WASD 移动，拖动视角，Shift 奔跑，空格跳跃。F 扫描，在 5 米内按 F 收集，R 返回飞船。<br>触屏 · 左摇杆移动，拖动画面转向，长按双箭头加速。<br>太阳 · H 潜入日心，抵达后再按 H 追光升空。这两段航程中 F 拍摄当前层位，T 慢镜观测，J 查看相册。手动驾驶时 F 采样。L 巡游日珥，穿过弧下自动记录。按住 W 继续下潜，空格保持深度，Q 上浮，E 下潜。<br>视角 · X 切换跟随、驾驶舱与舷外。右键或双指拖动环视，松手回正，巡游继续。Z 切换 1、2、4 倍，滚轮或双指捏合连续变焦。<br>快捷键 · P 隐藏或显示界面，M 星图，J 藏品，Esc 暂停或关闭。</p>
       <p>土星环 · 土星近轨按 V 穿越星环，F 开启探测，在环面上下 18 米内飞过 A 环、卡西尼缝和 B 环可自动记录。L 切换巡游，移动或拖动接管，W/S 进退，A/D 转向，E/Q 升降，H 贴近或俯瞰，T 切换日食，G 飞入大气，R 返轨。</p>
       <p>深部 · W / S 下潜与上浮，左右转向。按住空格保持深度平飞，Q / E 单独升降。升至顶部持续上浮可返航。点击右侧层位自动前往，F 采样，R 返航。<br>巨行星 · L 飞入风暴，靠近中心后自动记录。再按 L 回到云顶，移动或拖动视角可接管。按 B 环绕、穿越和回望星心。进入深层后 L 或左侧按钮也可开启环航。星心与风暴距离为场景米，磁场与深部为模拟成像，J 查看图鉴。</p>
       <p>星体内部采用简化模型，飞船耐压与地层穿透为科幻设定。为便于探索，薄层在航程中会放大，深度按模型换算。藏品与采样保存在本机浏览器中。</p>
@@ -1873,6 +1893,11 @@ function frame(now) {
     trails(dt, 0)
     renderer.render(local.scene, local.camera)
     drawCraft(speed, Math.min(1, speed / 52), boost, { status })
+    if (capture) {
+      capture = false
+      notice(album.shoot(canvas, descent.index, descent.km))
+      lastHud = -1000
+    }
     if (refreshInstruments) {
       lastHud = now
       local.hud()
@@ -2064,7 +2089,10 @@ function frame(now) {
 }
 // The shared flight link starts on the ordinary approach. The main
 // entry and the reset button keep their original solar starting point.
-if (location.hash === '#jupiter') {
+if (location.hash === '#fusion') {
+  dive()
+  descent.toggleChase()
+} else if (location.hash === '#jupiter') {
   target = byId.jupiter
   camera.position.copy(orbitPosition(target))
   dive()

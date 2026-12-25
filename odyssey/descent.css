@@ -633,3 +633,32 @@
     height: 40px;
   }
 }
+
+#lightLog {
+  margin: 15px 0 20px;
+  color: #ffdfb9;
+  font-size: 15px;
+}
+#lightLog p { margin: 5px 0 12px; color: #afc3d6; font-size: 13px; }
+#lightLog > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(130px,100%),1fr));
+  gap: 9px;
+}
+#lightLog :is(a,span) {
+  background: #07192b;
+  border: 1px solid #385069;
+  border-radius: 8px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding-bottom: 8px;
+  text-decoration: none;
+  color: #ffe3bd;
+}
+#lightLog span { color: #a4b2c2; text-align: center; }
+#lightLog a:hover { border-color: #ffce8c; }
+#lightLog img { width:100%; aspect-ratio:1.6; object-fit:cover; }
+#lightLog strong { font-size: 13px; margin: 8px 8px 0; }
+#lightLog small { color: #97b9cd; margin: 4px 5px 0 8px; font-size: 11px; letter-spacing: 0; white-space: nowrap; }

@@ -16,6 +16,7 @@ const paths = {
   drag: 'M5 9a7 7 0 0 1 14 0v6a7 7 0 0 1-14 0zM12 6v4',
   land: 'M12 2v14m-6-6 6 6 6-6M4 17v4h16v-4',
   take: 'M12 21V4M5 11l7-7 7 7M5 21h14',
+  camera: 'M2 7h5l2-3h6l2 3h5v13H2zM16 13a4 4 0 1 1-8 0 4 4 0 0 1 8 0',
   scan: 'M4 8V4h4m8 0h4v4M4 16v4h4m8 0h4v-4M2 12h20',
 }
 export const icon = (name) =>
@@ -56,7 +57,7 @@ export function tips(ground, deep = false, swimming = false, rings = false) {
             [key('A') + key('D'), '转向'],
             [key('Shift'), '加力'],
             [key('Space'), '平飞'],
-            [key('F'), '采样'],
+            [key('F'), '<span id="deepTip">采样</span>'],
           ]
         : swimming
           ? [

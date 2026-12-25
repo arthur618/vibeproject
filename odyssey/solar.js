@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { deepLight, solarInterior } from './solar-interior.js'
 import { orbitalSun } from './solar-disk.js'
 import { solarAltitude } from './solar-route.js'
 import { plasmaArches, closeSurface, solarRadius, granulation } from './solar-plasma.js'
@@ -44,11 +45,11 @@ export function createSolarFlight() {
     plasma: { value: starMap },
     depth: { value: 0 },
     axes: { value: new T.Matrix3() },
-    offset: { value: new T.Vector3() },
     ratio: { value: 1 },
     extent: { value: 0.543 },
     pulse: { value: 0 },
   }
+  const interior = solarInterior(scene, camera, u)
   const volume = new T.Mesh(
     new T.PlaneGeometry(2, 2),
     new T.ShaderMaterial({
@@ -58,15 +59,13 @@ export function createSolarFlight() {
       transparent: true,
       vertexShader: `varying vec2 uv0;void main(){uv0=uv;gl_Position=vec4(position.xy,0.,1.);}`,
       fragmentShader: `
-    varying vec2 uv0;
-    uniform float seconds,depth,ratio,pulse,extent;
+    ${deepLight}
     uniform sampler2D plasma;
-    uniform mat3 axes; uniform vec3 offset;
     void main(){
-      vec3 ray=axes*normalize(vec3((uv0*2.-1.)*vec2(ratio,1.)*extent,-1.));
+      vec3 ray=direction();
       vec2 p=ray.xy*.34+ray.z*vec2(.23,.15);
       float t=seconds*.014;
-      vec2 wander=offset.xz*.00045+vec2(-t,t*.24);
+      vec2 wander=cameraPosition.xz*.00045+vec2(-t,t*.24);
       float gas=texture2D(plasma,p*.5+wander).g;
       float flare=pow(max(0.,dot(ray,normalize(vec3(.31,.11,-1.)))),30.);
       float horizon=exp(-abs(ray.y+.16)*4.);
@@ -76,45 +75,11 @@ export function createSolarFlight() {
       upper+=chrom*vec3(.44,.036,.055)*(.6+gas);
       float veil=.32*smoothstep(.02,.22,depth);
       veil+=.52*smoothstep(-.46,.02,ray.y)*(1.-smoothstep(.19,.255,depth));
-      if(depth<.23){
+      if(depth<=.23){
         gl_FragColor=vec4(upper,veil);
         return;
       }
-      vec3 light=vec3(0.);
-      float cool=smoothstep(.54,.705,depth);
-      float core=smoothstep(.79,.995,depth);
-      vec3 o=offset*.0012;
-      for(int i=0;i<10;i++){
-        float f=float(i)/9.;
-        vec3 pt=ray*(.12+f*f*1.1)+o;
-        vec2 a=pt.xy+pt.z*vec2(.42,.63);
-        float n=texture2D(plasma,a*.23+vec2(t*.5,-t)).g;
-        vec2 b=pt.yz-pt.x*.38;
-        vec2 flow=vec2(sin(17.*b.x+2.*n),cos(a.y*13.+t*3.))*.028;
-        float v=texture2D(plasma,b*.38+flow+n*.023+vec2(t,-t*.6)).g;
-        float arc=exp(-abs(v+.49*n-.61)*24.);
-        vec3 hot=mix(vec3(.74,.046,.005),vec3(1.,.64,.125),n);
-        vec3 radiation=mix(vec3(.24,.013,.23),vec3(.92,.43,.72),v);
-        vec3 tint=mix(mix(hot,radiation,cool),vec3(1.,.7,.31),core);
-        light+=tint*(arc*.31+(v*v)*.28+core*.038)*(1.1-f*.57);
-      }
-      vec3 center=normalize(vec3(.15,.11,-1.));
-      float d=distance(center,ray);
-      // Moving ridges of light distinguish the inner layers from the
-      // outward-facing surface. Distort directions in world space to keep
-      // the bright focus fixed as the pilot looks around.
-      float bearing=atan(ray.y-center.y,ray.x-center.x)/6.2831853;
-      float ruffle=texture2D(plasma,vec2(bearing*2.+t*.36,d*.37-t)).g;
-      float curl=bearing+(.17+.05*sin(3.*d+seconds*.27))*d+ruffle*.027;
-      float jet=texture2D(plasma,vec2(curl*4.,d*.12-t*1.8)).r;
-      float filaments=pow(max(0.,jet*.7+ruffle*.45),5.)*(1.-smoothstep(.1,1.23,d));
-      float stream=.5+.5*sin(28.*d-seconds*3.+ruffle*4.);
-      light*=mix(1.,.41,core);
-      light+=mix(vec3(.65,.22,.83),vec3(1.,.49,.09),core)*cool*filaments*(1.18+stream);
-      light+=core*vec3(1.,.94,.72)*(.054/(d*d+.009));
-      light+=vec3(.72,.47,1.)*cool*(1.-core)*(.029/(d*d+.057));
-      light+=vec3(.26,.76,1.)*pulse*exp(-abs(d-.45)*59.);
-      vec3 c=1.-exp(-light*1.42);
+      vec3 c=interior(ray);
       float blend=smoothstep(.23,.312,depth);
       gl_FragColor=vec4(mix(upper,c,blend),mix(veil,1.,blend));
     }`,
@@ -154,7 +119,10 @@ export function createSolarFlight() {
   sparks.renderOrder = 6
   sparks.frustumCulled = false
   scene.add(sparks)
-  function update(dt, { depth, x, z, yaw, pitch, aspect, scan, view, eruption = 0 }) {
+  function update(
+    dt,
+    { depth, x, z, yaw, pitch, aspect, scan, view, quality, frameDt, fusionTime, eruption = 0 },
+  ) {
     clock.value += dt
     const alt = solarAltitude(depth)
     // Follow a curved path, without ever driving off the surface patch.
@@ -174,13 +142,14 @@ export function createSolarFlight() {
     view?.(camera)
     camera.updateMatrixWorld()
     u.axes.value.setFromMatrix4(camera.matrixWorld)
-    u.offset.value.set(x, -depth * 2200, z)
     u.depth.value = depth
     u.ratio.value = aspect
     u.extent.value = Math.tan((camera.fov * Math.PI) / 360) / camera.zoom
     u.pulse.value = scan ? 1 : 0
+    interior.update(frameDt ?? dt, quality, fusionTime)
   }
   function dispose() {
+    interior.dispose()
     globe.material.uniforms.granulesMap.value.dispose()
     scene.traverse((obj) => {
       if (!obj.isMesh && !obj.isPoints) return

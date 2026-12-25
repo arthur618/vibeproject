@@ -1,3 +1,5 @@
+import { lightCourse, solarLayers } from './light-flight.js'
+import { lightTrace } from './light-trace.js'
 import { lightningCourse } from './storm-chase.js'
 import { solarGates, solarAltitude, solarDepthSpan, crossing, solarCourse } from './solar-route.js'
 import { createSolarFlight } from './solar.js'
@@ -15,7 +17,7 @@ export function scaleFor(body, profile) {
   const layers = profile.layers
   const controls =
     body.id === 'sun'
-      ? [0, 0.15, 0.25, 0.4, 0.62, 0.84]
+      ? [...solarLayers]
       : body.region
         ? layers.map((_, i) => i / layers.length)
         : [0, 0.15, 0.35, 0.56, 0.84]
@@ -45,10 +47,12 @@ export function createDescent(
   sightings = new Set(),
   passes = new Set(),
   cores = new Set(),
+  album = null,
 ) {
   const solar = body.id === 'sun'
   const giant = !body.region && !solar
   const world = solar ? createSolarFlight() : giant ? createAbyss(body) : createProbe(body, profile)
+  const trace = solar ? lightTrace(world.scene) : null
   const site = stormSites[body.id]
   const core = world.core
   const jupiter = body.id === 'jupiter'
@@ -104,6 +108,21 @@ export function createDescent(
     }
   }
   function toggleChase() {
+    if (solar) {
+      if (scanning) return
+      const stop = !!chase
+      cancelStorm()
+      goal = null
+      if (stop) notice('已切回手动驾驶')
+      else {
+        elapsed = 0
+        chase = lightCourse(x, z, depth)
+        phase = chase.outbound ? '追光升空' : '潜入日心'
+        notice(phase + (touch ? ' · 点拍摄留影，可慢镜观测' : ' · F 拍摄，T 慢镜观测，移动接管'))
+      }
+      hud()
+      return
+    }
     if (!jupiter || scanning || cruise || depth > 0.16) return
     const stop = !!chase
     cancelStorm()
@@ -121,7 +140,7 @@ export function createDescent(
     slow = !slow
     hud()
   }
-  if (jupiter) {
+  if (jupiter || solar) {
     $('chase').onclick = toggleChase
     $('slowStorm').onclick = slowStorm
   }
@@ -184,6 +203,7 @@ export function createDescent(
     return finish
   }
   function interact() {
+    if (solar && chase && album) return 'capture'
     cancelStorm()
     if (goal !== null) {
       goal = null
@@ -206,6 +226,7 @@ export function createDescent(
     const steer = vertical || forward
     if (steer || level) goal = null
     if (steer || level || input.turning || boost) cancelStorm()
+    const frameDt = dt
     if (slow) dt /= 6
     time += dt
     const frame = chase?.(dt, yaw, pitch, input.aspect) ?? cruise?.(dt, yaw, pitch, input.aspect ?? 1)
@@ -257,7 +278,7 @@ export function createDescent(
     exitHold = depth === 0 && requested < -0.3 && !scanning && !guided ? exitHold + dt : 0
     const old = current.i
     current = read(depth)
-    if (!giant && depth === 1 && oldDepth < 1) {
+    if (!frame && !giant && depth === 1 && oldDepth < 1) {
       notice(body.name + ' · 抵达星心　按 S 上浮或按 R 返回轨道')
     } else if (old !== current.i && !guided && !frame) {
       notice(current.layer.name + ' · ' + current.layer.material)
@@ -298,7 +319,7 @@ export function createDescent(
     if (solar) {
       heading = yaw
       flashTime += dt
-      phase = course?.returning ? '返回日冕' : course?.lookBack ? '回望双弧' : ''
+      if (!chase) phase = course?.returning ? '返回日冕' : course?.lookBack ? '回望双弧' : ''
       for (const [i, gate] of solarGates.entries()) {
         const distance = Math.hypot(gate.x - x, gate.z - z, gate.alt - solarAltitude(depth))
         preheat = Math.max(preheat, 0.4 * (1 - MathUtils.smoothstep(distance, 10, 58)))
@@ -315,7 +336,18 @@ export function createDescent(
           } else notice('穿越' + gate.name + ' · 已收录 ' + passes.size + ' / 2　J 查看日珥图鉴')
         }
       }
-      if (course?.arrived) {
+      trace(frame?.fusionTime)
+      if (frame?.arrived) {
+        const leaving = chase.outbound
+        cancelStorm()
+        notice(
+          leaving
+            ? '返回日冕 · ' + (touch ? '点藏品查看航拍' : 'J 查看航拍，L 穿越日珥')
+            : touch
+              ? '抵达日心 · 点追光升空，跟随能量返回光球'
+              : '抵达日心 · H 追光升空，F 光谱采样',
+        )
+      } else if (course?.arrived) {
         cancelStorm()
         flashTime = 0
         notice('日珥穿行结束 · 按 W 下潜，按 F 采样')
@@ -364,12 +396,14 @@ export function createDescent(
     const wobble = shear * (Math.sin(time * 3.4) * 0.006 + Math.sin(time * 5.31) * 0.003)
     world.update(dt, {
       ...input,
+      frameDt,
       depth,
       x,
       z,
       yaw,
       pitch: pitch + wobble + wall * 0.014 * Math.sin(time * 4.9),
       chaseTime: frame?.time,
+      fusionTime: frame?.fusionTime,
       scan: scanning,
       eruption: Math.max(
         preheat,
@@ -395,12 +429,13 @@ export function createDescent(
     const { i, layer, km } = current
     const depthKm = Math.abs(km).toLocaleString('en-US', { maximumFractionDigits: km < 10 ? 2 : 1 })
     let mode = '定深巡航'
-    if (jupiter) {
-      $('chase').hidden = !!chase || !!cruise || depth > 0.16
+    if (jupiter || solar) {
+      label('chaseText', solar ? (depth >= solarLayers.at(-1) ? '追光升空' : '潜入日心') : '追逐闪电')
+      $('chase').hidden = !!chase || !!cruise || (jupiter && depth > 0.16)
       $('chase').disabled = scanning
       $('slowStorm').hidden = !chase
       $('slowStorm').setAttribute('aria-pressed', String(slow))
-      $('slowStorm').style.setProperty('--chase', (elapsed / 26.5) * 100 + '%')
+      $('slowStorm').style.setProperty('--chase', (elapsed / (chase?.duration ?? 26.5)) * 100 + '%')
       label('slowText', slow ? '恢复常速' : '慢镜观测')
     }
     if (chase) mode = phase + (slow ? ' · ⅙ 速' : '')
@@ -427,8 +462,11 @@ export function createDescent(
       const dx = gate.x - x,
         dz = gate.z - z
       const range = Math.round(Math.hypot(dx, dz, gate.alt - solarAltitude(depth)))
-      label('stormAction', guide ? '手动接管' : '穿越日珥')
-      label('stormStatus', phase || gate.name + ' · ' + range + ' m')
+      const deep = depth >= 0.25 && !guide
+      label('stormAction', guide || chase ? '手动接管' : deep ? '返回日冕' : '穿越日珥')
+      label('stormStatus', phase || (deep ? '上浮后穿越日珥' : gate.name + ' · ' + range + ' m'))
+      $('storm').title = chase ? '中止领航' : deep ? '返回日冕并穿越日珥' : '穿越日珥 · 距离按场景比例显示'
+      $('stormArrow').style.visibility = chase || deep ? 'hidden' : ''
       $('stormArrow').style.transform = 'rotate(' + (Math.atan2(dx, -dz) - heading) + 'rad)'
     } else if (nearCore()) {
       label('stormAction', cruise ? '手动接管' : '星心环航')
@@ -463,7 +501,9 @@ export function createDescent(
     label('distance', origin + (km < 0 ? '上 ' : '下 ') + depthKm + ' km')
     label('matter', layer.material)
     label('reading', layer.description)
-    label('count', '已采样 ' + sampled.size + ' / ' + nodes.length)
+    const shooting = solar && chase && album
+    if (solar) label('deepTip', shooting ? '拍摄' : '采样')
+    label('count', (shooting ? '已航拍 ' + album.count() : '已采样 ' + sampled.size) + ' / ' + nodes.length)
     label(
       'depthCaption',
       exitHold > 0
@@ -482,7 +522,8 @@ export function createDescent(
     })
     finishButton.classList.toggle('here', depth === 1)
     finishButton.classList.toggle('chosen', goal === finish || !!cruise)
-    if (goal !== null) button('停止导航', 'close')
+    if (shooting) button(album.has(i) ? '重拍此层' : '拍摄此层', 'camera')
+    else if (goal !== null) button('停止导航', 'close')
     else if (scanning) button('采样 ' + Math.round(progress * 100) + '%', 'scan')
     else if (!sampled.has(i)) button('光谱采样', 'scan')
     else if (sampled.size !== finish) button('下一采样层', 'land')
@@ -494,7 +535,8 @@ export function createDescent(
   function dispose() {
     $('action').disabled = false
     $('pulse').classList.remove('active')
-    if (jupiter) {
+    if (solar) $('stormArrow').style.visibility = ''
+    if (solar || jupiter) {
       $('chase').hidden = $('slowStorm').hidden = true
       $('chase').onclick = $('slowStorm').onclick = null
     }
