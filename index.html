@@ -118,6 +118,17 @@
     }
     .card-honeyguard p { max-width: 59%; color: #f8f7df; }
     .card-honeyguard .pill { background: #152f24df; }
+    .card-chinaciv {
+      grid-column: 1 / -1;
+      --accent: #ffdc96;
+      --glow: rgba(184, 164, 92, .2);
+      background: url("./chinaciv/seal.svg") right 8% center / clamp(62px, 14vw, 130px) auto no-repeat,
+        radial-gradient(ellipse at 85% 100%, #47694d 0 22%, transparent 22.5%),
+        radial-gradient(ellipse at 95% 95%, #60927a 0 33%, transparent 33.5%),
+        linear-gradient(115deg, #0d312e, #205951);
+    }
+    .card.card-chinaciv p { max-width: 66%; color: #f8f0d5; }
+    .card-chinaciv .pill { background: #0c302bd9; }
     .card-munch {
       grid-column: 1 / -1;
       --accent: #ffe27c;
@@ -289,6 +300,18 @@
           <p>当森林小店长，听怪兽用英语点餐，配双拼、猜谜语。再和怪兽交换角色，拼句子赢贴纸！</p>
         </div>
         <span class="cta">开门营业 →</span>
+      </a>
+
+      <a class="card card-chinaciv" href="./chinaciv/">
+        <div>
+          <div class="top">
+            <span class="pill">09 · CHINACIV</span>
+            <span class="pill">历史地理图志</span>
+          </div>
+          <h2>ChinaCiv · 山河志</h2>
+          <p>从良渚到当代，在 46 个历史时点间穿行。沿古道追寻都城，打开 344 份城市档案，对比人口、经济和工业专长。</p>
+        </div>
+        <span class="cta">展开山河画卷 →</span>
       </a>
     </section>
 
