@@ -1,6 +1,8 @@
 # 山河志 · ChinaCiv
 
-一部中文互动地图图志。全国视角观察山河与城市分布，滚轮或双指缩放，点旗标进入城市，点地块查看地形和交通。支持键盘方向键、加减号和 0 复位。按 / 搜索中文、拼音或区划代码，右上角可复制视图链接。
+[全国舆图](https://arthur618.github.io/vibeproject/chinaciv/) · [盛唐与北宋对读](https://arthur618.github.io/vibeproject/chinaciv/#era=tang&other=nsong) · [行旅 · 河西走廊](https://arthur618.github.io/vibeproject/chinaciv/#tour=hexi) · [城市数据](https://arthur618.github.io/vibeproject/chinaciv/#metric=gdp&year=2025)
+
+全国视角观察山河与城市分布，滚轮或双指缩放，点旗标进入城市，点地块查看地形和交通。支持键盘方向键、加减号和 0 复位。按 / 搜索中文、拼音或区划代码，右上角可复制视图链接。
 
 ## 版本
 
@@ -8,10 +10,34 @@
 
 - **V2 经济与产业**　27 项可选指标，包括大陆地级与直辖市样本、31 个省区市、五经普工业行业区位商、2020 年七普与 2021–2025 年公报数据。用色带按档筛选、导出选择范围、打开关系散点图或对比最多四座城市。工业内区位商仅覆盖有同口径公报的样本城市。在样本范围外不推断行业结构。
 
+- **V3 历代中国**　46 个观察年，从约公元前 3100 年到 2025 年。历史图层收录 400 条地点记录、155 条事件记录、96 条示意连线及 183 条参考来源。6 条专题行旅串起 29 站。现代数据视图可逐年播放。各版可在 [V1](https://github.com/arthur618/vibeproject/tree/chinaciv-v1/chinaciv)、[V2](https://github.com/arthur618/vibeproject/tree/chinaciv-v2/chinaciv)、[V3](https://github.com/arthur618/vibeproject/tree/chinaciv-v3/chinaciv) 分支查看。
+
+## 怎样读时间轴
+
+底部时间轴可横向滑动，点击任一时代进入完整年表。用中括号键 [ 和 ] 切换，或按播放键按顺序浏览。各观察年等距排布，间距不代表实际年数。地图使用今日地形作参照，古城、交通路线和迁徙走向仅作示意。图中没有重建历代疆界，历史地图不会显示现代统计结果。
+
+- 选择「历代中国」→「纪年表」，按人物、事件或古今地名查找。点选历史地点，可查看邻近区域的其他时代。
+- 选择「跨朝对读」，将另一时期的地点和路线作为蓝色标记叠加，可交换主次。古名相同不代表同一地点，地理相近也不能证明历史沿革。
+- 在「数据地图」选 GDP、人口或人均折算值后，底部切换为年度时间轴。逐年播放采用当年值。灰色标记缺测；未分配独立网格的地区可通过点位和列表查询。
+
+完整说明见 [历史地理](HISTORY.md)、[统计来源与方法](DATA_NOTES.md) 和 [回归测试](tests/README.md)。
+
+## 统计覆盖
+
+| 大陆样本 | 2021 | 2022 | 2023 | 2024 | 2025 |
+|---|---:|---:|---:|---:|---:|
+| 城市 GDP | 332 | 329 | 333 | 321 | 328 |
+| 城市年末常住人口 | 253 | 268 | 299 | 282 | 260 |
+| 省级 GDP 与年末人口均有资料 | 31 | 31 | 31 | 31 | 31 |
+
+年度序列覆盖 336 个大陆城市统计单元中的 335 个，阿里地区上述两项五年均缺。五经普工业专题的 16 城样本包含 569 条行业就业观测，行业比较限同一分类、同一统计母体。地图所列 344 份城市档案含港澳及台湾地区六城，资料范围与大陆专题不同。
+
 ## 快速入口
 
 本地服务启动后可在路径末尾加上以下片段。
 
+- `#era=three` 查看三国。`#era=tang&other=nsong` 叠加盛唐与北宋辽夏。
+- `#tour=river&step=1` 打开长江五港的第二站。
 - `#place=440300&view=3760,3650,5` 打开深圳档案。
 - `#metric=gdp&year=2025` 打开 2025 年经济总量图。年度总量跨年份共用分位点。差额按当前样本分档。
 - `#metric=lq&sector=39` 查看电子设备制造业区位商，分母为工业企业法人单位从业人数。
@@ -21,7 +47,9 @@
 
 运行 `python3 scripts/audit.py` 检查结构、统计口径和深圳样例。只需 Python 标准库。统计公报的离线快照与出处索引在 data/series.json、data/industry.json，来源包括统计局原文、中国统计信息网及红黑统计公报库转载。核对时取原发布机构最新修订值。年度 GDP 是当年价，不是实际经济增速；人均指标按期末人口折算。2023 年以城市档案和校订记录优先。各年覆盖范围不同，未披露值不参与排序。
 
-如需从发布者复核，另装 lxml、pymupdf 和 antiword，用 `python3 scripts/industry.py --download` 和 `python3 scripts/series.py --download`。部分原站访问有限或已改版，旧快照仍可使用。复核前备份数据；原文缓存不入库。
+如需从发布者复核，另装 lxml、pymupdf 和 curl，用 `python3 scripts/industry.py --download` 和 `python3 scripts/series.py --download`。部分原站访问有限或已改版，旧快照仍可使用。复核前备份数据；原文缓存不入库。
+
+运行 `python3 scripts/build_eras.py --check data/eras.json` 比对历史资料与生成结果。执行 `python3 tests/regression.py --browser` 测试 GitHub Pages 子路径。浏览器测试和可选的 `python3 scripts/terrain.py` 底图缓存生成需要 Playwright 与 Chromium。删除地形缓存后，浏览器仍可按网格绘制。
 
 ## 本地运行
 

@@ -146,5 +146,14 @@
     "population": 2132500,
     "population_year": 2023,
     "url": "https://tjgb.hongheiku.com/xjtjgb/xj2020/46111.html"
+  },
+  "654000": {
+    "gdp": 164638000000,
+    "gdp_by_industry": {
+      "primary": 32091000000,
+      "secondary": 51745000000,
+      "tertiary": 80802000000
+    },
+    "url": "https://tjgb.hongheiku.com/djs/47183.html"
   }
 }
