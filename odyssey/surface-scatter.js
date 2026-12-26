@@ -13,7 +13,7 @@ export function scatter(scene, mat, height, shared, sites, ice, earth, texture) 
   if (earth) floes(scene, height, shared)
   const basalt = height.venus,
     floe = height.pluto,
-    slab = basalt || floe || height.europa || height.triton
+    slab = basalt || floe || height.europa || height.triton || height.titania
   const size = height.mare ? 1536 : 768,
     density = size / 264,
     shade = new Uint8Array(size * size).fill(255)
@@ -106,7 +106,8 @@ export function scatter(scene, mat, height, shared, sites, ice, earth, texture) 
         // Leave the exposed deposits and the corer clear of large boulders.
         if (family < 2 && deposits.some((d) => (x - d.x) ** 2 + (z - d.z) ** 2 < 100)) continue
       }
-      let y = height.mare || height.europa || height.mercury || height.triton ? 0 : height(x, z)
+      let y =
+        height.mare || height.europa || height.mercury || height.triton || height.titania ? 0 : height(x, z)
       if (floe && (y > 4 || noise(x / 6, z / 6) < 0.52 + family * 0.036 + y * 0.09)) continue
       if (slab || height.mare || height.mercury) {
         // Seat low fragments on the actual near-grid triangles. Avoid

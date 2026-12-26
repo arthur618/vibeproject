@@ -1,3 +1,4 @@
+import { messina } from './titania-terrain.js'
 import { mercuryHighlands } from './mercury-geology.js'
 import { lunarBasin } from './lunar-geology.js'
 import { kraken } from './kraken.js'
@@ -74,6 +75,7 @@ export function landform(seed, ice, desert, seaLevel, id) {
   function height(x, z, coarse = false) {
     const n = (s) => noise(x / s + seed, z / s - seed) - 0.5
     if (id === 'mercury') return mercuryHighlands(x, z, n, coarse)
+    if (id === 'titania') return messina(x, z, n, coarse)
     if (id === 'triton') return polarCap(x, z, n, coarse)
     if (id === 'pluto') return sputnik(x, z, n, coarse)
     if (id === 'venus') return venusPlains(x, z, n, coarse)
@@ -137,10 +139,6 @@ export function landform(seed, ice, desert, seaLevel, id) {
       const weight = Math.max(smooth(r, 76, 107), smooth(-z, 48, 78))
       return weight ? mix(h, kraken(x, -z, n), weight) : h
     }
-    if (id === 'titania') {
-      const cut = Math.abs(x * 0.89 + n(63) * 36 + Math.sin(z * 0.021) * 21)
-      h += smooth(cut, 31, 46) * (19 + n(16) * 7 + Math.cos(z * 0.23) * 1.6)
-    }
     if (id === 'enceladus') {
       const weight = Math.max(smooth(r, 74, 108), smooth(-z, 30, 76))
       return weight ? mix(h, tigerStripes(x, z, n), weight) : h
@@ -149,7 +147,7 @@ export function landform(seed, ice, desert, seaLevel, id) {
     h += smooth(r, 72, 173) * (ridge * ridge * 31 + 15 * n(23) + 7 * n(10) + 3 * n(4))
     return h + smooth(r, 180, 400) * (45 * (1 - 2 * Math.abs(n(146))) ** 2 + 33 * n(219))
   }
-  if (id === 'europa' || id === 'mercury' || id === 'triton') {
+  if (id === 'europa' || id === 'mercury' || id === 'triton' || id === 'titania') {
     // Resolve arbitrary ground contacts on the same diagonal as topology().
     // Integer mesh vertices and the rolling 10 m survey take the fast path.
     function contact(x, z, coarse) {
@@ -280,7 +278,8 @@ function fineRelief(height) {
     height.canyon ||
     height.venus ||
     height.pluto ||
-    height.triton
+    height.triton ||
+    height.titania
   )
 }
 function tile(x, z, step, height, mat, chart) {

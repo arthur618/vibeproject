@@ -1,3 +1,6 @@
+import { seismometer, echoLight } from './titania-echo.js'
+import { addMessina, titaniaIce, bridgeClearance } from './titania-terrain.js'
+import { titaniaSky, titaniaBackdrop } from './titania-sky.js'
 import { tritonSky, tritonBackdrop } from './triton-sky.js'
 import { tritonPlumes } from './triton-plumes.js'
 import { mercuryIce } from './mercury-ice.js'
@@ -43,7 +46,7 @@ const worlds = {
   io: [0x281e24, 0xecad55, 0x8a4545, 0x060718, 0.035, 4.3],
   titan: [0x533122, 0xd09242, 0xffc266, 0x662716, 0.85, 4],
   enceladus: [0x445e72, 0xd1f3ff, 0x37587b, 0x010819, 0.014, 2.7],
-  titania: [0x434350, 0xb4bfbe, 0x7cbac7, 0x041017, 0.04, 3.5],
+  titania: [0x434350, 0xb4bfbe, 0x263654, 0x041017, 0.015, 3.5],
   triton: [0x927794, 0xe8e1e7, 0x9ba4dc, 0x0d0c1e, 0.1, 3.5],
   pluto: [0x754f4a, 0xe9cbc0, 0x99addd, 0x080717, 0.11, 3.2],
 }
@@ -211,6 +214,9 @@ function atmosphere(sky, top, haze, air, sun, grit, earth) {
       #ifdef TITAN
         ${methaneSky}
       #endif
+      #ifdef TITANIA
+        ${titaniaSky}
+      #endif
       #ifdef TRITON
         ${tritonSky}
       #endif
@@ -226,6 +232,8 @@ function atmosphere(sky, top, haze, air, sun, grit, earth) {
         vec2 uv=vec2(atan(d.z,d.x)*.159155+.5,asin(d.y)*.31831+.5);
         #ifdef PLUTO
           vec3 c=twilight(d,uv);
+        #elif defined(TITANIA)
+          vec3 c=messinaSky(d,uv);
         #elif defined(TRITON)
           vec3 c=southernSky(d,uv);
         #elif defined(MERCURY)
@@ -297,6 +305,7 @@ function groundMaterial(shared, rock) {
   return new THREE.ShaderMaterial({
     uniforms: shared,
     defines: {
+      ...(shared.geology.value === 12 ? { TITANIA: 1 } : {}),
       ...(shared.geology.value === 11 ? { TRITON: 1 } : {}),
       ...(shared.geology.value === 10 ? { MERCURY: 1 } : {}),
       ...(shared.geology.value === 3 ? { EUROPA: 1 } : {}),
@@ -328,6 +337,10 @@ function groundMaterial(shared, rock) {
       varying vec3 wp,n;
       varying float tone;
       uniform sampler2D grit,shadows;
+      #ifdef TITANIA
+        uniform vec4 ping,epicenter;
+        uniform vec3 echoHue;
+      #endif
       #ifdef MERCURY
         uniform sampler2D mercuryChart;
         uniform float mercuryScan;
@@ -470,6 +483,9 @@ function groundMaterial(shared, rock) {
         #ifdef PLUTO
           ${plutoIce}
         #endif
+        #ifdef TITANIA
+          ${titaniaIce}
+        #endif
         #ifdef TRITON
           ${nitrogenFrost}
         #endif
@@ -528,6 +544,9 @@ function groundMaterial(shared, rock) {
           float width=.06+min(.8,dist*.006);
           color+=relics[i].w*vec3(1.,.68,.21)*(1.-smoothstep(.03,width,ring))*.065/width;
         }
+        #ifdef TITANIA
+          ${echoLight}
+        #endif
         float scan=abs(length(wp.xz-scanOrigin.xz)-scanRadius);
         color+=vec3(.15,.82,1.)*exp(-scan*1.2)*(1.-smoothstep(56.,117.,scanRadius));
         float gust=texture2D(grit,wp.xz*.00008+time*vec2(.001,.0001)).r;
@@ -752,6 +771,7 @@ export function createSurface(
   const rng = () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296
   const scene = new THREE.Scene(),
     camera = new THREE.PerspectiveCamera(66, 1, 0.065, 1000)
+  const titania = body.id === 'titania'
   const triton = body.id === 'triton'
   const mercury = body.id === 'mercury'
   const lunar = body.id === 'moon'
@@ -764,6 +784,7 @@ export function createSurface(
   const grit = gritMap()
   const dome = atmosphere(sky, new THREE.Color(topHex), haze, air, sun, grit, earth)
   if (earth) dome.material.uniforms.moonDirection = { value: vec(0, 0, -1) }
+  const uranus = titania ? titaniaBackdrop(dome.material, parentMesh) : null
   const neptune = triton ? tritonBackdrop(dome.material, parentMesh) : null
   if (mercury) dome.material.defines.MERCURY = 1
   if (lunar) dome.material.defines.LUNAR = 1
@@ -803,29 +824,31 @@ export function createSurface(
   const seaLevel = ['titan', 'earth', 'io'].includes(body.id) ? -1.2 : -999
   const relief = landform(seed % 253, ice, desert, seaLevel, body.id)
   const height = (x, z) => Math.max(seaLevel, relief(x, z))
-  const geology = mercury
-    ? 10
-    : pluto
-      ? 9
-      : body.id === 'moon'
-        ? 1
-        : mars
-          ? 2
-          : body.id === 'europa'
-            ? 3
-            : earth
-              ? 4
-              : io
-                ? 5
-                : jets
-                  ? 6
-                  : titan
-                    ? 7
-                    : venus
-                      ? 8
-                      : body.id === 'triton'
-                        ? 11
-                        : 0
+  const geology = titania
+    ? 12
+    : mercury
+      ? 10
+      : pluto
+        ? 9
+        : body.id === 'moon'
+          ? 1
+          : mars
+            ? 2
+            : body.id === 'europa'
+              ? 3
+              : earth
+                ? 4
+                : io
+                  ? 5
+                  : jets
+                    ? 6
+                    : titan
+                      ? 7
+                      : venus
+                        ? 8
+                        : body.id === 'triton'
+                          ? 11
+                          : 0
   const chart = geology ? survey(relief) : null
 
   const sites = [
@@ -868,6 +891,7 @@ export function createSurface(
     dome.material.uniforms.radar = shared.radar = { value: 0 }
     shared.coverage = { value: new THREE.Vector4(0, 0, 0, 0) }
   }
+  const echoes = titania ? seismometer(scene, height, shared) : null
   const geyserField = triton ? tritonPlumes(scene, shared, height) : null
   const shower = lunar ? lunarImpact(scene, shared, height) : null
   const eclipse = pluto ? plutoSky(shared, dome.material) : null
@@ -896,10 +920,12 @@ export function createSurface(
   const decorate = scatter(scene, groundMaterial(shared, true), relief, shared, sites, ice, earth, texture)
   const cliffMat = groundMaterial(shared, false)
   cliffMat.defines.OUTCROP = 1
-  const passage = outcrops(scene, body.id, height, cliffMat, cliffs)
+  const passage = titania
+    ? addMessina(scene, height, cliffMat, cliffs)
+    : outcrops(scene, body.id, height, cliffMat, cliffs)
   function floorAt(x, z) {
     const h = height(x, z)
-    return earth || venus || pluto ? earthHeadlands(cliffs, x, z, h) : h
+    return earth || venus || pluto || titania ? earthHeadlands(cliffs, x, z, h) : h
   }
   const map = radiance()
   const finds = earth ? salvageSites(scene, shared, relief, map, recovered) : null
@@ -909,7 +935,9 @@ export function createSurface(
     v = vec(0, 0, 0)
   const target = sites.filter((_, i) => !collected.has(i)).sort((a, b) => a.lengthSq() - b.lengthSq())[0]
   const heading =
-    target && !pluto && !lunar && !europa && !mercury && !triton ? Math.atan2(target.x, -target.z) : 0
+    target && !pluto && !lunar && !europa && !mercury && !triton && !titania
+      ? Math.atan2(target.x, -target.z)
+      : 0
   // Hold an independently selected clearance over the terrain. The
   // setpoint is separate from world altitude and from the entry camera.
   let lastDepth = 0,
@@ -1004,8 +1032,12 @@ export function createSurface(
       io && !hover && deck === seaLevel
         ? THREE.MathUtils.smoothstep(seaLevel - relief(player.x, player.z), 0, 1.7) * 0.92
         : 0
-    const floor = deck + lift
     const oldY = player.y
+    // The ice bridge has a walkable upper deck and a separate tunnel.
+    // Crossing the rim on foot starts a ballistic descent.
+    const floor =
+      titania && !hover ? bridgeClearance(player.x, player.z, deck, oldY, deck, true) : deck + lift
+    if (titania && onGround && !hover && oldY - floor > 3) onGround = false
     if (!hover && landing) clearance = clamp(oldY - floor, 3, 260)
     if (hover || landing) {
       const ahead = hover ? floorAt(player.x + v.x * 0.3, player.z + v.z * 0.3) : floor
@@ -1019,7 +1051,7 @@ export function createSurface(
         player.y = targetHeight
         tilt = mars
           ? 0.196
-          : earth || io || jets || titan || pluto || lunar || europa || mercury || triton
+          : earth || io || jets || titan || pluto || lunar || europa || mercury || triton || titania
             ? -0.028
             : 0.113
       }
@@ -1027,6 +1059,12 @@ export function createSurface(
       // Limit touchdown speed when landing from the ceiling. Terrain wins
       // over inertia if a ridge rises faster than the controller can follow.
       player.y = Math.max(floor, hover ? desiredY : Math.max(desiredY, player.y - dt * 72))
+      if (titania && hover) {
+        const safeY = bridgeClearance(player.x, player.z, player.y, oldY, floor)
+        // Holding lift under the bridge must not accumulate a climb request.
+        if (vertical && safeY !== player.y) clearance = clamp(safeY - floor, 3, 260)
+        player.y = safeY
+      }
       v.y = 0
       landing = hover || player.y - floor > 0.07
       onGround = !landing
@@ -1094,7 +1132,7 @@ export function createSurface(
         ? mix(
             mars
               ? 0.196
-              : earth || io || jets || titan || pluto || lunar || europa || mercury || triton
+              : earth || io || jets || titan || pluto || lunar || europa || mercury || triton || titania
                 ? -0.028
                 : 0.113,
             0.453,
@@ -1115,7 +1153,9 @@ export function createSurface(
       camera.updateProjectionMatrix()
     }
     input.view?.(camera)
+    uranus?.(aspect)
     neptune?.(aspect)
+    const fault = echoes?.update(dt, player)
     const fountain = geyserField?.(player, yaw)
     const coldTrap = frost?.update(dt, player, yaw)
     const impact = shower?.(dt, player, yaw, hover && phase === 0 && !input.returning, !!input.touring)
@@ -1208,6 +1248,8 @@ export function createSurface(
       weather,
       observation,
       impact,
+      fault,
+      underBridge: titania && bridgeClearance(player.x, player.z, 100, player.y, floor) < 90,
       fountain,
       coldTrap,
       radar: shared.radar?.value,
@@ -1242,5 +1284,11 @@ export function createSurface(
     scene.clear()
   }
   update(0, {})
-  return { scene, camera, update, dispose, frost }
+  function soundFault() {
+    const field = echoes?.update(0, player)
+    if (!field?.ready) return
+    echoes.transmit(player, field.id)
+    return echoes.update(0, player)
+  }
+  return { scene, camera, update, dispose, frost, soundFault }
 }

@@ -1,8 +1,19 @@
+import { messinaRun } from './titania-flight.js'
 import { approachGeyser } from './triton-flight.js'
 import { riftAxis } from './europa-geology.js'
 // Flight plans in local metres [east, north, clearance]. Fly the same terrain
 // and inertial model as the pilot. Never teleport to the route or move the camera alone.
 export const tours = {
+  titania: {
+    title: '断层巡航',
+    path: [
+      [0, 0, 17],
+      [0, 80, 8],
+      [-25, 170, 13],
+      [26, 270, 16],
+      [12, 360, 107],
+    ],
+  },
   triton: {
     title: '逐泉飞行',
     path: [
@@ -266,6 +277,7 @@ function cameraPitch(id, step, vista) {
 }
 
 export function startTour(id) {
+  if (id === 'titania') return messinaRun()
   if (id === 'triton') return approachGeyser(0)
   const plan = tours[id]
   let step = 0,

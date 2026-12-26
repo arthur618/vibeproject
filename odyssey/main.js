@@ -1,3 +1,4 @@
+import { faults } from './titania-flight.js'
 import { arcs } from './aurora-flight.js'
 import { geysers, approachGeyser, rideGeyser } from './triton-flight.js'
 import { deposits, locateIce } from './mercury-ice.js'
@@ -148,6 +149,9 @@ let crossing = null,
 const diamonds = new Set(
   Array.isArray(saved.diamonds) ? saved.diamonds.filter((i) => Number.isInteger(i) && showers[i]) : [],
 )
+const faultLog = new Set(
+  Array.isArray(saved.faults) ? saved.faults.filter((i) => Number.isInteger(i) && faults[i]) : [],
+)
 const geyserLog = new Set(
   Array.isArray(saved.geysers) ? saved.geysers.filter((i) => Number.isInteger(i) && geysers[i]) : [],
 )
@@ -195,6 +199,7 @@ function save() {
         lunar: [...lunarLog],
         frost: [...frostLog],
         geysers: [...geyserLog],
+        faults: [...faultLog],
         diamonds: [...diamonds],
         vents: [...ventLog],
         polar: [...polarLog],
@@ -671,53 +676,57 @@ function finishPassage(where) {
   } else {
     nearby = surface.update(0, { aspect, yaw, pitch, hover })
     notice(
-      target.id === 'triton' && hover
+      target.id === 'titania' && hover
         ? matchMedia('(pointer: coarse)').matches
-          ? '点逐泉飞行，抵达后点乘流升空'
-          : '海卫一 · L 逐泉飞行，F 乘流升空，B 锁定遗物'
-        : target.id === 'mercury' && hover
+          ? '点断层巡航，靠近时点震波探测'
+          : '天卫三 · L 断层巡航，F 震波探测，B 锁定遗物'
+        : target.id === 'triton' && hover
           ? matchMedia('(pointer: coarse)').matches
-            ? '点极坑探冰 · 飞入背光坑底寻找水冰'
-            : '水星 · L 极坑探冰，T 切换日照，B 锁定遗物'
-          : target.id === 'europa' && hover
+            ? '点逐泉飞行，抵达后点乘流升空'
+            : '海卫一 · L 逐泉飞行，F 乘流升空，B 锁定遗物'
+          : target.id === 'mercury' && hover
             ? matchMedia('(pointer: coarse)').matches
-              ? '点双脊穿行，或部署冰下潜航器'
-              : '木卫二 · L 双脊穿行，F 冰下潜航，B 锁定遗物'
-            : target.id === 'moon' && hover
+              ? '点极坑探冰 · 飞入背光坑底寻找水冰'
+              : '水星 · L 极坑探冰，T 切换日照，B 锁定遗物'
+            : target.id === 'europa' && hover
               ? matchMedia('(pointer: coarse)').matches
-                ? '点追踪月陨，飞入喷流后捕获碎片'
-                : '静海 · L 追踪月陨，飞入喷流后按 F 捕获碎片'
-              : target.id === 'pluto' && hover
+                ? '点双脊穿行，或部署冰下潜航器'
+                : '木卫二 · L 双脊穿行，F 冰下潜航，B 锁定遗物'
+              : target.id === 'moon' && hover
                 ? matchMedia('(pointer: coarse)').matches
-                  ? '点追影巡游，拍摄冥卫一日食'
-                  : '斯普特尼克平原 · L 追影巡游，F 定点观测日食'
-                : target.id === 'venus' && hover
+                  ? '点追踪月陨，飞入喷流后捕获碎片'
+                  : '静海 · L 追踪月陨，飞入喷流后按 F 捕获碎片'
+                : target.id === 'pluto' && hover
                   ? matchMedia('(pointer: coarse)').matches
-                    ? '点环测穹丘，开启雷达查看云下地形'
-                    : '金星高地 · L 环测穹丘，F 切换穿云雷达'
-                  : target.id === 'mars' && hover
+                    ? '点追影巡游，拍摄冥卫一日食'
+                    : '斯普特尼克平原 · L 追影巡游，F 定点观测日食'
+                  : target.id === 'venus' && hover
                     ? matchMedia('(pointer: coarse)').matches
-                      ? '点追风穿峡 · 接近尘卷风时投放风标'
-                      : '水手谷 · L 追风穿峡，接近尘卷风时按 F 投放风标'
-                    : target.id === 'titan'
-                      ? hover
-                        ? '克拉肯海 · 穿越雨幕，降到海面滑行'
-                        : '已着陆 · 靠近金色信标寻找遗物，L 穿越雨幕'
-                      : target.id === 'enceladus'
-                        ? plumeLog.size === plumes.length
-                          ? '南极虎纹 · L 重游，J 查看冰羽图鉴'
-                          : '南极虎纹 · L 冰羽穿行，飞行中按 F 采集冰粒'
-                        : target.id === 'io'
-                          ? ioLog.size === ioSites.length
-                            ? '洛基火山口 · L 重游，J 查看火山图鉴'
-                            : '洛基火山口 · L 火山巡游，飞行中按 F 开启探测'
-                          : target.id === 'earth'
-                            ? hover
-                              ? '极地峡湾 · L 极光巡游，V 降落后按 H 冰下寻宝'
-                              : '极地峡湾 · H 冰下寻宝，L 极光巡游'
-                            : hover
-                              ? target.name + ' · E 上升，Q 下降，H 一键俯瞰'
-                              : '已着陆 · ' + target.region + '　靠近金色信标寻找遗物',
+                      ? '点环测穹丘，开启雷达查看云下地形'
+                      : '金星高地 · L 环测穹丘，F 切换穿云雷达'
+                    : target.id === 'mars' && hover
+                      ? matchMedia('(pointer: coarse)').matches
+                        ? '点追风穿峡 · 接近尘卷风时投放风标'
+                        : '水手谷 · L 追风穿峡，接近尘卷风时按 F 投放风标'
+                      : target.id === 'titan'
+                        ? hover
+                          ? '克拉肯海 · 穿越雨幕，降到海面滑行'
+                          : '已着陆 · 靠近金色信标寻找遗物，L 穿越雨幕'
+                        : target.id === 'enceladus'
+                          ? plumeLog.size === plumes.length
+                            ? '南极虎纹 · L 重游，J 查看冰羽图鉴'
+                            : '南极虎纹 · L 冰羽穿行，飞行中按 F 采集冰粒'
+                          : target.id === 'io'
+                            ? ioLog.size === ioSites.length
+                              ? '洛基火山口 · L 重游，J 查看火山图鉴'
+                              : '洛基火山口 · L 火山巡游，飞行中按 F 开启探测'
+                            : target.id === 'earth'
+                              ? hover
+                                ? '极地峡湾 · L 极光巡游，V 降落后按 H 冰下寻宝'
+                                : '极地峡湾 · H 冰下寻宝，L 极光巡游'
+                              : hover
+                                ? target.name + ' · E 上升，Q 下降，H 一键俯瞰'
+                                : '已着陆 · ' + target.region + '　靠近金色信标寻找遗物',
     )
   }
   syncScene()
@@ -853,6 +862,14 @@ function action() {
       return
     }
     if (canLaunch()) return deployOcean()
+    if (surveyingFault()) {
+      if (tour?.surveyed === nearby.fault.id || tour?.returning) return
+      const reading = surface.soundFault()
+      if (reading) nearby.fault = reading
+      else if (!nearby.fault.active) notice('接近断层至 39 米内发射震波')
+      groundHUD()
+      return
+    }
     if (atGeyser()) {
       if (tour?.stage) {
         tour = null
@@ -1093,7 +1110,8 @@ function toggleTour() {
     surface.frost?.select(-1)
     tour = startTour(target.id)
     if (
-      (target.id === 'mercury' ||
+      (target.id === 'titania' ||
+        target.id === 'mercury' ||
         target.id === 'europa' ||
         target.id === 'moon' ||
         target.id === 'io' ||
@@ -1106,29 +1124,33 @@ function toggleTour() {
       nearby = surface.update(0, { yaw, pitch, aspect, hover, pin: -1 })
     notice(
       plan.title +
-        (target.id === 'moon'
+        (target.id === 'titania'
           ? matchMedia('(pointer: coarse)').matches
-            ? ' · 按钮亮起时捕获碎片'
-            : ' · 按钮亮起时按 F 捕获碎片'
-          : target.id === 'pluto'
+            ? ' · 按钮亮起时点震波探测'
+            : ' · 靠近标记时按 F 探测，等候回波'
+          : target.id === 'moon'
             ? matchMedia('(pointer: coarse)').matches
-              ? ' · 拍摄日食的三个阶段'
-              : ' · 入影、全食、出影时分别按 F 拍摄'
-            : target.id === 'venus'
-              ? radar
-                ? ' · 雷达测绘中'
-                : matchMedia('(pointer: coarse)').matches
-                  ? ' · 点开启雷达看云下地形'
-                  : ' · 按 F 开启雷达看云下地形'
-              : target.id === 'mars' && winds.size < vortices.length
-                ? matchMedia('(pointer: coarse)').matches
-                  ? ' · 按钮亮起时投放风标'
-                  : ' · 按钮亮起时按 F 投放风标'
-                : target.id === 'enceladus' && !samplingIce && plumeLog.size < plumes.length
-                  ? ' · 按 F 打开集粒器'
-                  : target.id === 'io' && !samplingIo && ioLog.size < ioSites.length
-                    ? ' · 按 F 开启火山探测'
-                    : ' · 移动或拖动视角即可接管'),
+              ? ' · 按钮亮起时捕获碎片'
+              : ' · 按钮亮起时按 F 捕获碎片'
+            : target.id === 'pluto'
+              ? matchMedia('(pointer: coarse)').matches
+                ? ' · 拍摄日食的三个阶段'
+                : ' · 入影、全食、出影时分别按 F 拍摄'
+              : target.id === 'venus'
+                ? radar
+                  ? ' · 雷达测绘中'
+                  : matchMedia('(pointer: coarse)').matches
+                    ? ' · 点开启雷达看云下地形'
+                    : ' · 按 F 开启雷达看云下地形'
+                : target.id === 'mars' && winds.size < vortices.length
+                  ? matchMedia('(pointer: coarse)').matches
+                    ? ' · 按钮亮起时投放风标'
+                    : ' · 按钮亮起时按 F 投放风标'
+                  : target.id === 'enceladus' && !samplingIce && plumeLog.size < plumes.length
+                    ? ' · 按 F 打开集粒器'
+                    : target.id === 'io' && !samplingIo && ioLog.size < ioSites.length
+                      ? ' · 按 F 开启火山探测'
+                      : ' · 移动或拖动视角即可接管'),
     )
   }
   groundHUD()
@@ -1725,6 +1747,23 @@ function panel(type) {
     })
     if (atUranus) content.prepend(lights)
     else gallery.after(lights)
+    const sections = document.createElement('section')
+    sections.id = 'faultLog'
+    sections.innerHTML = '<p>天卫三 · 梅西纳峡谷　' + faultLog.size + ' / 3　·　低空发射震波并接收回波</p>'
+    const onTitania = surface && target.id === 'titania'
+    faults.forEach(({ name, note }, i) => {
+      const seen = faultLog.has(i)
+      const card = observation('titania', name, seen, note, './titania-fault-' + i + '.jpg', true)
+      if (!seen) card.querySelector('span').textContent = onTitania ? '断层巡航中靠近探测' : '前往天卫三'
+      card.title = onTitania ? '继续探索' : '前往天卫三'
+      card.onclick = () => {
+        dialog.close()
+        if (!onTitania) navigate(byId.titania, 'hover')
+      }
+      sections.append(card)
+    })
+    if (onTitania) content.prepend(sections)
+    else gallery.after(sections)
     const fans = document.createElement('section')
     const onTriton = surface && target.id === 'triton'
     fans.id = 'geyserLog'
@@ -2190,6 +2229,9 @@ function windTarget() {
   const wind = targetWind(nearby, winds)
   return tour || (wind?.range < 75 && nearby.altitude < 80) ? wind : null
 }
+function surveyingFault() {
+  return hover && nearby?.fault && !nearby.pinned && (tour || nearby.fault.active || nearby.fault.range < 49)
+}
 function atGeyser() {
   return nearby?.fountain && !nearby.pinned && (tour || nearby.fountain.distance < 48)
 }
@@ -2402,6 +2444,51 @@ function groundHUD() {
     label('distance', '')
     button('手动接管', 'focus')
     return
+  }
+  if (nearby.fault) {
+    label('surfaceTip', surveyingFault() ? '震波探测' : '扫描 / 收集')
+    if (surveyingFault()) {
+      const { id, range, active, ready, received } = nearby.fault
+      const done = faultLog.has(id)
+      const complete = tour?.surveyed === id
+      label('alignText', '锁定遗物')
+      label('caption', '天卫三 · 断层回波　' + faultLog.size + ' / 3')
+      label('name', faults[id].name)
+      label('en', '')
+      label(
+        'kind',
+        active
+          ? received
+            ? done
+              ? '已记录'
+              : '信号丢失'
+            : '接收回波中'
+          : ready
+            ? done
+              ? '已记录'
+              : '可探测'
+            : '距断层',
+      )
+      label('distance', Math.round(range) + ' m')
+      $('action').classList.toggle('deploy', ready && !complete && !tour?.returning)
+      button(
+        tour?.returning
+          ? '返回起点'
+          : active
+            ? received
+              ? '震波扩散'
+              : '等待回波'
+            : complete
+              ? '本站已测'
+              : ready
+                ? done
+                  ? '再次探测'
+                  : '震波探测'
+                : '接近断层',
+        'scan',
+      )
+      return
+    }
   }
   if (nearby.fountain) {
     label('surfaceTip', atGeyser() ? '喷泉飞行' : '扫描 / 收集')
@@ -2828,7 +2915,13 @@ function frame(now) {
         save()
         lastHud = -1000
       }
-      if (guide.done && nearby.fountain) {
+      if (nearby.fault) tour.returning = guide.returning
+      if (guide.done && nearby.fault) {
+        tour = null
+        notice(
+          faultLog.size === faults.length ? '峡谷测绘完成 · 查看藏品' : '抵达高空观景点 · 可再次巡航补测',
+        )
+      } else if (guide.done && nearby.fountain) {
         const landed = tour.stage
         tour = null
         notice(
@@ -2880,6 +2973,16 @@ function frame(now) {
       scan: scan > 0,
       aspect,
     })
+    if (nearby.fault?.finished >= 0) {
+      const id = nearby.fault.finished
+      if (tour) tour.surveyed = id
+      if (!faultLog.has(id)) {
+        faultLog.add(id)
+        save()
+      }
+      notice(faults[id].name + ' · 已收到回波　' + faultLog.size + ' / 3')
+      lastHud = -1000
+    } else if (nearby.fault?.missed) notice('已飞出接收范围 · 靠近后重试')
     if (nearby.coldTrap?.finished >= 0) {
       save()
       notice('已封存 · ' + deposits[nearby.coldTrap.finished].name + '　' + frostLog.size + ' / 3')
@@ -3029,6 +3132,7 @@ if (location.hash === '#earth') {
   location.hash === '#europa' ||
   location.hash === '#mercury' ||
   location.hash === '#triton' ||
+  location.hash === '#titania' ||
   location.hash === '#moon' ||
   location.hash === '#pluto'
 ) {
