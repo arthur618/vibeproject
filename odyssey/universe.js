@@ -5,7 +5,7 @@ import * as T from 'three'
 export const V = (x, y, z) => new T.Vector3(x, y, z)
 const planets = [
   // id, name, classification, tint, radius, position, parent, landing region, relic motif
-  ['mercury', '水星', '岩质行星', '#ab9782', 20, [3900, 90, -8290], null, '卡洛里盆地', '晨昏'],
+  ['mercury', '水星', '岩质行星', '#ab9782', 20, [3900, 90, -8290], null, '北极撞击坑', '晨昏'],
   ['venus', '金星', '岩质行星', '#e8ae60', 37, [2150, -80, -9100], null, '伊什塔尔高地', '云海'],
   ['earth', '地球', '岩质行星', '#51a4e9', 40, [6000, 40, -7600], null, '极地峡湾', '深蓝'],
   ['moon', '月球', '天然卫星', '#c6c9cc', 16, [6180, 85, -7490], 'earth', '静海', '静海'],

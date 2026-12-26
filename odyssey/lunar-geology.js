@@ -95,8 +95,13 @@ export function regolith(texture, sun) {
         brightness[k] += fresh * (0.36 * rim - 0.24 * bowl)
       }
   }
-  const reach = [-1, -2, -4, -7, -11, -17, -26, -38]
-  const offsets = reach.map((x) => [x, Math.round((x * sun.z) / sun.x), (x * sun.y) / sun.x])
+  const reach = [1, 2, 4, 7, 11, 17, 26, 38]
+  const major = Math.max(Math.abs(sun.x), Math.abs(sun.z))
+  const offsets = reach.map((d) => [
+    Math.round((d * sun.x) / major),
+    Math.round((d * sun.z) / major),
+    (d * sun.y) / major,
+  ])
   for (let z = 0; z < size; z++)
     for (let x = 0; x < size; x++) {
       const k = index(x, z)

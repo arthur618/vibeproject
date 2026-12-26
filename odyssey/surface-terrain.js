@@ -1,3 +1,4 @@
+import { mercuryHighlands } from './mercury-geology.js'
 import { lunarBasin } from './lunar-geology.js'
 import { kraken } from './kraken.js'
 import { tigerStripes } from './tiger-stripes.js'
@@ -71,6 +72,7 @@ export function landform(seed, ice, desert, seaLevel, id) {
   const feature = id === 'moon' ? lunarBasin : id === 'mars' ? marsChasm : null
   function height(x, z, coarse = false) {
     const n = (s) => noise(x / s + seed, z / s - seed) - 0.5
+    if (id === 'mercury') return mercuryHighlands(x, z, n, coarse)
     if (id === 'pluto') return sputnik(x, z, n, coarse)
     if (id === 'venus') return venusPlains(x, z, n, coarse)
     const r = Math.sqrt(x * x + z * z)
@@ -146,10 +148,10 @@ export function landform(seed, ice, desert, seaLevel, id) {
     h += smooth(r, 72, 173) * (ridge * ridge * 31 + 15 * n(23) + 7 * n(10) + 3 * n(4))
     return h + smooth(r, 180, 400) * (45 * (1 - 2 * Math.abs(n(146))) ** 2 + 33 * n(219))
   }
-  if (id === 'europa') {
+  if (id === 'europa' || id === 'mercury') {
     // Resolve arbitrary ground contacts on the same diagonal as topology().
     // Integer mesh vertices and the rolling 10 m survey take the fast path.
-    function iceShell(x, z, coarse) {
+    function contact(x, z, coarse) {
       const u = Math.floor(x),
         v = Math.floor(z)
       if (coarse || (x === u && z === v)) return height(x, z, coarse)
@@ -161,8 +163,8 @@ export function landform(seed, ice, desert, seaLevel, id) {
         ? (1 - a - b) * height(u, v) + a * east + b * south
         : (a + b - 1) * height(u + 1, v + 1) + (1 - b) * east + (1 - a) * south
     }
-    iceShell.europa = true
-    return iceShell
+    contact[id] = true
+    return contact
   }
   if (id === 'moon') height.mare = true
   if (id === 'mars') height.canyon = true
@@ -187,9 +189,10 @@ export function landform(seed, ice, desert, seaLevel, id) {
 // horizon shader. Crossing 40 m ordinarily replaces just four edge columns.
 export function survey(height) {
   const horizon = rollingMap(height, 10, height.fjord || height.pluto ? 1 : 2)
-  if (!height.fjord) return horizon
-  // A metre-scale survey resolves small coves and reefs close to the pilot.
-  const coast = rollingMap(height, 1, 4)
+  if (!height.fjord && !height.mercury) return horizon
+  // A metre-scale survey resolves small coves on Earth and the ridges
+  // casting long shadows on Mercury. The latter span -40 to +87.5 m.
+  const coast = rollingMap(height, 1, height.mercury ? 2 : 4)
   horizon.map.userData.coast = coast.map
   horizon.map.addEventListener('dispose', () => coast.map.dispose())
   return {
@@ -226,7 +229,7 @@ function rollingMap(height, stride, scale) {
           continue
         }
         const index = (j & 255) * 256 + (i & 255)
-        const h = height(i * stride, j * stride, true)
+        const h = height(i * stride, j * stride, stride > 1)
         data[index] = Math.min(255, Math.round((h + 40) * scale))
         if (local) local[index] = h
       }
@@ -268,7 +271,15 @@ const closeGrid = topology(27),
   basinGrid = topology(35),
   fjordGrid = topology(51)
 function fineRelief(height) {
-  return height.europa || height.mare || height.fjord || height.canyon || height.venus || height.pluto
+  return (
+    height.mercury ||
+    height.europa ||
+    height.mare ||
+    height.fjord ||
+    height.canyon ||
+    height.venus ||
+    height.pluto
+  )
 }
 function tile(x, z, step, height, mat, chart) {
   const sample = chart?.sample ?? height

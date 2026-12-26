@@ -1,5 +1,8 @@
+import { mercuryIce } from './mercury-ice.js'
+import { mercurySky, polarSun } from './mercury-sky.js'
 import { europaIce } from './europa-geology.js'
 import { europaSky } from './europa-sky.js'
+import { mercuryRock } from './mercury-geology.js'
 import { lunarRock } from './lunar-geology.js'
 import { lunarImpact, lunarSky, earthFromMoon } from './lunar-impact.js'
 import { plutoSky, charonSky } from './pluto-sky.js'
@@ -26,7 +29,7 @@ import * as THREE from 'three'
 
 // Regolith, mineral veins, distant haze, upper sky, atmosphere, local gravity (game scale).
 const worlds = {
-  mercury: [0x897569, 0xdac2a6, 0xb59c87, 0x03050d, 0.04, 6],
+  mercury: [0x594f4d, 0xcdb393, 0x36333b, 0x02030a, 0, 6],
   venus: [0x914324, 0xe6aa54, 0xffb955, 0x6e2c16, 1, 12],
   earth: [0x232f34, 0x8296a4, 0x99bfde, 0x1350a3, 1, 13],
   moon: [0x686970, 0xc7c4bc, 0x353642, 0x03050c, 0, 4],
@@ -98,6 +101,12 @@ const highland = `
     vec2 at=cameraPosition.xz+height*slope;
     if(geology>0.){
       float reach=length(at-cameraPosition.xz);
+      #ifdef MERCURY
+        // Avoid streaks in the coarse projection at grazing angles.
+        float plains=.68*texture2D(grit,at*.000023).r+.32*texture2D(grit,at*.00011).b;
+        vec3 plainHg=mix(low,high,plains)*vec3(.39,.37,.38)*weather.y;
+        return mix(haze,plainHg,fade*exp(-reach*.00068));
+      #endif
       #ifdef LUNAR
         // The selenographic horizon should not magnify the 10 m survey
         // texels into vertical stripes when looking down from the rim.
@@ -207,6 +216,8 @@ function atmosphere(sky, top, haze, air, sun, grit, earth) {
         vec2 uv=vec2(atan(d.z,d.x)*.159155+.5,asin(d.y)*.31831+.5);
         #ifdef PLUTO
           vec3 c=twilight(d,uv);
+        #elif defined(MERCURY)
+          ${mercurySky}
         #elif defined(LUNAR)
           ${lunarSky}
         #else
@@ -274,6 +285,7 @@ function groundMaterial(shared, rock) {
   return new THREE.ShaderMaterial({
     uniforms: shared,
     defines: {
+      ...(shared.geology.value === 10 ? { MERCURY: 1 } : {}),
       ...(shared.geology.value === 3 ? { EUROPA: 1 } : {}),
       ...(shared.geology.value === 1 ? { LUNAR: 1 } : {}),
       ...(shared.geology.value === 9 ? { PLUTO: 1 } : {}),
@@ -303,8 +315,14 @@ function groundMaterial(shared, rock) {
       varying vec3 wp,n;
       varying float tone;
       uniform sampler2D grit,shadows;
-      #ifdef LUNAR
+      #ifdef MERCURY
+        uniform sampler2D mercuryChart;
+        uniform float mercuryScan;
+      #endif
+      #if defined(LUNAR) || defined(MERCURY)
         uniform sampler2D lunarDust;
+      #endif
+      #ifdef LUNAR
         uniform vec4 impact;
       #endif
       uniform vec2 shadowCenter;
@@ -419,6 +437,9 @@ function groundMaterial(shared, rock) {
           light=mix(light,lunar,polar);
         }
         vec3 color=albedo*light*(.44+.56*shadow);
+        #ifdef MERCURY
+          ${mercuryRock}
+        #endif
         #ifdef LUNAR
           ${lunarRock}
           vec3 flash=impact.xyz-wp;
@@ -476,7 +497,7 @@ function groundMaterial(shared, rock) {
         #endif
         vec3 delta=wp-cameraPosition;
         float dist=length(delta);
-        #ifndef LUNAR
+        #if !defined(LUNAR) && !defined(MERCURY)
         vec3 halfDir=normalize(sun-normalize(delta));
         color+=pow(max(0.,dot(N,halfDir)),48.)*(.046+ice*.39+wet*.93)*shadow;
         #endif
@@ -504,7 +525,7 @@ function groundMaterial(shared, rock) {
         #endif
         if(geology==7.) fog=1.-exp(-dist*(.0029+.0065*weather.x*weather.x)* (1.-.76*climb));
         fog=max(fog,smoothstep(355.,565.,dist));
-        #ifdef LUNAR
+        #if defined(LUNAR) || defined(MERCURY)
           fog=smoothstep(440.,565.,dist);
         #endif
         vec3 farTone=haze;
@@ -690,7 +711,15 @@ function phobosInHaze(globe) {
   return globe.material
 }
 
-export function createSurface(body, collected, sky, parentMesh, recovered = new Set(), winds = new Set()) {
+export function createSurface(
+  body,
+  collected,
+  sky,
+  parentMesh,
+  recovered = new Set(),
+  winds = new Set(),
+  frostLog = new Set(),
+) {
   const [dark, light, hazeHex, topHex, air, gravity] = worlds[body.id] || worlds.moon
   const ice = ['europa', 'enceladus', 'titania', 'triton', 'pluto'].includes(body.id)
   const desert = ['mars', 'venus', 'titan'].includes(body.id)
@@ -706,12 +735,18 @@ export function createSurface(body, collected, sky, parentMesh, recovered = new 
   const rng = () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296
   const scene = new THREE.Scene(),
     camera = new THREE.PerspectiveCamera(66, 1, 0.065, 1000)
+  const mercury = body.id === 'mercury'
   const lunar = body.id === 'moon'
-  const sun = lunar ? vec(-0.81, 0.28, -0.43).normalize() : vec(-0.53, 0.37, -0.86).normalize()
+  const sun = mercury
+    ? vec(0.36, 0.155, -0.92).normalize()
+    : lunar
+      ? vec(-0.81, 0.28, -0.43).normalize()
+      : vec(-0.53, 0.37, -0.86).normalize()
   const haze = new THREE.Color(hazeHex)
   const grit = gritMap()
   const dome = atmosphere(sky, new THREE.Color(topHex), haze, air, sun, grit, earth)
   if (earth) dome.material.uniforms.moonDirection = { value: vec(0, 0, -1) }
+  if (mercury) dome.material.defines.MERCURY = 1
   if (lunar) dome.material.defines.LUNAR = 1
   dome.renderOrder = -20
   scene.add(dome)
@@ -749,25 +784,27 @@ export function createSurface(body, collected, sky, parentMesh, recovered = new 
   const seaLevel = ['titan', 'earth', 'io'].includes(body.id) ? -1.2 : -999
   const relief = landform(seed % 253, ice, desert, seaLevel, body.id)
   const height = (x, z) => Math.max(seaLevel, relief(x, z))
-  const geology = pluto
-    ? 9
-    : body.id === 'moon'
-      ? 1
-      : mars
-        ? 2
-        : body.id === 'europa'
-          ? 3
-          : earth
-            ? 4
-            : io
-              ? 5
-              : jets
-                ? 6
-                : titan
-                  ? 7
-                  : venus
-                    ? 8
-                    : 0
+  const geology = mercury
+    ? 10
+    : pluto
+      ? 9
+      : body.id === 'moon'
+        ? 1
+        : mars
+          ? 2
+          : body.id === 'europa'
+            ? 3
+            : earth
+              ? 4
+              : io
+                ? 5
+                : jets
+                  ? 6
+                  : titan
+                    ? 7
+                    : venus
+                      ? 8
+                      : 0
   const chart = geology ? survey(relief) : null
 
   const sites = [
@@ -776,6 +813,7 @@ export function createSurface(body, collected, sky, parentMesh, recovered = new 
     [-49 - rng() * 16, 22 + rng() * 31],
   ].map(([x, z]) => vec(x, height(x, z), z))
   const shared = {
+    mercuryScan: { value: 0 },
     submerged: { value: 0 },
     climb: { value: 0 },
     seaLevel: { value: seaLevel },
@@ -801,6 +839,8 @@ export function createSurface(body, collected, sky, parentMesh, recovered = new 
   }
   for (const name of ['climb', 'low', 'high', 'seaLevel', 'geology', 'terrainChart'])
     dome.material.uniforms[name] = shared[name]
+  if (mercury) shared.mercuryChart = { value: chart.map.userData.coast }
+  const frost = mercury ? mercuryIce(scene, shared, height, frostLog) : null
   const cycle = weatherCycle(body.id, scene, shared, dome.material, height)
   if (venus) {
     dome.material.defines.VENUS = 1
@@ -846,7 +886,7 @@ export function createSurface(body, collected, sky, parentMesh, recovered = new 
   const player = vec(0, height(0, 0), 0),
     v = vec(0, 0, 0)
   const target = sites.filter((_, i) => !collected.has(i)).sort((a, b) => a.lengthSq() - b.lengthSq())[0]
-  const heading = target && !pluto && !lunar && !europa ? Math.atan2(target.x, -target.z) : 0
+  const heading = target && !pluto && !lunar && !europa && !mercury ? Math.atan2(target.x, -target.z) : 0
   // Hold an independently selected clearance over the terrain. The
   // setpoint is separate from world altitude and from the entry camera.
   let lastDepth = 0,
@@ -880,6 +920,7 @@ export function createSurface(body, collected, sky, parentMesh, recovered = new 
       (earth || io || jets || titan || venus || pluto || lunar) && !!input.touring,
       input.observe,
     )
+    if (mercury) polarSun(sun, dt, weather, time, aspect)
     if (pluto || venus) {
       const offset = (input.pan ?? 0) - pan
       pan += Math.atan2(Math.sin(offset), Math.cos(offset)) * (input.tracking ? 1 : 1 - Math.exp(-dt * 3.3))
@@ -953,7 +994,11 @@ export function createSurface(body, collected, sky, parentMesh, recovered = new 
       const targetHeight = hover ? mix(Math.max(floor, ahead) + clearance, floor + 2.1, dive) : floor
       if (hover && onGround && phase === 1) {
         player.y = targetHeight
-        tilt = mars ? 0.196 : earth || io || jets || titan || pluto || lunar || europa ? -0.028 : 0.113
+        tilt = mars
+          ? 0.196
+          : earth || io || jets || titan || pluto || lunar || europa || mercury
+            ? -0.028
+            : 0.113
       }
       const desiredY = mix(player.y, targetHeight, 1 - Math.exp(-dt * (5 + dive * 5)))
       // Limit touchdown speed when landing from the ceiling. Terrain wins
@@ -1024,7 +1069,11 @@ export function createSurface(body, collected, sky, parentMesh, recovered = new 
       tilt,
       hover || landing
         ? mix(
-            mars ? 0.196 : earth || io || jets || titan || pluto || lunar || europa ? -0.028 : 0.113,
+            mars
+              ? 0.196
+              : earth || io || jets || titan || pluto || lunar || europa || mercury
+                ? -0.028
+                : 0.113,
             0.453,
             lookout,
           )
@@ -1043,6 +1092,7 @@ export function createSurface(body, collected, sky, parentMesh, recovered = new 
       camera.updateProjectionMatrix()
     }
     input.view?.(camera)
+    const coldTrap = frost?.update(dt, player, yaw)
     const impact = shower?.(dt, player, yaw, hover && phase === 0 && !input.returning, !!input.touring)
     const observation = eclipse?.(dt, input.observe, camera)
     const dust = devils?.(camera)
@@ -1133,6 +1183,7 @@ export function createSurface(body, collected, sky, parentMesh, recovered = new 
       weather,
       observation,
       impact,
+      coldTrap,
       radar: shared.radar?.value,
       localRain,
       dust,
@@ -1165,5 +1216,5 @@ export function createSurface(body, collected, sky, parentMesh, recovered = new 
     scene.clear()
   }
   update(0, {})
-  return { scene, camera, update, dispose }
+  return { scene, camera, update, dispose, frost }
 }

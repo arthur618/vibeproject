@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { deposits } from './mercury-ice.js'
 import { regolith } from './lunar-geology.js'
 import { inscribeIce } from './europa-geology.js'
 import { floes } from './earth-floes.js'
@@ -22,7 +23,7 @@ export function scatter(scene, mat, height, shared, sites, ice, earth, texture) 
     dz = -sun.z / length
 
   function mark(x, z, w, h) {
-    const reach = ((h * length) / sun.y) * 0.78
+    const reach = ((h * length) / Math.max(height.mercury ? 0.085 : 0, sun.y)) * 0.78
     const extent = Math.ceil((w + reach) * density + 1)
     const a = (x - center.x + 132) * density,
       b = (z - center.y + 132) * density
@@ -45,7 +46,7 @@ export function scatter(scene, mat, height, shared, sites, ice, earth, texture) 
   const center = new THREE.Vector2()
   shared.shadowCenter = { value: center }
   shared.shadows.value = texture(shade, size, THREE.RedFormat)
-  if (height.mare) {
+  if (height.mare || height.mercury) {
     shared.lunarDust = { value: regolith(texture, sun) }
   }
   for (let family = 0; family < (earth ? 5 : 4); family++) {
@@ -93,9 +94,14 @@ export function scatter(scene, mat, height, shared, sites, ice, earth, texture) 
         z = (j + rng() - 0.5) * 32
       if (basalt && noise(x / 7, z / 7) < 0.35 + family * 0.086) continue
       if (height.europa && noise(x / 6, z / 8) < 0.28 + family * 0.05) continue
-      let y = height.mare || height.europa ? 0 : height(x, z)
+      if (height.mercury) {
+        if (noise(x / 7, z / 9) < 0.33 + family * 0.045) continue
+        // Leave the exposed deposits and the corer clear of large boulders.
+        if (family < 2 && deposits.some((d) => (x - d.x) ** 2 + (z - d.z) ** 2 < 100)) continue
+      }
+      let y = height.mare || height.europa || height.mercury ? 0 : height(x, z)
       if (floe && (y > 4 || noise(x / 6, z / 6) < 0.52 + family * 0.036 + y * 0.09)) continue
-      if (slab || height.mare) {
+      if (slab || height.mare || height.mercury) {
         // Seat low fragments on the actual near-grid triangles. Avoid
         // perching them along the steep edges of lava domes or ice blocks.
         if (slab && y > 15) continue
@@ -164,11 +170,11 @@ export function scatter(scene, mat, height, shared, sites, ice, earth, texture) 
   return (x, z, obstacles, cliffs) => {
     const cx = Math.round(x / 32),
       cz = Math.round(z / 32)
-    // During a Charon transit the light crosses both sides of the valley.
+    // On Pluto and Mercury the solar azimuth changes during flight.
     // Reuse the same meshes and mask, refreshing roughly once per degree.
-    const moved = floe && Math.abs(lastSunX - sun.x) > 0.016
+    const moved = (floe || height.mercury) && Math.abs(lastSunX - sun.x) > 0.016
     if (cx === prevX && cz === prevZ && !moved) return
-    if (floe) {
+    if (floe || height.mercury) {
       lastSunX = sun.x
       length = Math.hypot(sun.x, sun.z)
       dx = -sun.x / length

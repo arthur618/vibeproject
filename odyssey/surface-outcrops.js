@@ -5,7 +5,7 @@ import { noise, hash } from './surface-terrain.js'
 // A landing area's silhouette comes from its dominant erosion pattern.
 // Layouts are authored in metres, with the first relic at (0, -21).
 const profiles = {
-  mercury: ['scarp', 12, 16, 4],
+  mercury: ['scarp', 0, 0, 0],
   venus: ['basalt', 0, 0, 0],
   earth: ['ridge', 32, 21, 4],
   moon: ['breccia', 7, 11, 2],
