@@ -1,3 +1,5 @@
+import { arcs, auroraCourse } from './aurora-flight.js'
+import { auroraField } from './aurora.js'
 import { polarTracers } from './polar-tracers.js'
 import { polarCourse, zones } from './polar-flight.js'
 import { diamondRain } from './diamond-rain.js'
@@ -54,6 +56,7 @@ export function createDescent(
   album = null,
   diamonds = new Set(),
   polarLog = new Set(),
+  auroraLog = new Set(),
 ) {
   const solar = body.id === 'sun'
   const giant = !body.region && !solar
@@ -65,7 +68,9 @@ export function createDescent(
   const rain = neptune ? diamondRain(world.scene) : null
   const jupiter = body.id === 'jupiter'
   const polar = body.id === 'saturn' ? polarTracers(world.scene, site) : null
-  const hasChase = !!(polar || jupiter || solar || neptune)
+  const aurora = body.id === 'uranus' ? auroraField(world.scene, site) : null
+  const field = polar || aurora
+  const hasChase = !!(field || jupiter || solar || neptune)
   const touch = globalThis.matchMedia?.('(pointer: coarse)').matches
   let polarRise = 0
   let chase = null,
@@ -135,14 +140,35 @@ export function createDescent(
     }
     hud()
   }
+  function energize() {
+    const id = aurora.zone(x, z, depth, polarRise)
+    if (!aurora.launch(id, world.camera)) return
+    if (!auroraLog.has(id)) {
+      auroraLog.add(id)
+      save()
+      notice(
+        arcs[id].name +
+          ' · 光幕已记录　' +
+          auroraLog.size +
+          ' / 3' +
+          (auroraLog.size === 3 ? (touch ? ' · 点藏品查看' : ' · J 查看藏品') : ''),
+      )
+    }
+    hud()
+  }
   function toggleChase() {
-    if (polar || neptune || solar) {
+    if (field || neptune || solar) {
       if (scanning) return
       const stop = !!chase
       cancelStorm()
       goal = null
       if (stop) notice('已切回手动驾驶')
-      else if (polar) {
+      else if (aurora) {
+        elapsed = 0
+        chase = auroraCourse(site, x, z, depth, polarRise)
+        phase = '追逐极光'
+        notice(touch ? '靠近光幕时点激发光幕 · 可慢镜观测' : 'F 激发光幕 · T 慢镜观测 · 移动接管')
+      } else if (polar) {
         elapsed = 0
         chase = polarCourse(site, x, z, depth, polarRise)
         phase = '六角追风'
@@ -174,7 +200,8 @@ export function createDescent(
     hud()
   }
   function slowStorm() {
-    if (polar && !chase && !cruise && !scanning && goal === null) return releaseTracers()
+    if (field && !chase && !cruise && !scanning && goal === null)
+      return aurora ? energize() : releaseTracers()
     if (!chase) return
     slow = !slow
     hud()
@@ -242,6 +269,7 @@ export function createDescent(
     return finish
   }
   function interact() {
+    if (aurora && chase) return energize()
     if (polar && chase) return releaseTracers()
     if (neptune && chase) {
       if (diamonds.size === showers.length) return 'journal'
@@ -289,7 +317,7 @@ export function createDescent(
     time += dt
     const frame = chase?.(dt, yaw, pitch, input.aspect) ?? cruise?.(dt, yaw, pitch, input.aspect ?? 1)
     const oldRise = polarRise
-    if (polar) polarRise = frame?.polarRise ?? Math.max(0, polarRise - dt * 48)
+    if (field) polarRise = frame?.polarRise ?? Math.max(0, polarRise - dt * 48)
     if (chase) elapsed = frame.time
     if (frame) phase = frame.phase
     const course =
@@ -301,8 +329,13 @@ export function createDescent(
           : null)
     // The short route looks into the vortex on the way in, then tilts up
     // to show the rim instead of pointing into a solid bank of clouds.
-    if (polar && route && course) {
-      const tilt = route === 'out' ? -0.49 : 0.76 - 1.25 * MathUtils.smoothstep(pose.radius, 0.1, 0.52)
+    if (field && route && course) {
+      const tilt =
+        route === 'out'
+          ? aurora
+            ? -0.14
+            : -0.49
+          : 0.76 - 1.25 * MathUtils.smoothstep(pose.radius, 0.1, 0.52)
       course.pitch = damp(pitch, tilt, 2.8, dt)
     }
     if (course) {
@@ -358,7 +391,7 @@ export function createDescent(
         notice(
           sampled.size === finish
             ? body.name + ' · 全部层位采样完成！'
-            : '已记录 · ' + current.layer.material + '　按 C 查看剖面',
+            : '已记录 · ' + current.layer.material + (touch ? '　点剖面查看' : '　按 C 查看剖面'),
         )
       }
     }
@@ -432,7 +465,9 @@ export function createDescent(
       }
       if (frame?.arrived && chase) {
         cancelStorm()
-        if (polar) notice(touch ? '已抵达风眼 · 点返回云顶' : '已抵达风眼 · L 返回云顶，B 深入星心')
+        if (aurora)
+          notice(touch ? '已恢复手动飞行 · 点追逐极光可再飞' : '已恢复手动飞行 · H 重飞，J 查看光幕')
+        else if (polar) notice(touch ? '已抵达风眼 · 点返回云顶' : '已抵达风眼 · L 返回云顶，B 深入星心')
         else if (neptune)
           notice(
             depth === 0
@@ -468,7 +503,7 @@ export function createDescent(
                   ? touch
                     ? '已收录大红斑 · 点追逐闪电环飞'
                     : '大红斑已收录 · H 追逐闪电，J 查看图鉴'
-                  : '已到达' + stormName + '中心 · W 继续下潜',
+                  : '已到达' + stormName + '中心 · ' + (touch ? '上推摇杆继续下潜' : 'W 继续下潜'),
         )
       }
       if (!sightings.has(body.id)) {
@@ -501,7 +536,7 @@ export function createDescent(
       layer: current.i,
       controls,
     })
-    polar?.update(dt, world.camera)
+    field?.update(dt, world.camera)
     return {
       yaw,
       pitch,
@@ -526,32 +561,44 @@ export function createDescent(
     if (hasChase) {
       label(
         'chaseText',
-        polar
-          ? '六角追风'
-          : neptune
-            ? rising(depth)
-              ? '上浮至云顶'
-              : '潜入钻石雨'
-            : solar
-              ? depth >= solarLayers.at(-1)
-                ? '追光升空'
-                : '潜入日心'
-              : '追逐闪电',
+        aurora
+          ? '追逐极光'
+          : polar
+            ? '六角追风'
+            : neptune
+              ? rising(depth)
+                ? '上浮至云顶'
+                : '潜入钻石雨'
+              : solar
+                ? depth >= solarLayers.at(-1)
+                  ? '追光升空'
+                  : '潜入日心'
+                : '追逐闪电',
       )
       $('chase').hidden = !!chase || !!cruise || (jupiter && depth > 0.16)
       $('chase').disabled = scanning
       const manualDrop =
-        polar && !chase && !cruise && !scanning && goal === null && polar.zone(x, z, depth) >= 0
+        field && !chase && !cruise && !scanning && goal === null && field.zone(x, z, depth, polarRise) >= 0
       $('slowStorm').hidden = !chase && !manualDrop
-      if (polar) {
+      if (field) {
         $('slowStorm').classList.toggle('manualDrop', !!manualDrop)
-        $('slowStorm').disabled = !!manualDrop && polar.cooling
+        $('slowStorm').disabled = !!manualDrop && field.cooling
       }
       $('slowStorm').setAttribute('aria-pressed', String(slow))
       $('slowStorm').style.setProperty('--chase', (elapsed / (chase?.duration ?? 26.5)) * 100 + '%')
       label(
         'slowText',
-        manualDrop ? (polar.cooling ? '风标追踪' : '投放风标') : slow ? '恢复常速' : '慢镜观测',
+        manualDrop
+          ? aurora
+            ? aurora.cooling
+              ? '磁脉冲传播'
+              : '激发光幕'
+            : polar.cooling
+              ? '风标追踪'
+              : '投放风标'
+          : slow
+            ? '恢复常速'
+            : '慢镜观测',
       )
     }
     if (chase) mode = phase + (slow ? ' · ⅙ 速' : '')
@@ -638,27 +685,51 @@ export function createDescent(
     })
     finishButton.classList.toggle('here', depth === 1)
     finishButton.classList.toggle('chosen', goal === finish || !!cruise)
-    if (polar || neptune) $('action').classList.remove('catchable')
-    if (polar) {
-      const id = polar.zone(x, z, depth)
-      label('deepTip', chase ? '投放风标' : '采样')
+    if (field || neptune) $('action').classList.remove('catchable')
+    if (field) {
+      const id = field.zone(x, z, depth, polarRise)
+      const records = aurora ? auroraLog : polarLog
+      const regions = aurora ? arcs : zones
+      label('deepTip', chase ? (aurora ? '激发光幕' : '投放风标') : '采样')
       if (chase) {
-        const available = id >= 0 && !polar.cooling
-        const done = polarLog.has(id)
-        label('caption', '土星 · 北极风场')
-        label('name', id < 0 ? '六边形风暴' : zones[id].name)
+        const available = id >= 0 && !field.cooling
+        const done = records.has(id)
+        label('caption', aurora ? '天王星 · 极光观测' : '土星 · 北极风场')
+        label('name', id < 0 ? (aurora ? '极地云带' : '六边形风暴') : regions[id].name)
         label('kind', id < 0 ? '接近中' : done ? '已记录' : '可探测')
-        label('count', '风标记录 ' + polarLog.size + ' / 3')
+        label('count', (aurora ? '光幕记录 ' : '风标记录 ') + records.size + ' / 3')
         if (polarRise > 0) label('distance', '云顶上 ' + Math.round(polarRise) + ' m')
-        if (id >= 0) label('distance', '模拟风速 ' + polar.wind(x, z, depth) + ' m/s')
+        if (polar && id >= 0) label('distance', '模拟风速 ' + polar.wind(x, z, depth) + ' m/s')
         label('matter', phase)
-        label('reading', id < 0 ? '飞入三处风区，投放风标观察气流。' : zones[id].note)
-        button(id < 0 ? '接近风区' : polar.cooling ? '风标追踪' : done ? '再投风标' : '投放风标', 'scan')
+        label(
+          'reading',
+          id < 0
+            ? aurora
+              ? '靠近三道极光，发射磁脉冲。颜色为模拟显示。'
+              : '飞入三处风区，投放风标观察气流。'
+            : regions[id].note,
+        )
+        button(
+          aurora
+            ? id < 0
+              ? '接近光幕'
+              : aurora.cooling
+                ? '磁脉冲传播'
+                : '激发光幕'
+            : id < 0
+              ? '接近风区'
+              : polar.cooling
+                ? '风标追踪'
+                : done
+                  ? '再投风标'
+                  : '投放风标',
+          'scan',
+        )
         const action = $('action')
         action.disabled = !available
         if (available) {
           action.classList.add('catchable')
-          action.style.setProperty('--crystal', zones[id].color)
+          action.style.setProperty('--crystal', regions[id].color)
           action.style.setProperty('--window', '100%')
         }
         return
@@ -706,7 +777,7 @@ export function createDescent(
   }
   function dispose() {
     $('action').disabled = false
-    if (polar || neptune) $('action').classList.remove('catchable')
+    if (field || neptune) $('action').classList.remove('catchable')
     $('pulse').classList.remove('active')
     if (solar) $('stormArrow').style.visibility = ''
     if (hasChase) {
@@ -716,10 +787,10 @@ export function createDescent(
     $('storm').hidden = true
     $('storm').onclick = null
     rail.replaceChildren()
-    if (polar) {
+    if (field) {
       $('slowStorm').classList.remove('manualDrop')
       $('slowStorm').disabled = false
-      polar.dispose()
+      field.dispose()
     }
     rain?.dispose()
     world.dispose()

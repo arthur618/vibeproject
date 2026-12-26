@@ -66,6 +66,29 @@ export function polarCourse(site, x, z, depth, rise = 0) {
     [33, -9, 4, 10, -6.68, 1.02, 0.14],
     [36, 0, 0, 0, -6.28, 0.56, 0],
   ]
+  return flyPath(site, path, extra, (t) =>
+    t < 0
+      ? '升至北极'
+      : t < 5
+        ? '俯瞰六边形'
+        : t < 9
+          ? '贴棱疾飞'
+          : t < 15
+            ? '急流转弯'
+            : t < 20
+              ? '切入涡带'
+              : t < 24
+                ? '俯冲风眼'
+                : t < 29
+                  ? '盘旋眼底'
+                  : '仰望极光',
+  )
+}
+
+// Cubic interpolation in the local frame of a storm, with continuous
+// velocities at waypoints and a smooth hand-off to manual flight.
+export function flyPath(site, path, extra, phaseAt) {
+  const top = site.depth * 1250
   for (const k of path.slice(1)) k[0] += extra
   let time = 0,
     index = 0
@@ -101,22 +124,7 @@ export function polarCourse(site, x, z, depth, rise = 0) {
       pitch: value(5),
       bank: value(6),
       arrived: time >= duration,
-      phase:
-        t < 0
-          ? '升至北极'
-          : t < 5
-            ? '俯瞰六边形'
-            : t < 9
-              ? '贴棱疾飞'
-              : t < 15
-                ? '急流转弯'
-                : t < 20
-                  ? '切入涡带'
-                  : t < 24
-                    ? '俯冲风眼'
-                    : t < 29
-                      ? '盘旋眼底'
-                      : '仰望极光',
+      phase: phaseAt(t),
     }
   }
   follow.duration = duration

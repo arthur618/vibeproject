@@ -12,7 +12,7 @@ const { byId } = await import('../universe.js')
 function fly(id, dt, mode) {
   let saves = 0,
     yaw = 0,
-    pitch = -0.36,
+    pitch = id === 'uranus' ? -0.14 : -0.36,
     returning = false,
     complete = false
   const sightings = new Set(),

@@ -1,3 +1,4 @@
+import { arcs } from './aurora-flight.js'
 import { geysers, approachGeyser, rideGeyser } from './triton-flight.js'
 import { deposits, locateIce } from './mercury-ice.js'
 import { zones as windZones } from './polar-flight.js'
@@ -129,6 +130,9 @@ const plumeLog = new Set(
 const winds = new Set(
   Array.isArray(saved.winds) ? saved.winds.filter((i) => Number.isInteger(i) && !!vortices[i]) : [],
 )
+const auroraLog = new Set(
+  Array.isArray(saved.auroras) ? saved.auroras.filter((i) => Number.isInteger(i) && arcs[i]) : [],
+)
 const polarLog = new Set(
   Array.isArray(saved.polar) ? saved.polar.filter((i) => Number.isInteger(i) && windZones[i]) : [],
 )
@@ -194,6 +198,7 @@ function save() {
         diamonds: [...diamonds],
         vents: [...ventLog],
         polar: [...polarLog],
+        auroras: [...auroraLog],
         iceCores: [...iceLog],
         venus: survey.coverage.flatMap((v, i) => (v === 1 ? [i] : [])),
         plumes: [...plumeLog],
@@ -525,7 +530,7 @@ function dive() {
   orbitHeading = { yaw, pitch }
   warp = null
   yaw = pitch = bank = velocity = scan = 0
-  if (stormNotes[target.id]) pitch = target.id === 'saturn' ? -0.49 : -0.36
+  if (stormNotes[target.id]) pitch = target.id === 'saturn' ? -0.49 : target.id === 'uranus' ? -0.14 : -0.36
   descent = createDescent(
     target,
     profiles[target.id],
@@ -537,6 +542,7 @@ function dive() {
     album,
     diamonds,
     polarLog,
+    auroraLog,
   )
   syncScene()
   notice(
@@ -546,19 +552,23 @@ function dive() {
         : '日冕 · H 潜入日心，L 穿越日珥，F 采样'
       : target.region
         ? '地层探针已启动 · 内部为模拟成像'
-        : target.id === 'saturn'
+        : target.id === 'uranus'
           ? matchMedia('(pointer: coarse)').matches
-            ? '点六角追风，飞入风区后投放风标'
-            : 'H 六角追风 · L 直入风眼 · B 星心环航'
-          : target.id === 'jupiter'
+            ? '点追逐极光，靠近时激发光幕'
+            : 'H 追逐极光 · L 飞入气旋 · B 星心环航'
+          : target.id === 'saturn'
             ? matchMedia('(pointer: coarse)').matches
-              ? '点追逐闪电环飞 · 拖动画面可接管'
-              : 'H 追逐闪电 · L 飞入大红斑 · B 星心环航'
-            : target.id === 'neptune'
+              ? '点六角追风，飞入风区后投放风标'
+              : 'H 六角追风 · L 直入风眼 · B 星心环航'
+            : target.id === 'jupiter'
               ? matchMedia('(pointer: coarse)').matches
-                ? '点潜入钻石雨 · 晶雨亮起时点捕获'
-                : 'H 潜入钻石雨 · F 捕获晶体 · L 飞入暗斑'
-              : '穿入' + target.name + '云层 · L 飞入风暴，B 星心环航',
+                ? '点追逐闪电环飞 · 拖动画面可接管'
+                : 'H 追逐闪电 · L 飞入大红斑 · B 星心环航'
+              : target.id === 'neptune'
+                ? matchMedia('(pointer: coarse)').matches
+                  ? '点潜入钻石雨 · 晶雨亮起时点捕获'
+                  : 'H 潜入钻石雨 · F 捕获晶体 · L 飞入暗斑'
+                : '穿入' + target.name + '云层 · L 飞入风暴，B 星心环航',
   )
 }
 function requestDive(w = target) {
@@ -1409,10 +1419,7 @@ function panel(type) {
     gallery.id = 'stormLog'
     gallery.innerHTML = '<p>风暴图鉴　' + sightings.size + ' / 4　·　进入风暴中心自动记录</p>'
     for (const [id, [name, note]] of Object.entries(stormNotes)) {
-      const photo =
-        id === 'jupiter' || id === 'neptune' || id === 'saturn'
-          ? './' + id + '-vortex.jpg'
-          : './storm-' + id + '.jpg'
+      const photo = './' + id + '-vortex.jpg'
       gallery.append(observation(id, name, sightings.has(id), note, photo))
     }
     const arches = document.createElement('section')
@@ -1702,6 +1709,22 @@ function panel(type) {
     })
     if (atPole) content.prepend(polar)
     else gallery.after(polar)
+    const lights = document.createElement('section')
+    lights.id = 'auroraLog'
+    lights.innerHTML = '<p>天王星 · 极光观测　' + auroraLog.size + ' / 3　·　靠近时激发光幕</p>'
+    const atUranus = descent && target.id === 'uranus'
+    arcs.forEach(({ name, note }, i) => {
+      const seen = auroraLog.has(i)
+      const card = observation('uranus', name, seen, note, './uranus-arc-' + i + '.jpg', true)
+      if (!seen) card.querySelector('span').textContent = atUranus ? '追逐极光，激发光幕' : '前往天王星大气'
+      if (atUranus) {
+        card.title = '继续探索'
+        card.onclick = () => dialog.close()
+      }
+      lights.append(card)
+    })
+    if (atUranus) content.prepend(lights)
+    else gallery.after(lights)
     const fans = document.createElement('section')
     const onTriton = surface && target.id === 'triton'
     fans.id = 'geyserLog'
@@ -2989,7 +3012,12 @@ if (location.hash === '#earth') {
 } else if (location.hash === '#fusion') {
   dive()
   descent.toggleChase()
-} else if (location.hash === '#saturn' || location.hash === '#jupiter' || location.hash === '#neptune') {
+} else if (
+  location.hash === '#uranus' ||
+  location.hash === '#saturn' ||
+  location.hash === '#jupiter' ||
+  location.hash === '#neptune'
+) {
   target = byId[location.hash.slice(1)]
   camera.position.copy(orbitPosition(target))
   dive()
