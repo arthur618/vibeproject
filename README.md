@@ -14,6 +14,7 @@
 - **Honeyguard · 蜂巢保卫战**　https://arthur618.github.io/vibeproject/honeyguard/
 - **Munch! · 怪兽小餐厅**　https://arthur618.github.io/vibeproject/munch/
 - **ChinaCiv · 山河志**　https://arthur618.github.io/vibeproject/chinaciv/
+- **Neural Lab · 从零构建大语言模型**　https://arthur618.github.io/vibeproject/studyllm/
 
 ## 📦 项目列表
 
@@ -28,6 +29,7 @@
 | [`honeyguard/`](./honeyguard/) | **Honeyguard · 蜂巢保卫战** | [在线运行](https://arthur618.github.io/vibeproject/honeyguard/) | 森林塔防，含 3 张地图、30 波战役、4 种可升级防御塔、蜂后赐福与无尽挑战，支持触屏操作 |
 | [`munch/`](./munch/) | **Munch! · 怪兽小餐厅** | [在线运行](https://arthur618.github.io/vibeproject/munch/) | 给 8～9 岁孩子的英语点餐游戏，含 30 个听读任务、6 次角色互换拼句、听音复习和魔法贴纸 |
 | [`chinaciv/`](./chinaciv/) | **ChinaCiv · 山河志** | [在线探索](https://arthur618.github.io/vibeproject/chinaciv/) | 六边形中国地图，含 344 份城市档案、46 个历史时点、跨朝对读和年度经济数据 |
+| [`studyllm/`](./studyllm/) | **Neural Lab · 从零构建大语言模型** | [在线学习](https://arthur618.github.io/vibeproject/studyllm/) | 40 节中文课程、6 个交互实验、5 份 Jupyter 练习册与 PyTorch 小模型实战 |
 
 ## 🧩 已安装的 Agent Skill
 
