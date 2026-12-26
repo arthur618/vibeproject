@@ -1,4 +1,5 @@
 import { neptuneGusts, neptuneVortex } from './neptune-vortex.js'
+import { saturnHexagon, polarGusts } from './saturn-hexagon.js'
 import { redSpot } from './red-spot.js'
 import { jovianLightning } from './jovian-lightning.js'
 import * as T from 'three'
@@ -119,7 +120,9 @@ const clouds = (planet) => `
       ? redSpot
       : planet === 3
         ? neptuneVortex
-        : `
+        : planet === 1
+          ? saturnHexagon
+          : `
   // Intersect a fixed cloud deck. Shear winds the noise into spiral filaments.
   // The eye cuts a tapered shaft through the deck, exposing its lit inner wall.
   vec3 cyclone(vec3 rd,vec3 bg,float glare){
@@ -132,8 +135,7 @@ const clouds = (planet) => `
     float transmit=1.;
     vec3 result=vec3(0.);
     float jitter=hash(gl_FragCoord.xy);
-    float rate=planet==2.?-.18:-.21;
-    float spin=time*rate;
+    float spin=time*(-.18);
     for(int i=0;i<36;i++){
       // Large steps for the distant banks but retain fine detail close
       // to the craft. Both quality presets reach past the far wall.
@@ -144,22 +146,15 @@ const clouds = (planet) => `
       if(distanceAlong>620.||p.y>60.||p.y< -135.)break;
       vec2 a=p.xz/radii;
       float r=length(a);
-      if(planet==1.){
-        vec2 f=abs(a);
-        r=max(f.y,dot(f,vec2(.866025,.5)));
-      }
       float local=1.-smoothstep(.98,1.64,r);
-      if(planet==2.) r=mix(r,abs(a.y+.14*sin(a.x*4.))+.58*a.x*a.x,.64);
+      r=mix(r,abs(a.y+.14*sin(a.x*4.))+.58*a.x*a.x,.64);
       float theta=spin-4.9*r+p.y*.016;
       vec2 u=mat2(cos(theta),sin(theta),-sin(theta),cos(theta))*a;
       vec3 q=vec3(u.x*.54,p.y*.013,u.y*.54);
       vec3 zonal=vec3(p.x*.0016+time*.022,p.y*.009,p.z*.007);
       vec4 n=noise3(mix(zonal,q,local));
-      float roll=sin(2.*atan(u.y,u.x+.00001)-r*4.+(n.b-.5)*1.45);
       float band=sin(p.z*.071+n.b*2.4+time*.12);
-      float arm=mix(band,roll,local);
-      if(planet==1.) arm=mix(band,sin(r*26.+n.b*1.25),local);
-      if(planet==2.) arm=mix(band,sin(r*19.+u.x*4.+p.y*.09+n.b*2.),local);
+      float arm=mix(band,sin(r*19.+u.x*4.+p.y*.09+n.b*2.),local);
       float thickness=(n.r-.5)*32.+arm*6.;
       float ridge=1.-smoothstep(.35,1.22,r);
       float deck=-17.+ridge*22.+thickness;
@@ -190,13 +185,8 @@ const clouds = (planet) => `
       float level=smoothstep(-16.,30.,p.y);
       float light=clamp(.47*n.g+.53*m.g+.31*fleck+.14*level+.005*max(-22.,gap),0.,1.);
       vec3 tint=mix(belt,cloud,.56+.27*band);
-      vec3 pigment;
-      if(planet==0.) pigment=mix(vec3(.58,.075,.055),vec3(1.08,.45,.19),fleck);
-      else if(planet==1.) pigment=mix(vec3(.09,.32,.41),vec3(.54,.89,.8),fleck);
-      else if(planet==2.) pigment=mix(vec3(.06,.48,.65),vec3(.74,1.,.95),fleck);
-      else pigment=mix(vec3(.035,.033,.21),vec3(.12,.28,.71),fleck);
+      vec3 pigment=mix(vec3(.06,.48,.65),vec3(.74,1.,.95),fleck);
       vec3 rim=mix(pigment,cloud,smoothstep(.48,.99,arm*.41+fleck*.62+.12*filament));
-      if(planet==1.) rim=mix(rim,cloud,.83*smoothstep(.66,.82,r));
       tint=mix(tint,rim,1.-smoothstep(.91,1.17,r));
       vec3 c=mix(shade,tint,.23+.8*light);
       c+=cloud*(.29*pow(max(m.g,n.g),4.)+.15*filament*fleck);
@@ -285,7 +275,6 @@ const clouds = (planet) => `
 
   void main(){
     vec3 rd=axes*normalize(vec3((vUv*2.-1.)*focal,-1.));
-    float ice=step(1.5,planet);
     float storm=smoothstep(.06,.22,depth);
     float top=1.-storm;
     vec3 sun=normalize(vec3(-.48,mix(.078,.245,storm),-1.));
@@ -295,26 +284,22 @@ const clouds = (planet) => `
     vec3 bg=mix(sky,haze,horizon)+vec3(1.,.84,.66)*(.009/(s*s+.015));
     bg+=.32*exp(-s*23.)+1.-smoothstep(.018,.022,s);
     ${planet === 3 ? 'if(top>0.) bg=neptuneSky(rd,s);' : ''}
-    // Oblique ring plane seen from the upper atmosphere. Several fine
-    // optical-depth bands on Saturn, very narrow dark arcs on Uranus.
-    if((planet==1.||planet==2.) && top>.0){
-      vec3 pole=vec3(planet==1.?-.17:.31,.75,.79);
+    ${planet === 1 ? 'if(top>0.) bg=polarSky(rd,s);' : ''}
+    // The equatorial rings are below the horizon at Saturn's north pole.
+    if(planet==2. && top>.0){
+      vec3 pole=vec3(.31,.75,.79);
       float denom=dot(pole,rd);
       float dist=-pole.y/min(-.01,denom);
       float r=length(vec3(0.,1.,0.)+rd*dist);
-      float bands=smoothstep(1.34,1.39,r)*(1.-smoothstep(2.23,2.24,r));
       float line=sin(r*112.)*.12+sin(r*51.)*.07+sin(r*310.)*.09;
-      bands*=1.-.94*step(1.942,r)*step(r,2.018);
-      bands*=1.-.41*step(r,1.54);
-      bands*=1.-.36*step(2.018,r);
       // Filter the three narrow Uranian rings over each pixel footprint
       // so they stay continuous even on the low resolution target.
       float cycle=r*16.393;
       float width=clamp(.58*fwidth(cycle),.022,.38);
       float arc=abs(fract(cycle+.25)-.5);
       float iceRings=(1.-smoothstep(.11-width,.11+width,arc))*step(30.75,cycle)*step(cycle,33.75);
-      vec3 band=mix(vec3(.93,.76,.57),vec3(.88,.94,.99),ice)+line;
-      bg=mix(bg,band,mix(bands*.84,iceRings*.56,ice)*smoothstep(.012,.13,rd.y));
+      vec3 band=vec3(.88,.94,.99)+line;
+      bg=mix(bg,band,iceRings*.56*smoothstep(.012,.13,rd.y));
     }
     vec3 under=mix(shade*.36,cloud*.72,exp(-abs(rd.y)*8.)*.65);
     under+=vec3(.43,.53,.81)*(.035/(s*s+.11));
@@ -334,7 +319,10 @@ const clouds = (planet) => `
 // near the core. Fade the near ends before they reach the cockpit.
 function gusts(uniforms) {
   const neptune = uniforms.planet.value === 3
-  const geometry = new T.InstancedBufferGeometry().copy(new T.PlaneGeometry(1, 1, neptune ? 8 : 5))
+  const saturn = uniforms.planet.value === 1
+  const geometry = new T.InstancedBufferGeometry().copy(
+    new T.PlaneGeometry(1, 1, saturn ? 12 : neptune ? 8 : 5),
+  )
   geometry.instanceCount = 420
   const material = new T.ShaderMaterial({
     uniforms,
@@ -368,6 +356,7 @@ function gusts(uniforms) {
       varying float alpha;
       void main(){gl_FragColor=vec4(cloud,alpha);}`,
     ...(neptune && neptuneGusts),
+    ...(saturn && polarGusts),
   })
   const trails = new T.Mesh(geometry, material)
   trails.frustumCulled = false
@@ -632,10 +621,9 @@ export function createAbyss(body) {
       uniform sampler2D frame;
       varying vec2 vUv;
       void main(){
-        ${planet === 3 ? `
-        // A separable 1:2:1 kernel from four bilinear samples smooths
-        // the stratified ray offsets without blurring the icy rim.
-        vec2 d=.5/vec2(textureSize(frame,0));
+        ${planet === 3 || planet === 1 ? `
+        // Filter the stratified ray offsets with four bilinear samples.
+        vec2 d=${planet === 1 ? '.66' : '.5'}/vec2(textureSize(frame,0));
         vec3 rgb=.25*(texture2D(frame,vUv+d).rgb+texture2D(frame,vUv-d).rgb+
           texture2D(frame,vUv+vec2(-d.x,d.y)).rgb+texture2D(frame,vUv+vec2(d.x,-d.y)).rgb);
         ` : `
@@ -688,7 +676,7 @@ export function createAbyss(body) {
     budget = clamp(budget + (dt > 0.053 ? 1 : dt < 0.023 ? -1 : 0), 0, 10)
     if (budget >= 6) coarse = true
     if (budget === 0) coarse = false
-    camera.position.set(x, -depth * 1250, z)
+    camera.position.set(x, -depth * 1250 + (input.polarRise ?? 0), z)
     camera.rotation.set(pitch, -yaw, 0, 'YXZ')
     if (camera.aspect !== aspect) {
       camera.aspect = aspect

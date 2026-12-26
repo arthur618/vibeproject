@@ -1,3 +1,4 @@
+import { zones as windZones } from './polar-flight.js'
 import { iceCrossing, cores as iceSamples } from './ice-crossing.js'
 import { iceHUD } from './ice-hud.js'
 import { createOcean, vents } from './europa-ocean.js'
@@ -126,6 +127,9 @@ const plumeLog = new Set(
 const winds = new Set(
   Array.isArray(saved.winds) ? saved.winds.filter((i) => Number.isInteger(i) && !!vortices[i]) : [],
 )
+const polarLog = new Set(
+  Array.isArray(saved.polar) ? saved.polar.filter((i) => Number.isInteger(i) && windZones[i]) : [],
+)
 const ventLog = new Set(
   Array.isArray(saved.vents) ? saved.vents.filter((i) => Number.isInteger(i) && vents[i]) : [],
 )
@@ -179,6 +183,7 @@ function save() {
         lunar: [...lunarLog],
         diamonds: [...diamonds],
         vents: [...ventLog],
+        polar: [...polarLog],
         iceCores: [...iceLog],
         venus: survey.coverage.flatMap((v, i) => (v === 1 ? [i] : [])),
         plumes: [...plumeLog],
@@ -510,7 +515,7 @@ function dive() {
   orbitHeading = { yaw, pitch }
   warp = null
   yaw = pitch = bank = velocity = scan = 0
-  if (stormNotes[target.id]) pitch = -0.36
+  if (stormNotes[target.id]) pitch = target.id === 'saturn' ? -0.49 : -0.36
   descent = createDescent(
     target,
     profiles[target.id],
@@ -521,6 +526,7 @@ function dive() {
     cores,
     album,
     diamonds,
+    polarLog,
   )
   syncScene()
   notice(
@@ -530,15 +536,19 @@ function dive() {
         : '日冕 · H 潜入日心，L 穿越日珥，F 采样'
       : target.region
         ? '地层探针已启动 · 内部为模拟成像'
-        : target.id === 'jupiter'
+        : target.id === 'saturn'
           ? matchMedia('(pointer: coarse)').matches
-            ? '点追逐闪电环飞 · 拖动画面可接管'
-            : 'H 追逐闪电 · L 飞入大红斑 · B 星心环航'
-          : target.id === 'neptune'
+            ? '点六角追风，飞入风区后投放风标'
+            : 'H 六角追风 · L 直入风眼 · B 星心环航'
+          : target.id === 'jupiter'
             ? matchMedia('(pointer: coarse)').matches
-              ? '点潜入钻石雨 · 晶雨亮起时点捕获'
-              : 'H 潜入钻石雨 · F 捕获晶体 · L 飞入暗斑'
-            : '穿入' + target.name + '云层 · L 飞入风暴，B 星心环航',
+              ? '点追逐闪电环飞 · 拖动画面可接管'
+              : 'H 追逐闪电 · L 飞入大红斑 · B 星心环航'
+            : target.id === 'neptune'
+              ? matchMedia('(pointer: coarse)').matches
+                ? '点潜入钻石雨 · 晶雨亮起时点捕获'
+                : 'H 潜入钻石雨 · F 捕获晶体 · L 飞入暗斑'
+              : '穿入' + target.name + '云层 · L 飞入风暴，B 星心环航',
   )
 }
 function requestDive(w = target) {
@@ -1335,7 +1345,9 @@ function panel(type) {
     gallery.innerHTML = '<p>风暴图鉴　' + sightings.size + ' / 4　·　进入风暴中心自动记录</p>'
     for (const [id, [name, note]] of Object.entries(stormNotes)) {
       const photo =
-        id === 'jupiter' || id === 'neptune' ? './' + id + '-vortex.jpg' : './storm-' + id + '.jpg'
+        id === 'jupiter' || id === 'neptune' || id === 'saturn'
+          ? './' + id + '-vortex.jpg'
+          : './storm-' + id + '.jpg'
       gallery.append(observation(id, name, sightings.has(id), note, photo))
     }
     const arches = document.createElement('section')
@@ -1609,6 +1621,22 @@ function panel(type) {
     })
     if (crossing) springs.before(iceGallery)
     else springs.after(iceGallery)
+    const polar = document.createElement('section')
+    polar.id = 'polarLog'
+    polar.innerHTML = '<p>土星 · 北极风标　' + polarLog.size + ' / 3　·　六角追风时分区投放</p>'
+    const atPole = descent && target.id === 'saturn'
+    windZones.forEach(({ name, note }, i) => {
+      const seen = polarLog.has(i)
+      const card = observation('saturn', name, seen, note, './saturn-zone-' + i + '.jpg', true)
+      if (!seen) card.querySelector('span').textContent = atPole ? '飞入风区投放风标' : '前往土星大气'
+      if (atPole) {
+        card.title = '继续探索'
+        card.onclick = () => dialog.close()
+      }
+      polar.append(card)
+    })
+    if (atPole) content.prepend(polar)
+    else gallery.after(polar)
     if (rings) content.prepend(tracks)
   } else {
     content.innerHTML = `
@@ -2727,7 +2755,7 @@ if (location.hash === '#earth') {
 } else if (location.hash === '#fusion') {
   dive()
   descent.toggleChase()
-} else if (location.hash === '#jupiter' || location.hash === '#neptune') {
+} else if (location.hash === '#saturn' || location.hash === '#jupiter' || location.hash === '#neptune') {
   target = byId[location.hash.slice(1)]
   camera.position.copy(orbitPosition(target))
   dive()
