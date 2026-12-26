@@ -1,0 +1,142 @@
+{
+  "130200": {
+    "pop_census_2020": 7717983,
+    "url": "https://tjgb.hongheiku.com/11809.html"
+  },
+  "131000": {
+    "pop_census_2020": 5464087,
+    "url": "https://tjgb.hongheiku.com/12260.html"
+  },
+  "150700": {
+    "population": 2166300,
+    "population_year": 2023,
+    "url": "https://tjgb.hongheiku.com/djs/49586.html",
+    "gdp": 159557000000,
+    "gdp_year": 2023,
+    "gdp_by_industry": {
+      "primary": 39589000000,
+      "secondary": 54355000000,
+      "tertiary": 65614000000
+    }
+  },
+  "152900": {
+    "population": 268400,
+    "population_year": 2023,
+    "url": "https://tjgb.hongheiku.com/djs/55078.html",
+    "gdp": 40490000000,
+    "gdp_year": 2023,
+    "gdp_by_industry": {
+      "primary": 2550000000,
+      "secondary": 25230000000,
+      "tertiary": 12720000000
+    }
+  },
+  "220700": {
+    "population": 2125700,
+    "population_year": 2023,
+    "url": "https://tjgb.hongheiku.com/xjtjgb/xj2020/54454.html",
+    "gdp_by_industry": {
+      "primary": 25052000000,
+      "secondary": 21163000000,
+      "tertiary": 43056000000
+    }
+  },
+  "220800": {
+    "population": 1467500,
+    "population_year": 2023,
+    "url": "https://tjgb.hongheiku.com/djs/54460.html",
+    "gdp_by_industry": {
+      "primary": 16441000000,
+      "secondary": 11164000000,
+      "tertiary": 31659000000
+    }
+  },
+  "340100": {
+    "population": 9853000,
+    "population_year": 2023,
+    "url": "https://tjgb.hongheiku.com/djs/46594.html"
+  },
+  "341200": {
+    "population": 8084000,
+    "population_year": 2023,
+    "url": "https://tjgb.hongheiku.com/djs/48486.html",
+    "gdp": 332370000000,
+    "gdp_year": 2023,
+    "gdp_by_industry": {
+      "primary": 43310000000,
+      "secondary": 116910000000,
+      "tertiary": 172150000000
+    }
+  },
+  "341600": {
+    "population": 4901000,
+    "population_year": 2023,
+    "url": "https://tjgb.hongheiku.com/djs/46107.html"
+  },
+  "341700": {
+    "pop_census_2020": 1342764,
+    "url": "https://tjgb.hongheiku.com/11607.html"
+  },
+  "360700": {
+    "pop_census_2020": 8970014,
+    "url": "https://tjgb.hongheiku.com/12962.html"
+  },
+  "430300": {
+    "population": 2701200,
+    "population_year": 2023,
+    "url": "https://tjgb.hongheiku.com/xjtjgb/xj2020/47901.html",
+    "gdp": 274184000000,
+    "gdp_year": 2023,
+    "gdp_by_industry": {
+      "primary": 18262000000,
+      "secondary": 138146000000,
+      "tertiary": 117776000000
+    }
+  },
+  "431200": {
+    "population": 4472100,
+    "population_year": 2023,
+    "url": "https://tjgb.hongheiku.com/djs/46599.html",
+    "gdp": 194852000000,
+    "gdp_year": 2023,
+    "gdp_by_industry": {
+      "primary": 28210000000,
+      "secondary": 56538000000,
+      "tertiary": 110104000000
+    }
+  },
+  "450500": {
+    "population": 1888400,
+    "population_year": 2023,
+    "url": "https://tjgb.hongheiku.com/djs/55611.html",
+    "gdp_by_industry": {
+      "primary": 24513000000,
+      "secondary": 79616000000,
+      "tertiary": 70962000000
+    }
+  },
+  "451200": {
+    "pop_census_2020": 3417945,
+    "url": "https://tjgb.hongheiku.com/12245.html"
+  },
+  "510100": {
+    "population": 21403000,
+    "population_year": 2023,
+    "url": "https://tjgb.hongheiku.com/djs/46512.html"
+  },
+  "522600": {
+    "population": 3757300,
+    "population_year": 2023,
+    "url": "https://tjgb.hongheiku.com/xjtjgb/xj2020/53492.html"
+  },
+  "610900": {
+    "population": 2457200,
+    "population_year": 2023,
+    "url": "https://tjgb.hongheiku.com/djs/55385.html"
+  },
+  "621000": {
+    "population": 2132500,
+    "population_year": 2023,
+    "url": "https://tjgb.hongheiku.com/xjtjgb/xj2020/46111.html"
+  }
+}
