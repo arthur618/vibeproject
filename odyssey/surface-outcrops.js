@@ -17,7 +17,7 @@ const profiles = {
   titan: ['stack', 12, 5, 6],
   enceladus: ['shard', 17, 5, 22],
   titania: ['scarp', 26, 12, 5],
-  triton: ['shard', 14, 9, 4],
+  triton: ['scarp', 0, 0, 0],
   pluto: ['floe', 0, 0, 0],
 }
 
@@ -179,8 +179,7 @@ export function outcrops(scene, id, height, mat, obstacles) {
         const pz = z + sy * along + cy * across
         const crown = t === 1 ? 0 : 0.13 * (edge - 0.5) + 0.14 * (fault - 0.5) + 0.16 * c * w
         const y = u < 0 ? Math.min(base + u * h, height(px, pz) - 4) : base + h * (u + crown)
-        for (const e of hull)
-          e.limit = Math.max(e.limit, (px - x) * e.nx + (pz - z) * e.nz + 0.3)
+        for (const e of hull) e.limit = Math.max(e.limit, (px - x) * e.nx + (pz - z) * e.nz + 0.3)
         block.top = Math.max(block.top, y)
         return [px, y, pz]
       })

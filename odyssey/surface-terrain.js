@@ -5,6 +5,7 @@ import { tigerStripes } from './tiger-stripes.js'
 import { patera } from './io-caldera.js'
 import { marsChasm } from './mars-geology.js'
 import { europaRifts } from './europa-geology.js'
+import { polarCap } from './triton-geology.js'
 import { sputnik } from './pluto-geology.js'
 import { venusPlains } from './venus-geology.js'
 import * as THREE from 'three'
@@ -73,6 +74,7 @@ export function landform(seed, ice, desert, seaLevel, id) {
   function height(x, z, coarse = false) {
     const n = (s) => noise(x / s + seed, z / s - seed) - 0.5
     if (id === 'mercury') return mercuryHighlands(x, z, n, coarse)
+    if (id === 'triton') return polarCap(x, z, n, coarse)
     if (id === 'pluto') return sputnik(x, z, n, coarse)
     if (id === 'venus') return venusPlains(x, z, n, coarse)
     const r = Math.sqrt(x * x + z * z)
@@ -143,12 +145,11 @@ export function landform(seed, ice, desert, seaLevel, id) {
       const weight = Math.max(smooth(r, 74, 108), smooth(-z, 30, 76))
       return weight ? mix(h, tigerStripes(x, z, n), weight) : h
     }
-    if (id === 'triton') h += Math.sin(z * 0.16 + n(41) * 7) * 1.2 * smooth(r, 17, 57)
     const ridge = 1 - 2 * Math.abs(n(74))
     h += smooth(r, 72, 173) * (ridge * ridge * 31 + 15 * n(23) + 7 * n(10) + 3 * n(4))
     return h + smooth(r, 180, 400) * (45 * (1 - 2 * Math.abs(n(146))) ** 2 + 33 * n(219))
   }
-  if (id === 'europa' || id === 'mercury') {
+  if (id === 'europa' || id === 'mercury' || id === 'triton') {
     // Resolve arbitrary ground contacts on the same diagonal as topology().
     // Integer mesh vertices and the rolling 10 m survey take the fast path.
     function contact(x, z, coarse) {
@@ -278,7 +279,8 @@ function fineRelief(height) {
     height.fjord ||
     height.canyon ||
     height.venus ||
-    height.pluto
+    height.pluto ||
+    height.triton
   )
 }
 function tile(x, z, step, height, mat, chart) {

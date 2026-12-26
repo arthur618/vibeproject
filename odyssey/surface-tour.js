@@ -1,7 +1,15 @@
+import { approachGeyser } from './triton-flight.js'
 import { riftAxis } from './europa-geology.js'
 // Flight plans in local metres [east, north, clearance]. Fly the same terrain
 // and inertial model as the pilot. Never teleport to the route or move the camera alone.
 export const tours = {
+  triton: {
+    title: '逐泉飞行',
+    path: [
+      [0, 0, 17],
+      [0, 55, 10],
+    ],
+  },
   mercury: {
     title: '极坑探冰',
     focus: [28, 305],
@@ -258,6 +266,7 @@ function cameraPitch(id, step, vista) {
 }
 
 export function startTour(id) {
+  if (id === 'triton') return approachGeyser(0)
   const plan = tours[id]
   let step = 0,
     progress = 0,

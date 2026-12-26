@@ -1,3 +1,4 @@
+import { geysers, approachGeyser, rideGeyser } from './triton-flight.js'
 import { deposits, locateIce } from './mercury-ice.js'
 import { zones as windZones } from './polar-flight.js'
 import { iceCrossing, cores as iceSamples } from './ice-crossing.js'
@@ -143,6 +144,9 @@ let crossing = null,
 const diamonds = new Set(
   Array.isArray(saved.diamonds) ? saved.diamonds.filter((i) => Number.isInteger(i) && showers[i]) : [],
 )
+const geyserLog = new Set(
+  Array.isArray(saved.geysers) ? saved.geysers.filter((i) => Number.isInteger(i) && geysers[i]) : [],
+)
 const frostLog = new Set(
   Array.isArray(saved.frost) ? saved.frost.filter((i) => Number.isInteger(i) && deposits[i]) : [],
 )
@@ -186,6 +190,7 @@ function save() {
         winds: [...winds],
         lunar: [...lunarLog],
         frost: [...frostLog],
+        geysers: [...geyserLog],
         diamonds: [...diamonds],
         vents: [...ventLog],
         polar: [...polarLog],
@@ -656,49 +661,53 @@ function finishPassage(where) {
   } else {
     nearby = surface.update(0, { aspect, yaw, pitch, hover })
     notice(
-      target.id === 'mercury' && hover
+      target.id === 'triton' && hover
         ? matchMedia('(pointer: coarse)').matches
-          ? '点极坑探冰 · 飞入背光坑底寻找水冰'
-          : '水星 · L 极坑探冰，T 切换日照，B 锁定遗物'
-        : target.id === 'europa' && hover
+          ? '点逐泉飞行，抵达后点乘流升空'
+          : '海卫一 · L 逐泉飞行，F 乘流升空，B 锁定遗物'
+        : target.id === 'mercury' && hover
           ? matchMedia('(pointer: coarse)').matches
-            ? '点双脊穿行，或部署冰下潜航器'
-            : '木卫二 · L 双脊穿行，F 冰下潜航，B 锁定遗物'
-          : target.id === 'moon' && hover
+            ? '点极坑探冰 · 飞入背光坑底寻找水冰'
+            : '水星 · L 极坑探冰，T 切换日照，B 锁定遗物'
+          : target.id === 'europa' && hover
             ? matchMedia('(pointer: coarse)').matches
-              ? '点追踪月陨，飞入喷流后捕获碎片'
-              : '静海 · L 追踪月陨，飞入喷流后按 F 捕获碎片'
-            : target.id === 'pluto' && hover
+              ? '点双脊穿行，或部署冰下潜航器'
+              : '木卫二 · L 双脊穿行，F 冰下潜航，B 锁定遗物'
+            : target.id === 'moon' && hover
               ? matchMedia('(pointer: coarse)').matches
-                ? '点追影巡游，拍摄冥卫一日食'
-                : '斯普特尼克平原 · L 追影巡游，F 定点观测日食'
-              : target.id === 'venus' && hover
+                ? '点追踪月陨，飞入喷流后捕获碎片'
+                : '静海 · L 追踪月陨，飞入喷流后按 F 捕获碎片'
+              : target.id === 'pluto' && hover
                 ? matchMedia('(pointer: coarse)').matches
-                  ? '点环测穹丘，开启雷达查看云下地形'
-                  : '金星高地 · L 环测穹丘，F 切换穿云雷达'
-                : target.id === 'mars' && hover
+                  ? '点追影巡游，拍摄冥卫一日食'
+                  : '斯普特尼克平原 · L 追影巡游，F 定点观测日食'
+                : target.id === 'venus' && hover
                   ? matchMedia('(pointer: coarse)').matches
-                    ? '点追风穿峡 · 接近尘卷风时投放风标'
-                    : '水手谷 · L 追风穿峡，接近尘卷风时按 F 投放风标'
-                  : target.id === 'titan'
-                    ? hover
-                      ? '克拉肯海 · 穿越雨幕，降到海面滑行'
-                      : '已着陆 · 靠近金色信标寻找遗物，L 穿越雨幕'
-                    : target.id === 'enceladus'
-                      ? plumeLog.size === plumes.length
-                        ? '南极虎纹 · L 重游，J 查看冰羽图鉴'
-                        : '南极虎纹 · L 冰羽穿行，飞行中按 F 采集冰粒'
-                      : target.id === 'io'
-                        ? ioLog.size === ioSites.length
-                          ? '洛基火山口 · L 重游，J 查看火山图鉴'
-                          : '洛基火山口 · L 火山巡游，飞行中按 F 开启探测'
-                        : target.id === 'earth'
-                          ? hover
-                            ? '极地峡湾 · L 极光巡游，V 降落后按 H 冰下寻宝'
-                            : '极地峡湾 · H 冰下寻宝，L 极光巡游'
-                          : hover
-                            ? target.name + ' · E 上升，Q 下降，H 一键俯瞰'
-                            : '已着陆 · ' + target.region + '　靠近金色信标寻找遗物',
+                    ? '点环测穹丘，开启雷达查看云下地形'
+                    : '金星高地 · L 环测穹丘，F 切换穿云雷达'
+                  : target.id === 'mars' && hover
+                    ? matchMedia('(pointer: coarse)').matches
+                      ? '点追风穿峡 · 接近尘卷风时投放风标'
+                      : '水手谷 · L 追风穿峡，接近尘卷风时按 F 投放风标'
+                    : target.id === 'titan'
+                      ? hover
+                        ? '克拉肯海 · 穿越雨幕，降到海面滑行'
+                        : '已着陆 · 靠近金色信标寻找遗物，L 穿越雨幕'
+                      : target.id === 'enceladus'
+                        ? plumeLog.size === plumes.length
+                          ? '南极虎纹 · L 重游，J 查看冰羽图鉴'
+                          : '南极虎纹 · L 冰羽穿行，飞行中按 F 采集冰粒'
+                        : target.id === 'io'
+                          ? ioLog.size === ioSites.length
+                            ? '洛基火山口 · L 重游，J 查看火山图鉴'
+                            : '洛基火山口 · L 火山巡游，飞行中按 F 开启探测'
+                          : target.id === 'earth'
+                            ? hover
+                              ? '极地峡湾 · L 极光巡游，V 降落后按 H 冰下寻宝'
+                              : '极地峡湾 · H 冰下寻宝，L 极光巡游'
+                            : hover
+                              ? target.name + ' · E 上升，Q 下降，H 一键俯瞰'
+                              : '已着陆 · ' + target.region + '　靠近金色信标寻找遗物',
     )
   }
   syncScene()
@@ -834,6 +843,20 @@ function action() {
       return
     }
     if (canLaunch()) return deployOcean()
+    if (atGeyser()) {
+      if (tour?.stage) {
+        tour = null
+        notice('已切回手动驾驶')
+      } else if (nearby.fountain.ready && (!tour || tour.vent === nearby.fountain.id)) {
+        hover = true
+        targetClearance = null
+        tour = rideGeyser(nearby.fountain.id, nearby.weather)
+        $('notice').classList.remove('show')
+      } else if (tour) notice('靠近喷口后可乘流升空')
+      else return flyToVent(nearby.fountain.id)
+      groundHUD()
+      return
+    }
     if (exploringIce()) {
       const field = nearby.coldTrap
       if (field.drilling) return
@@ -1044,6 +1067,10 @@ function toggleTour() {
     groundHUD()
     return
   }
+  if (surface && target.id === 'triton' && !busy && !dialog.open && !tour) {
+    const next = geysers.findIndex((_, i) => !geyserLog.has(i))
+    return flyToVent(next >= 0 ? next : (nearby.fountain.id + 1) % geysers.length)
+  }
   const plan = tours[target.id]
   if (!surface || !plan || busy || dialog.open) return
   if (tour) {
@@ -1126,9 +1153,11 @@ function lift() {
           ? 'E 上升，Q 下降，H 一键俯瞰'
           : nearby.overSea
             ? '正在降至海面 · 按住加速滑行'
-            : exploringIce()
-              ? '正在着陆 · 可在坑底步行勘探'
-              : '正在着陆 · 靠近信标后按 F 收集',
+            : atGeyser()
+              ? '正在着陆 · 靠近喷口仍可乘流升空'
+              : exploringIce()
+                ? '正在着陆 · 可在坑底步行勘探'
+                : '正在着陆 · 靠近信标后按 F 收集',
     )
     groundHUD()
   } else if (target.region) {
@@ -1673,6 +1702,24 @@ function panel(type) {
     })
     if (atPole) content.prepend(polar)
     else gallery.after(polar)
+    const fans = document.createElement('section')
+    const onTriton = surface && target.id === 'triton'
+    fans.id = 'geyserLog'
+    fans.innerHTML = '<p>海卫一 · 南极喷泉　' + geyserLog.size + ' / 3　·　乘流升至顶部记录</p>'
+    geysers.forEach(({ name, note }, i) => {
+      const seen = geyserLog.has(i)
+      const card = observation('triton', name, seen, note, './triton-jet-' + i + '.jpg', true)
+      card.title = onTriton ? '飞往' + name : '前往海卫一'
+      if (!seen) card.querySelector('span').textContent = card.title
+      card.onclick = () => {
+        dialog.close()
+        if (onTriton) flyToVent(i)
+        else navigate(byId.triton, 'hover')
+      }
+      fans.append(card)
+    })
+    if (onTriton) content.prepend(fans)
+    else rocks.after(fans)
     const frost = document.createElement('section')
     const atMercury = surface && target.id === 'mercury'
     frost.id = 'frostLog'
@@ -2120,6 +2167,19 @@ function windTarget() {
   const wind = targetWind(nearby, winds)
   return tour || (wind?.range < 75 && nearby.altitude < 80) ? wind : null
 }
+function atGeyser() {
+  return nearby?.fountain && !nearby.pinned && (tour || nearby.fountain.distance < 48)
+}
+function flyToVent(id) {
+  if (!surface || busy) return
+  hover = true
+  targetClearance = null
+  nearby = surface.update(0, { yaw, pitch, aspect, hover, pin: -1 })
+  tour = approachGeyser(id)
+  $('tour').style.setProperty('--travel', '0%')
+  notice('飞往' + geysers[id].name + ' · 移动接管')
+  groundHUD()
+}
 function exploringIce() {
   const field = nearby?.coldTrap
   return (
@@ -2319,6 +2379,35 @@ function groundHUD() {
     label('distance', '')
     button('手动接管', 'focus')
     return
+  }
+  if (nearby.fountain) {
+    label('surfaceTip', atGeyser() ? '喷泉飞行' : '扫描 / 收集')
+    if (atGeyser()) {
+      const { id, distance, ready } = nearby.fountain
+      const current = tour?.vent ?? id
+      const stage = tour?.stage
+      const launch = ready && current === id && !stage
+      label('caption', '海卫一 · 南极喷泉　' + geyserLog.size + ' / 3')
+      label('name', geysers[current].name)
+      label('en', '')
+      label('alignText', '锁定遗物')
+      label('mode', stage || (tour ? '逐泉飞行' : hover ? '喷口悬停' : '喷口步行'))
+      label('kind', stage ? stage : tour ? '飞往喷口' : geyserLog.has(id) ? '已记录' : '距喷口')
+      label(
+        'distance',
+        stage
+          ? geyserLog.size + ' / 3'
+          : tour
+            ? Math.round(tour.range ?? distance) + ' m'
+            : Math.round(distance) + ' m',
+      )
+      $('action').classList.toggle('deploy', launch)
+      button(
+        stage ? '退出喷流' : launch ? '乘流升空' : tour ? '接近喷口' : '飞往喷口',
+        stage ? 'focus' : launch ? 'take' : 'fast',
+      )
+      return
+    }
   }
   if (target.id === 'mercury') {
     label('surfaceTip', exploringIce() ? '冰样勘探' : '扫描 / 收集')
@@ -2711,7 +2800,22 @@ function frame(now) {
       yaw = guide.yaw
       pitch = guide.pitch
       $('tour').style.setProperty('--travel', guide.progress + '%')
-      if (guide.done) {
+      if (guide.record !== undefined && !geyserLog.has(guide.record)) {
+        geyserLog.add(guide.record)
+        save()
+        lastHud = -1000
+      }
+      if (guide.done && nearby.fountain) {
+        const landed = tour.stage
+        tour = null
+        notice(
+          landed
+            ? geyserLog.size === geysers.length
+              ? '喷泉图鉴已集齐 · 打开收藏查看'
+              : '已记录 · 点逐泉飞行前往下一处'
+            : '已抵达喷口 · 点乘流升空',
+        )
+      } else if (guide.done) {
         tour = null
         const ice = nearby.coldTrap
         notice(
@@ -2747,7 +2851,7 @@ function frame(now) {
       coverage: survey.coverage,
       diveTarget: guide?.diveTarget ?? swim?.diveTarget,
       forward: swim?.forward ?? guide?.forward ?? forward,
-      right: steering ? 0 : right,
+      right: guide?.right ?? (steering ? 0 : right),
       boost,
       jump: down('Space'),
       scan: scan > 0,
@@ -2896,6 +3000,7 @@ if (location.hash === '#earth') {
   location.hash === '#venus' ||
   location.hash === '#europa' ||
   location.hash === '#mercury' ||
+  location.hash === '#triton' ||
   location.hash === '#moon' ||
   location.hash === '#pluto'
 ) {

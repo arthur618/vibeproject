@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { deposits } from './mercury-ice.js'
+import { ventDistanceSq } from './triton-geology.js'
 import { regolith } from './lunar-geology.js'
 import { inscribeIce } from './europa-geology.js'
 import { floes } from './earth-floes.js'
@@ -12,7 +13,7 @@ export function scatter(scene, mat, height, shared, sites, ice, earth, texture) 
   if (earth) floes(scene, height, shared)
   const basalt = height.venus,
     floe = height.pluto,
-    slab = basalt || floe || height.europa
+    slab = basalt || floe || height.europa || height.triton
   const size = height.mare ? 1536 : 768,
     density = size / 264,
     shade = new Uint8Array(size * size).fill(255)
@@ -93,13 +94,19 @@ export function scatter(scene, mat, height, shared, sites, ice, earth, texture) 
       const x = (i + rng() - 0.5) * 32,
         z = (j + rng() - 0.5) * 32
       if (basalt && noise(x / 7, z / 7) < 0.35 + family * 0.086) continue
+      if (height.triton) {
+        // The wind has stripped loose fragments from the active vents,
+        // leaving low, aligned flakes in small drifts between them.
+        if (ventDistanceSq(x, z) < 18 ** 2 || noise(x / 13, (z + 0.27 * x) / 4) < 0.56 + family * 0.03)
+          continue
+      }
       if (height.europa && noise(x / 6, z / 8) < 0.28 + family * 0.05) continue
       if (height.mercury) {
         if (noise(x / 7, z / 9) < 0.33 + family * 0.045) continue
         // Leave the exposed deposits and the corer clear of large boulders.
         if (family < 2 && deposits.some((d) => (x - d.x) ** 2 + (z - d.z) ** 2 < 100)) continue
       }
-      let y = height.mare || height.europa || height.mercury ? 0 : height(x, z)
+      let y = height.mare || height.europa || height.mercury || height.triton ? 0 : height(x, z)
       if (floe && (y > 4 || noise(x / 6, z / 6) < 0.52 + family * 0.036 + y * 0.09)) continue
       if (slab || height.mare || height.mercury) {
         // Seat low fragments on the actual near-grid triangles. Avoid
@@ -149,8 +156,10 @@ export function scatter(scene, mat, height, shared, sites, ice, earth, texture) 
         ? w * (0.18 + rng() * 0.19)
         : w * (0.41 + rng() * 0.74) * (shards ? 2.1 : height.mare ? 0.81 : 1)
       obj.position.set(x, y - w * (grass ? 0.03 : 0.11), z)
-      obj.scale.set(w, h, w * (0.58 + rng() * 0.74))
-      if (basalt) obj.rotation.set((rng() - 0.5) * 0.19, 0.45 + rng() * 0.9, (rng() - 0.5) * 0.27)
+      obj.scale.set(w, h, w * (height.triton ? 0.27 + rng() * 0.38 : 0.58 + rng() * 0.74))
+      if (height.triton)
+        obj.rotation.set((rng() - 0.5) * 0.38, 0.27 + (rng() - 0.5) * 0.38, (rng() - 0.5) * 0.16)
+      else if (basalt) obj.rotation.set((rng() - 0.5) * 0.19, 0.45 + rng() * 0.9, (rng() - 0.5) * 0.27)
       else obj.rotation.set((rng() - 0.5) * 0.62, rng() * Math.PI * 2, (rng() - 0.5) * 0.56)
       obj.updateMatrix()
       mesh.setMatrixAt(used, obj.matrix)

@@ -1,3 +1,5 @@
+import { tritonSky, tritonBackdrop } from './triton-sky.js'
+import { tritonPlumes } from './triton-plumes.js'
 import { mercuryIce } from './mercury-ice.js'
 import { mercurySky, polarSun } from './mercury-sky.js'
 import { europaIce } from './europa-geology.js'
@@ -6,6 +8,7 @@ import { mercuryRock } from './mercury-geology.js'
 import { lunarRock } from './lunar-geology.js'
 import { lunarImpact, lunarSky, earthFromMoon } from './lunar-impact.js'
 import { plutoSky, charonSky } from './pluto-sky.js'
+import { nitrogenFrost } from './triton-geology.js'
 import { plutoIce } from './pluto-geology.js'
 import { venusSky, venusAtmosphere } from './venus-clouds.js'
 import { venusRock } from './venus-geology.js'
@@ -134,6 +137,10 @@ const highland = `
       float gritTone=texture2D(grit,at*.00023).r;
       float tone=.26+.48*gritTone+.2*smoothstep(-8.,20.,h);
       vec3 base=mix(low,high,tone);
+      if(geology==11.) {
+        vec3 cap=mix(vec3(.61,.29,.36),vec3(.95,.85,.91),gritTone);
+        base=mix(cap,vec3(.24,.34,.5),smoothstep(3.,38.,h)*.83);
+      }
       if(geology==7.) base=mix(vec3(.033,.044,.061),base*.83,smoothstep(-2.,2.,h));
       if(geology==6.) base=mix(vec3(.004,.085,.14),base*.56,smoothstep(-19.,6.,h));
       if(geology==3.) base=mix(vec3(.013,.12,.22),base,smoothstep(-14.,0.,h));
@@ -204,6 +211,9 @@ function atmosphere(sky, top, haze, air, sun, grit, earth) {
       #ifdef TITAN
         ${methaneSky}
       #endif
+      #ifdef TRITON
+        ${tritonSky}
+      #endif
       float clouds(vec2 p){
         float a=texture2D(grit,p).r;
         float b=texture2D(grit,p*2.37+.27).r;
@@ -216,6 +226,8 @@ function atmosphere(sky, top, haze, air, sun, grit, earth) {
         vec2 uv=vec2(atan(d.z,d.x)*.159155+.5,asin(d.y)*.31831+.5);
         #ifdef PLUTO
           vec3 c=twilight(d,uv);
+        #elif defined(TRITON)
+          vec3 c=southernSky(d,uv);
         #elif defined(MERCURY)
           ${mercurySky}
         #elif defined(LUNAR)
@@ -285,6 +297,7 @@ function groundMaterial(shared, rock) {
   return new THREE.ShaderMaterial({
     uniforms: shared,
     defines: {
+      ...(shared.geology.value === 11 ? { TRITON: 1 } : {}),
       ...(shared.geology.value === 10 ? { MERCURY: 1 } : {}),
       ...(shared.geology.value === 3 ? { EUROPA: 1 } : {}),
       ...(shared.geology.value === 1 ? { LUNAR: 1 } : {}),
@@ -457,6 +470,9 @@ function groundMaterial(shared, rock) {
         #ifdef PLUTO
           ${plutoIce}
         #endif
+        #ifdef TRITON
+          ${nitrogenFrost}
+        #endif
         #ifdef VENUS
           ${venusRock}
         #endif
@@ -517,6 +533,7 @@ function groundMaterial(shared, rock) {
         float gust=texture2D(grit,wp.xz*.00008+time*vec2(.001,.0001)).r;
         float fog=1.-exp(-dist*((.0015+air*.0025-earth*.00255)*(1.-.76*climb)+weather.x*weather.x*(air+.055)*(.013+.034*gust)));
         if(geology==2.) fog=1.-exp(-dist*(.0022+.011*weather.x*weather.x*(.66+.68*gust))*(1.-.76*climb));
+        if(geology==11.) fog=1.-exp(-dist*(.0017+.0033*weather.x*weather.x*(.6+.7*gust))*(1.-.63*climb));
         if(geology==8.) fog=1.-exp(-dist*(.0023+.0058*weather.x*weather.x)*(1.-.35*climb));
         #ifdef PLUTO
           float mist=exp(-abs(wp.y-7.)*.035);
@@ -735,6 +752,7 @@ export function createSurface(
   const rng = () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296
   const scene = new THREE.Scene(),
     camera = new THREE.PerspectiveCamera(66, 1, 0.065, 1000)
+  const triton = body.id === 'triton'
   const mercury = body.id === 'mercury'
   const lunar = body.id === 'moon'
   const sun = mercury
@@ -746,6 +764,7 @@ export function createSurface(
   const grit = gritMap()
   const dome = atmosphere(sky, new THREE.Color(topHex), haze, air, sun, grit, earth)
   if (earth) dome.material.uniforms.moonDirection = { value: vec(0, 0, -1) }
+  const neptune = triton ? tritonBackdrop(dome.material, parentMesh) : null
   if (mercury) dome.material.defines.MERCURY = 1
   if (lunar) dome.material.defines.LUNAR = 1
   dome.renderOrder = -20
@@ -804,7 +823,9 @@ export function createSurface(
                     ? 7
                     : venus
                       ? 8
-                      : 0
+                      : body.id === 'triton'
+                        ? 11
+                        : 0
   const chart = geology ? survey(relief) : null
 
   const sites = [
@@ -847,6 +868,7 @@ export function createSurface(
     dome.material.uniforms.radar = shared.radar = { value: 0 }
     shared.coverage = { value: new THREE.Vector4(0, 0, 0, 0) }
   }
+  const geyserField = triton ? tritonPlumes(scene, shared, height) : null
   const shower = lunar ? lunarImpact(scene, shared, height) : null
   const eclipse = pluto ? plutoSky(shared, dome.material) : null
   const clouds = venus ? venusAtmosphere(scene, shared) : null
@@ -886,7 +908,8 @@ export function createSurface(
   const player = vec(0, height(0, 0), 0),
     v = vec(0, 0, 0)
   const target = sites.filter((_, i) => !collected.has(i)).sort((a, b) => a.lengthSq() - b.lengthSq())[0]
-  const heading = target && !pluto && !lunar && !europa && !mercury ? Math.atan2(target.x, -target.z) : 0
+  const heading =
+    target && !pluto && !lunar && !europa && !mercury && !triton ? Math.atan2(target.x, -target.z) : 0
   // Hold an independently selected clearance over the terrain. The
   // setpoint is separate from world altitude and from the entry camera.
   let lastDepth = 0,
@@ -996,7 +1019,7 @@ export function createSurface(
         player.y = targetHeight
         tilt = mars
           ? 0.196
-          : earth || io || jets || titan || pluto || lunar || europa || mercury
+          : earth || io || jets || titan || pluto || lunar || europa || mercury || triton
             ? -0.028
             : 0.113
       }
@@ -1071,7 +1094,7 @@ export function createSurface(
         ? mix(
             mars
               ? 0.196
-              : earth || io || jets || titan || pluto || lunar || europa || mercury
+              : earth || io || jets || titan || pluto || lunar || europa || mercury || triton
                 ? -0.028
                 : 0.113,
             0.453,
@@ -1092,6 +1115,8 @@ export function createSurface(
       camera.updateProjectionMatrix()
     }
     input.view?.(camera)
+    neptune?.(aspect)
+    const fountain = geyserField?.(player, yaw)
     const coldTrap = frost?.update(dt, player, yaw)
     const impact = shower?.(dt, player, yaw, hover && phase === 0 && !input.returning, !!input.touring)
     const observation = eclipse?.(dt, input.observe, camera)
@@ -1183,6 +1208,7 @@ export function createSurface(
       weather,
       observation,
       impact,
+      fountain,
       coldTrap,
       radar: shared.radar?.value,
       localRain,

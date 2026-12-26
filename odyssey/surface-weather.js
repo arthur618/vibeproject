@@ -29,6 +29,7 @@ export function weatherCycle(id, scene, shared, sky, height) {
   const daylight = {
     冰羽: 0.83,
     潮汐强喷: 1,
+    冰尘: 0.42,
     静夜: 0.2,
     熔岩潮: 0.72,
     火山喷发: 0.42,
@@ -63,8 +64,12 @@ export function weatherCycle(id, scene, shared, sky, height) {
     manual = false,
     touring = false
   if (id === 'titan') sky.defines.TITAN = 1
-  if ((air && id !== 'venus' && id !== 'titan') || (vent && id !== 'io' && id !== 'enceladus'))
+  if (
+    (air && id !== 'venus' && id !== 'titan') ||
+    (vent && id !== 'io' && id !== 'enceladus' && id !== 'triton')
+  )
     particles(scene, shared, id, height, vent)
+  if (id === 'triton') particles(scene, shared, id, height, false)
   if (id === 'io') particles(scene, shared, 'ash', height, false)
   return (dt, advance, onTour, observe) => {
     if (!onTour) elapsed += dt
@@ -94,6 +99,7 @@ export function weatherCycle(id, scene, shared, sky, height) {
           : names[index] === '蓝霾'
             ? 0.36
             : 0
+    if (id === 'triton') shared.jetPower.value += ([1, 1.52, 0.62][index] - shared.jetPower.value) * k
     if (id === 'enceladus') shared.jetPower.value += ([1, 1.4, 0.26][index] - shared.jetPower.value) * k
     if (id === 'io') shared.eruption.value += ([0.43, 1, 0.13][index] - shared.eruption.value) * k
     state.x += (density - state.x) * k
@@ -120,7 +126,8 @@ function particles(scene, shared, id, height, vent) {
   const source = new THREE.Vector3(-16, height(-16, -34), -34)
   const mat = new THREE.ShaderMaterial({
     uniforms: { ...shared, source: { value: source } },
-    defines: vent ? { PLUME: 1 } : dust ? { SAND: 1 } : ash ? { ASH: 1 } : {},
+    defines:
+      id === 'triton' ? { FROST: 1 } : vent ? { PLUME: 1 } : dust ? { SAND: 1 } : ash ? { ASH: 1 } : {},
     transparent: true,
     depthWrite: false,
     blending: vent ? THREE.AdditiveBlending : THREE.NormalBlending,
@@ -142,6 +149,11 @@ function particles(scene, shared, id, height, vent) {
      #else
        vec3 wind=vec3(4.,-1.5,1.);
        size=29.*(.4+q.y);
+       #ifdef FROST
+         wind=vec3(10.5,-.58,-2.8);
+         size=18.+q.x*25.;
+         storm=.52*smoothstep(.54,.97,storm);
+       #endif
        #ifdef SAND
          wind=vec3(13.,-.3,1.5);
          size=21.+q.x*42.;
@@ -166,6 +178,9 @@ function particles(scene, shared, id, height, vent) {
    void main(){
       vec2 p=gl_PointCoord-.5;
       vec3 color=mix(vec3(.69,.89,1.),vec3(1.,.24,.035),volcanic);
+      #ifdef FROST
+        p.y*=2.4;
+      #endif
       #ifdef SAND
         color=vec3(1.,.53,.27);
         p.y*=2.8;
