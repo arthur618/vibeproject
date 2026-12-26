@@ -150,3 +150,39 @@ details small{display:block;overflow-wrap:anywhere;margin:6px 0}
 
 
 @media(max-width:360px){#inset{width:48px}#tools button{padding:4px}}
+.lens select,#行业,.axis select{width:100%;background:#fff9eb;min-height:38px;margin:4px 0}
+.lens .pills{margin:4px 0 8px}.lens .pills button{flex:auto}
+.lensbar{display:flex;gap:5px;margin:12px 0}
+.lensbar button{font-size:12px;padding:7px 6px;flex:auto;white-space:nowrap}
+.lensbar svg{width:15px;height:15px}
+.years{display:flex;align-items:center;padding:6px 0;gap:2px}
+.years button{font-size:12px;padding:6px 0;flex:1;border-radius:4px;color:#695337}
+.years .on{background:#a34a33;color:#fff2ca}
+.metricFocus{background:#e8ddbf;padding:8px 12px;margin-top:10px;border-left:3px solid #b54e33}
+.metricFocus button{padding:3px;font-size:12px}.metricFocus button:first-child{float:right}
+.barRow{position:relative;padding:12px 1px}.barRow u{position:absolute;left:0;bottom:0;height:3px}
+.barRow em{color:#355c50;font:600 13px Georgia,var(--serif)}.barRow span{font-size:13px}
+.ramp{display:flex;gap:2px;width:205px;margin-top:28px}
+.ramp button{position:relative;height:11px;padding:0;flex:1}.ramp i{display:block;position:absolute;bottom:13px;width:90%;background:inherit;opacity:.86}
+.ramp button:hover,.ramp .current{outline:2px solid var(--green)}
+.ends{display:flex;justify-content:space-between;font:12px Georgia;margin:5px 0}
+#legend button:not(.ramp button){padding:1px 4px;color:var(--red);font-size:11px}
+.scrolltable{overflow:auto;margin:10px 0;max-height:54dvh}
+table{border-collapse:separate;border-spacing:0;width:100%;text-align:right;font-size:13px;white-space:nowrap}
+td,th{padding:11px 8px;border-bottom:1px solid var(--edge);font-weight:normal}
+thead th{position:sticky;top:0;z-index:2;background:#f2e5c5;font-weight:bold}thead button{padding:0 2px}
+th:first-child{text-align:left;position:sticky;left:0;z-index:1;background:var(--ivory)}
+thead th:first-child{z-index:3;background:#f2e5c5}
+th.sep{color:#796435;font-weight:bold;background:#f5e7c3;font-size:12px}
+td.leader{color:#115c4a;font-weight:bold}
+.measure{background:linear-gradient(to right,#86bc9b50 var(--w),transparent var(--w))}
+.axis{display:grid;grid-template-columns:auto 1fr auto 1fr;align-items:center;gap:7px}
+.scatter{position:relative;height:clamp(200px,42vh,420px);background:#f8ecd0;margin:10px 0}
+.scatter:before{position:absolute;content:"";inset:9% 4% 9% 8%;border:solid #957a48;border-width:0 0 1px 1px;background:linear-gradient(to right,#cdb88d66 1px,transparent 1px),linear-gradient(#cdb88d66 1px,transparent 1px);background-size:20% 20%}
+.scatter button{position:absolute;width:11px;height:11px;padding:0;transform:translate(-50%,-50%);border-radius:100%;background:#17625199;border:1px solid #f8eaca}
+.scatter button:is(:hover,:focus){background:#bf5128;z-index:2;transform:translate(-50%,-50%) scale(1.5)}
+.scatter small{position:absolute;pointer-events:none}
+@media(max-width:1180px){nav button{padding:0 9px;letter-spacing:0}}
+@media(max-width:1040px){nav button svg{display:none}}
+@media(max-width:860px){.ramp{width:146px;margin-top:6px}.ramp i{display:none}.ends{font-size:10px}#legend{max-width:60%;bottom:61px}#legend small{font-size:10px}#legend{opacity:.95}.scrolltable th,.scrolltable td{font-size:12px;padding:9px 5px}.axis{grid-template-columns:auto 1fr}.scatter button{width:10px;height:10px}}
+

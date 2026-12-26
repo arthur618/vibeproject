@@ -181,12 +181,12 @@ export function atlas(canvas,d,S,select,save){
  if(space(x-ww/2,y-10,ww,20)) {label(x,y,p.name,sz,'#3f321c','#fff5d1','center');hits.push({x:x-ww/2,y:y-10,w:ww,h:20,id:'city:'+p.fips,text:p.name})}
  }
  }else if(S.names==='city'){
- for(const p of cities){
+ for(const p of S.markers||cities){
  if(p.id===S.focus)continue
  const n=major.indexOf(p.name),[x,y]=xy(p.x,p.y)
  if(x<0||x>width||y<0||y>height)continue
- if(n<0&&S.z<(S.color?1.65:1.38))continue
- if(n>=0&&S.z<1.15&&n>(small?10:18))continue
+ if(!S.markers&&n<0&&S.z<(S.color?1.65:1.38))continue
+ if(!S.markers&&n>=0&&S.z<1.15&&n>(small?10:18))continue
  const isMain=(n>=0&&n<(small?4:7)&&!S.sites)||S.z>2.3&&p.province_capital
  flag(x,y,p.name,isMain?'cap':'city','city:'+p.id)
  }

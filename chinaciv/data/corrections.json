@@ -81,6 +81,10 @@
     "pop_census_2020": 8970014,
     "url": "https://tjgb.hongheiku.com/12962.html"
   },
+  "421200": {
+    "pop_census_2020": 2658316,
+    "url": "https://www.citypopulation.de/en/china/hubei/admin/"
+  },
   "430300": {
     "population": 2701200,
     "population_year": 2023,
@@ -123,6 +127,10 @@
     "population": 21403000,
     "population_year": 2023,
     "url": "https://tjgb.hongheiku.com/djs/46512.html"
+  },
+  "520400": {
+    "pop_census_2020": 2470630,
+    "url": "https://www.citypopulation.de/en/china/guizhou/admin/"
   },
   "522600": {
     "population": 3757300,

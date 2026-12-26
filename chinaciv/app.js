@@ -1,3 +1,4 @@
+import {economy} from './economy.js'
 import {atlas} from './map.js'
 import {icon,$,esc,fmt,btn,row,urlLink,toast,modal,load,art} from './ui.js'
 
@@ -70,7 +71,7 @@ function place(id,move=true,extra=''){
  const meta=city?pr?.full+' · '+p.kind_label:p.kind_label
  let h=extra+stats(p)+industries(p)
  h+=modules.map(m=>m.place?.(p)||'').join('')
- if(d.corrections[id])h+='<p>'+urlLink(d.corrections[id].url,'补录与校订所据公报')+'</p>'
+ if(d.corrections[id])h+='<p>'+urlLink(d.corrections[id].url,'补录与校订所据资料')+'</p>'
  if(p.note)h+=note(esc(p.note))
  if(p.pop_census_2020!=null){
  h+=heading('人口变化')+'<div class="stats">'+stat('people',id.startsWith('8')?'2020 年底':'2020 年七普',fmt(p.pop_census_2020/1e4,2),'万人')+stat('rank','2020–2023',p.growth!=null?fmt(p.growth*100,2):'—','%')+'</div>'
@@ -202,7 +203,7 @@ function action(command){
  if(!['switch','names','points','tool'].includes(key))S.fly=''
  if(['city','home','county','site','tile','tab'].includes(key))close()
  if(['city','county','site','tile'].includes(key)){
- if(S.era)reset()
+ if(S.era||S.color)reset()
  S.tab='map'
  $('#search').blur();$('#search').value=''
  }
@@ -220,12 +221,12 @@ function action(command){
  else if(key==='tool'){
  if(S.era||S.color){reset();national()}
  S.fly=S.fly===v?'':v
- if(v==='base'){Object.assign(S,{roads:false,rail:false,sites:'',activeSite:null})}
+ if(v==='base'){Object.assign(S,{roads:false,rail:false,sites:''})}
  if(v==='traffic'&&S.fly&&!S.rail&&!S.roads)S.rail=true
- if(['energy','wonders'].includes(v)){S.sites=S.fly;S.activeSite=null}
+ if(['energy','wonders'].includes(v)){S.sites=S.fly}
  }
  else if(key==='switch')S[v]=!S[v]
- else if(key==='points'){S.sites=S.sites===v?'':v;S.activeSite=null}
+ else if(key==='points'){S.sites=S.sites===v?'':v}
  else if(key==='names')S.names=v
  else if(key==='hide')showPanel(false)
  else if(key==='showpanel')showPanel()
@@ -261,9 +262,11 @@ async function start(){
  if(!d.cellIndex.has(k))d.cellIndex.set(k,[])
  d.cellIndex.get(k).push(i);return d.parents.get(k)
  })
+ for(const site of d.wonders.wonders)if(site.name==='云岗石窟')site.name=site.short='云冈石窟'
  d.sites=Object.entries({wonders:d.wonders.wonders,energy:d.resources.items,ports:d.infrastructure.ports,airports:d.infrastructure.airports}).flatMap(([group,a])=>a.map(o=>({...o,group}))).map((o,index)=>({...o,index}))
- map=atlas($('#map'),d,S,action,save)
+ map=atlas($('#map'),d,S,cmd=>{if(!modules.some(m=>m.mapClick?.(cmd)))action(cmd)},save)
  const api={map,d,S,tabs,action,refresh,panel,place,national,tools,close,showPanel,reset,stats,industries,heading,stat,rule,note,groups,provinceOf,cityRow,mobile,save}
+ modules.push(await economy(api))
  // extension registration
  govern=true
  const q=new URLSearchParams(location.hash.slice(1))
