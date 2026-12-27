@@ -244,3 +244,25 @@ body:has(dialog[open]){overflow:hidden}
 }
 @media(max-width:374px){#total{display:none}.heading h1{font-size:19px}#bar{gap:2px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation-duration:.01ms!important}}
+#selection{position:fixed;bottom:30px;left:calc(50% + var(--side) / 2);transform:translateX(-50%);z-index:4;display:flex;align-items:center;justify-content:space-between;gap:16px;min-width:min(350px,94%);padding:8px 15px;border-radius:15px;background:#18273b;color:white;box-shadow:0 8px 32px #07173940}
+#selection button{display:flex;align-items:center;gap:6px;height:37px;padding:0 6px;white-space:nowrap}
+#selection button:disabled{cursor:default}
+.selecting .tile-actions{display:none}
+.selecting .entry:after{content:"";position:absolute;top:8px;right:8px;border-radius:50%;width:18px;height:18px;background:#172c4440;border:2px solid white;box-shadow:0 1px 3px #11254233}
+.selecting .line .entry:after{top:calc(50% - 11px)}
+.selecting .line .entry{padding-right:31px}
+.selecting .picked .entry:after{content:"✓";color:white;background:var(--blue);text-align:center;line-height:18px;font-weight:600}
+.selecting .picked .visual{outline:3px solid var(--blue);outline-offset:-3px}
+.selecting{padding-bottom:66px}
+.picker-head,.picker-list button{display:flex;align-items:center;gap:8px;min-height:44px;text-align:left}
+.picker-head b,.picker-list span{flex:1;overflow-wrap:anywhere}
+.picker-list{max-height:35vh;overflow:auto;border-block:1px solid var(--line)}
+.picker-list button{width:100%;padding:0 9px}
+.picker-list button:hover{background:#eff5ff}
+@media(max-width:900px){#selection{bottom:calc(78px + env(safe-area-inset-bottom))}}
+@media(max-width:660px){
+  .controls{gap:3px}
+  #tools .controls>.ib{width:30px}
+  .tile .ib:before{content:"";position:absolute;inset:-5px}
+  #selection{gap:5px;padding:7px 10px}
+}

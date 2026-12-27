@@ -325,6 +325,9 @@ class Library:
             values.append(view)
         elif view == "favorite":
             conditions.append("favorite=1")
+        elif view == "folders":
+            conditions.extend(["kind='folder'", "parent=?"])
+            values.append(validate_folder(folder))
         elif view == "files":
             validate_folder(folder)
             if not q:
@@ -410,6 +413,19 @@ class Library:
                 src = os.path.join(TRASH, row["id"])
                 # Parents may themselves have been moved to the bin since.
                 self._ensure_parents(db, root, row["parent"])
+            elif action == "move":
+                target = validate_folder(name)
+                if row["kind"] == "folder":
+                    raise HTTPException(400, "请只选择文件")
+                if row["parent"] == target:
+                    return _item(row)
+                if target:
+                    folder = db.execute("SELECT inode FROM items WHERE path=? AND kind='folder' AND trash IS NULL",
+                                        (target,)).fetchone()
+                    with directory(root, target) as fd:
+                        if not folder or folder["inode"] != str(os.fstat(fd).st_ino):
+                            raise HTTPException(409, "目标文件夹已变更，请重新选择")
+                dst = os.path.join(target, row["name"])
             elif action == "rename":
                 dst = os.path.join(row["parent"], validate_name(name))
                 if src == dst:
@@ -450,7 +466,7 @@ class Library:
                 except FileNotFoundError:
                     pass
                 else:
-                    if action in ("upload", "restore"):
+                    if action in ("upload", "restore", "move"):
                         continue
                     raise HTTPException(409, "同名项目已存在")
                 # SQLite and the external disk cannot share a transaction.
@@ -466,7 +482,7 @@ class Library:
                         raise
                     db.execute("DELETE FROM moves WHERE id=?", (row["id"],))
                     db.commit()
-                    if action in ("upload", "restore"):
+                    if action in ("upload", "restore", "move"):
                         continue
                     raise
                 self._recover(db, root)
@@ -525,8 +541,8 @@ class Library:
 
     def _completed(self, db, root, row):
         item = db.execute("""SELECT * FROM items WHERE id=? AND trash IS NULL
-                             AND inode=? AND size=? AND mtime=?""",
-                          (row["id"], row["inode"], row["size"], row["completed_mtime"])).fetchone()
+                             AND inode=? AND size=? AND mtime=? AND parent=?""",
+                          (row["id"], row["inode"], row["size"], row["completed_mtime"], row["folder"])).fetchone()
         if item:
             # A Finder edit or removal may not yet be reflected in the index.
             # Never acknowledge a full upload based only on a stale receipt.
@@ -644,6 +660,7 @@ class UploadRequest(FolderRequest):
 
 class ItemChange(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
+    folder: str | None = Field(default=None, max_length=4096)
     favorite: bool | None = None
     name: str | None = Field(default=None, min_length=1, max_length=255)
 
@@ -653,7 +670,7 @@ router = APIRouter(prefix="/api")
 
 @router.get("/items")
 def items(request: Request,
-          view: Literal["media", "album", "photo", "video", "favorite", "files", "trash"] = "media",
+          view: Literal["media", "album", "photo", "video", "favorite", "files", "folders", "trash"] = "media",
           folder: str = Query("", max_length=4096), q: str = Query("", max_length=255),
           sort: Literal["newest", "oldest", "name", "size"] = "newest",
           offset: int = Query(0, ge=0, le=2**63 - 1), limit: int = Query(80, ge=1, le=500)):
@@ -684,8 +701,10 @@ def mkdir(request: Request, data: FolderRequest):
 
 @router.patch("/items/{id}")
 def update(request: Request, id: str, data: ItemChange):
-    if (data.favorite is None) == (data.name is None):
-        raise HTTPException(400, "请只更改名称或收藏状态其中一项")
+    if sum(field is not None for field in (data.favorite, data.name, data.folder)) != 1:
+        raise HTTPException(400, "每次仅支持更改名称、文件夹或收藏状态中的一项")
+    if data.folder is not None:
+        return request.app.state.library.relocate(id, "move", data.folder)
     if data.name is not None:
         return request.app.state.library.relocate(id, "rename", data.name)
     return request.app.state.library.favorite(id, data.favorite)

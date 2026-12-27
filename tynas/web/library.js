@@ -52,6 +52,7 @@ export function toolbar({view,folder,sort,layout,query}) {
     view==='albums' ? '<span class="notice">含照片或视频的文件夹自动显示为相册</span>' :
     `<h2>${query?'搜索结果':({media:'时间线',video:'全部视频',favorite:'我的收藏'})[view]}</h2>`
   return left + `<div class="controls">
+    ${!['trash','albums'].includes(view) ? action('select','check-square','选择文件',18) : ''}
     ${view==='files' ? action('mkdir','folder-plus','新建文件夹',19) : ''}
     ${view==='albums' ? action('newAlbum','plus','新建相册',18,true) :
     `<label class="sort" title="排序">${icon('arrow-down-up',17)}<span>${sorts[sort]}</span>${icon('chevron-down',14)}

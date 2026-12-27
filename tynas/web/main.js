@@ -1,5 +1,6 @@
 import {api, bytes, esc, icon, toast, url} from './ui.js'
 import {action, device, empty, feature, labels, last, listing, navigation, route, shortcuts, toolbar} from './library.js'
+import {pickFolder,selectItem,toggleSelection} from './organize.js'
 import {createTransfers} from './transfers.js'
 import {openViewer, closeViewer} from './viewer.js'
 
@@ -33,6 +34,7 @@ $('#album-side button').innerHTML = icon('plus',17)
 $('.secret button').innerHTML = icon('eye',18)
 
 function signout() {
+  toggleSelection(false)
   signedIn=false
   generation++
   controller?.abort()
@@ -153,6 +155,7 @@ new IntersectionObserver(([entry])=>{
 async function refresh(reset=false) {
   if(!signedIn) return
   clearTimeout(recheck)
+  toggleSelection(false)
   const id=++generation
   controller?.abort()
   controller=new AbortController()
@@ -212,6 +215,7 @@ search.onkeydown=e=>{
 $('#tools').onchange=e=>{state.sort=e.target.value;refresh(true)}
 document.addEventListener('keydown',e=>{
   if(!signedIn || $('dialog[open]') || e.target.tagName==='INPUT')return
+  if(e.key==='Escape')toggleSelection(false)
   if(e.key==='/' && !e.metaKey && !e.ctrlKey){e.preventDefault();doSearch()}
 })
 function doSearch() {
@@ -292,6 +296,7 @@ function settings(){
 function options(item) {
   dialog(item.name,`<p>/${esc(item.path)}</p>
     ${item.kind==='folder'?'':`<a class="text-btn" href="${url(item,'download')}" download>${icon('download',18)}下载原文件</a>`}
+    ${item.kind==='folder'?'':action('move','folder-input','移动到',18,true)}
     ${action('rename','pencil','重命名',18,true)}
     ${action('delete','trash-2','移至回收站',18,true,'red')}`,null,null,false,item)
 }
@@ -332,8 +337,11 @@ async function perform(command,item) {
     case 'next': position=(position+albums.length+(command==='next'?1:-1))%albums.length;return showFeature()
     case 'more': return more()
     case 'refresh':return refresh()
-    case 'dense': case 'grid': case 'list': state.layout=command;return draw()
+    case 'dense': case 'grid': case 'list': toggleSelection(false); state.layout=command;return draw()
+    case 'select': return toggleSelection()
+    case 'move': return pickFolder(dialog,item,refresh)
     case 'view': {
+      if(selectItem(item))return
       if(item.kind==='folder') {location.hash=route('files',item.path);return}
       const files=items.filter(i=>i.kind!=='folder')
       return openViewer({items:files,index:files.indexOf(item),onChange:update,onDelete:remove})

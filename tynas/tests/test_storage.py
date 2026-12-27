@@ -224,3 +224,25 @@ def test_move_during_scan_does_not_resurrect_item(client):
     assert not listing(client)
     deleted = listing(client, view="trash")[0]
     assert deleted["width"] == 7
+
+
+def test_move_between_albums_preserves_data_id_and_favorite(client):
+    lib = client.app.state.library
+    (lib.root / "夏日").mkdir()
+    (lib.root / "夏日/照片.jpg").write_bytes(b"original")
+    (lib.root / "照片.jpg").write_bytes(b"second")
+    lib.scan()
+    folders = listing(client, view="folders")
+    assert len(folders) == 1
+    photo = listing(client, view="album", folder="夏日")[0]
+    url = "/api/items/" + photo["id"]
+    assert client.patch(url, json={"favorite": True}).is_success
+    assert client.patch(url, json={"folder": "../"}).status_code == 400
+    result = client.patch(url, json={"folder": ""}).json()
+    assert result["favorite"] and result["name"] == "照片 (1).jpg"
+    assert (lib.root / "照片.jpg").read_bytes() == b"second"
+    assert (lib.root / "照片 (1).jpg").read_bytes() == b"original"
+    assert client.patch(url, json={"folder": "夏日"}).is_success
+    lib.scan()
+    assert listing(client, view="favorite")[0]["path"] == "夏日/照片 (1).jpg"
+    assert client.patch("/api/items/" + folders[0]["id"], json={"folder": "夏日"}).status_code == 400
