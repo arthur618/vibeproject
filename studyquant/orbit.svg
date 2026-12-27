@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-150 -115 300 230">
+ <defs>
+  <radialGradient id="a"><stop stop-color="#569fff" stop-opacity=".1"/><stop offset=".75" stop-color="#3177fc" stop-opacity=".48"/><stop offset="1" stop-color="#82e3ff" stop-opacity=".92"/></radialGradient>
+  <radialGradient id="b"><stop stop-color="#c49bff" stop-opacity=".25"/><stop offset=".8" stop-color="#a482fc" stop-opacity=".64"/><stop offset="1" stop-color="#dfc8ff"/></radialGradient>
+  <radialGradient id="c"><stop stop-color="white"/><stop offset="1" stop-color="#bbefff" stop-opacity="0"/></radialGradient>
+  <path id="l" d="M0 0C-46-42-56-104 0-109C56-104 46-42 0 0Z" fill="url(#a)"/>
+ </defs>
+ <g transform="rotate(52)">
+  <g fill="none" stroke="#68c6ff" opacity=".5"><ellipse rx="131" ry="34"/><ellipse rx="143" ry="49" stroke-dasharray="2,5"/></g>
+  <use href="#l"/><use href="#l" transform="rotate(180)"/>
+  <ellipse rx="68" ry="24" fill="url(#b)"/><circle r="18" fill="url(#c)"/>
+  <g fill="white"><circle r="3"/><circle cx="131" r="2"/><circle cx="-131" r="2"/></g>
+ </g>
+</svg>

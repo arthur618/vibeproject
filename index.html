@@ -129,6 +129,15 @@
     }
     .card.card-chinaciv p { max-width: 66%; color: #f8f0d5; }
     .card-chinaciv .pill { background: #0c302bd9; }
+    .card-studyquant {
+      grid-column: 1 / -1;
+      --accent: #8ce6ff;
+      --glow: rgba(94, 142, 255, .21);
+      background: url("./studyquant/orbit.svg") right 5% center / 31% 94% no-repeat,
+        radial-gradient(ellipse at 84% 40%, #1c3966, transparent 54%), #091426;
+    }
+    .card.card-studyquant p { max-width: 64%; color: #d8e5ff; }
+    .card.card-studyquant h2 { max-width: 70%; }
     .card-studyllm {
       grid-column: 1 / -1;
       --accent: #84bbff;
@@ -331,6 +340,18 @@
           <p>用 40 节课和 6 个交互实验理解 Transformer、KV Cache 与 MLA，亲手训练一个能续写中文的小模型。</p>
         </div>
         <span class="cta">开始学习 →</span>
+      </a>
+
+      <a class="card card-studyquant" href="./studyquant/">
+        <div>
+          <div class="top">
+            <span class="pill">11 · STUDYQUANT</span>
+            <span class="pill">量子物理</span>
+          </div>
+          <h2>Quantum Lab · 从大学物理到量子世界</h2>
+          <p>从单摆到光晶格钟，用 13 个交互实验观察波包散射与自旋测量，亲手用氢光谱数据反推里德伯常数。</p>
+        </div>
+        <span class="cta">进入量子课堂 →</span>
       </a>
     </section>
 
