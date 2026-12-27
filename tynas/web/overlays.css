@@ -125,6 +125,7 @@ dialog.tn-queue {
 .tn-queue [data-state="paused"] progress { --tray-blue: #a0aabc }
 .tn-queue footer { padding-block: 0 20px }
 .tn-queue ul:not([hidden]) + footer { padding-top: 14px; border-top: 1px solid #edf0f5 }
+.tn-queue footer:has(p[hidden]) .tn-batch button { margin-top: -5px }
 .tn-queue footer p { margin: 0; line-height: 1.6 }
 .tn-batch { display: flex; flex-wrap: wrap; align-items: center; gap: 0 18px }
 .tn-batch button { font-size: 13px; font-weight: 550; color: var(--tray-blue); min-height: 36px; margin-block: 8px -6px }

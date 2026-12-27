@@ -184,6 +184,7 @@ export function createTransfers({onChange, onProgress}) {
       onProgress(outstanding)
     }
     summary.hidden = list.hidden = !count
+    find('footer p').hidden = count > 0 && done === count
     const subtitle = failed ? ` · ${failed} 个失败` : paused ? ` · ${paused} 个暂停` : ''
     const text = done === count ? `已上传 ${done} 个文件` : `已完成 ${done} / ${count}` + subtitle
     const title = find('.tn-summary strong')

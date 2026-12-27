@@ -8,6 +8,7 @@ import errno
 import fcntl
 import hashlib
 import json
+import logging
 import math
 import os
 from pathlib import Path
@@ -15,6 +16,7 @@ import shutil
 import subprocess
 import tempfile
 from threading import BoundedSemaphore, Lock
+from time import monotonic, time
 from typing import BinaryIO, Iterator
 
 from fastapi import HTTPException
@@ -43,6 +45,10 @@ _VIDEO_FORMATS = "mov,mp4,m4a,3gp,3g2,mj2,matroska,webm,avi,mpeg,mpegts,asf,ogg,
 _PREVIEW_SIZE = 2048
 _THUMB_SIZE = 512
 _PLAYBACK_SIZE = 1280
+_CACHE_LIMIT = 8 * 1024 ** 3
+_CACHE_PRUNE_INTERVAL = 60
+_CACHE_LAST_PRUNE: dict[Path, float] = {}
+_CACHE_MAINTENANCE = Lock()
 _PREVIEW_SLOTS = BoundedSemaphore(2)
 _PLAYBACK_SLOTS = BoundedSemaphore(1)
 _RENDER_LOCKS = {
@@ -51,6 +57,7 @@ _RENDER_LOCKS = {
     for digit in "0123456789abcdef"
 }
 _IMAGE_ERRORS = (OSError, ValueError, SyntaxError, Image.DecompressionBombError)
+_LOG = logging.getLogger(__name__)
 
 
 def _date(value: object) -> float | None:
@@ -231,7 +238,11 @@ def _compatible(file: BinaryIO, output: Path) -> None:
     info = _video_info(file)
     video = _video_stream(info)
     audio = next((stream for stream in info.get("streams", []) if stream.get("codec_type") == "audio"), {})
-    copy_video = video.get("codec_name") == "h264" and video.get("pix_fmt") in {"yuv420p", "yuvj420p"}
+    copy_video = (
+        video.get("codec_name") == "h264"
+        and video.get("pix_fmt") in {"yuv420p", "yuvj420p"}
+        and os.fstat(file.fileno()).st_size <= _CACHE_LIMIT
+    )
     copy_audio = not audio or audio.get("codec_name") == "aac"
     video_options = ("-c:v", "copy") if copy_video else (
         "-vf", _scale(_PLAYBACK_SIZE, even=True), "-c:v", "libx264", "-preset", "veryfast",
@@ -251,7 +262,7 @@ def _sips(file: BinaryIO, output: Path, suffix: str, size: int) -> None:
     sips = shutil.which("sips")
     if sips is None:
         raise HTTPException(503, "服务器未安装 HEIC 解码器，暂时无法预览此照片")
-    with tempfile.NamedTemporaryFile(dir=output.parent, suffix=suffix) as original:
+    with tempfile.NamedTemporaryFile(dir=output.parent, prefix=".render-", suffix=suffix) as original:
         file.seek(0)
         shutil.copyfileobj(file, original)
         original.flush()
@@ -296,20 +307,67 @@ def _cache_lock(cache: Path, variant: str, key: str) -> Iterator[None]:
         yield
 
 
-def render_cached(state: Path, file: BinaryIO, item: dict, variant: str) -> Path:
+def _prune_cache(cache: Path, keep: Path, *, force: bool = False) -> None:
+    with _CACHE_MAINTENANCE:
+        now = monotonic()
+        last = _CACHE_LAST_PRUNE.get(cache, -math.inf)
+        if not force and now - last < _CACHE_PRUNE_INTERVAL:
+            return
+        _CACHE_LAST_PRUNE[cache] = now
+
+        try:
+            with (cache / ".prune").open("ab") as lock:
+                fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
+                _evict_old_entries(cache, keep)
+        except OSError:
+            _LOG.warning("Unable to prune the media cache", exc_info=True)
+
+
+def _evict_old_entries(cache: Path, keep: Path) -> None:
+    candidates = []
+    total = 0
+    stale = time() - 86400
+    for entry in cache.glob("*/*"):
+        try:
+            stat = entry.stat()
+        except FileNotFoundError:
+            continue
+        if entry.name.startswith(".render-"):
+            if stat.st_mtime < stale:
+                entry.unlink(missing_ok=True)
+        elif entry.suffix in {".jpg", ".mp4"}:
+            total += stat.st_size
+            if entry != keep:
+                candidates.append((stat.st_mtime_ns, stat.st_size, entry))
+
+    if total <= _CACHE_LIMIT:
+        return
+    for _, size, entry in sorted(candidates):
+        entry.unlink(missing_ok=True)
+        total -= size
+        if total <= _CACHE_LIMIT:
+            break
+
+
+def render_cached(state: Path, file: BinaryIO, item: dict, variant: str) -> BinaryIO:
+    """Return an open representation, which survives eviction while streaming."""
     version = _version(file)
     suffix = Path(item["name"]).suffix.lower()
     key = hashlib.sha256(repr((version, item["kind"], suffix, variant)).encode()).hexdigest()
     cache = state / "media-v1"
     destination = cache / key[:2] / (key[2:] + (".mp4" if variant == "compatible" else ".jpg"))
-    if destination.is_file():
-        return destination
+    try:
+        return destination.open("rb")
+    except FileNotFoundError:
+        pass
 
     try:
         destination.parent.mkdir(parents=True, exist_ok=True)
         with _cache_lock(cache, variant, key):
-            if destination.is_file():
-                return destination
+            try:
+                return destination.open("rb")
+            except FileNotFoundError:
+                pass
             slots = _PLAYBACK_SLOTS if variant == "compatible" else _PREVIEW_SLOTS
             with slots, tempfile.NamedTemporaryFile(
                 dir=destination.parent, prefix=".render-", suffix=destination.suffix, delete=False,
@@ -322,11 +380,21 @@ def render_cached(state: Path, file: BinaryIO, item: dict, variant: str) -> Path
                         _poster(file, output, item)
                     else:
                         _photo(file, output, item, _THUMB_SIZE if variant == "thumb" else _PREVIEW_SIZE)
-                    if not output.stat().st_size:
+                    size = output.stat().st_size
+                    if not size:
                         raise HTTPException(422, "无法生成预览")
+                    if size > _CACHE_LIMIT:
+                        raise HTTPException(413, "兼容版本超出缓存容量，请下载原文件播放")
                     if _version(file) != version:
                         raise HTTPException(409, "文件已修改，请刷新后重试")
-                    output.replace(destination)
+                    cached = output.open("rb")
+                    try:
+                        output.replace(destination)
+                        _prune_cache(cache, destination, force=variant == "compatible")
+                        return cached
+                    except BaseException:
+                        cached.close()
+                        raise
                 finally:
                     output.unlink(missing_ok=True)
     except OSError as exc:
@@ -337,4 +405,3 @@ def render_cached(state: Path, file: BinaryIO, item: dict, variant: str) -> Path
         raise HTTPException(422, "无法生成预览，请下载原文件查看") from exc
     except (_IMAGE_ERRORS + (subprocess.SubprocessError,)) as exc:
         raise HTTPException(422, "无法生成预览，请下载原文件查看") from exc
-    return destination

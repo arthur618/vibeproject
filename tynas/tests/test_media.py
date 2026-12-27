@@ -73,7 +73,7 @@ def test_byte_ranges(clip, header, status, range_value, body):
 
 
 def test_unicode_name_head_and_revalidation(clip):
-    response = clip.head("/api/items/clip/raw")
+    response = clip.head("/api/items/clip/raw", headers={"Range": "bytes=0-1"})
     assert response.status_code == 200
     assert response.content == b""
     assert response.headers["content-length"] == "10"
@@ -182,6 +182,28 @@ def test_concurrent_thumbnail_requests_share_cache(app, tmp_path, monkeypatch):
     assert response.status_code == 200
     assert response.content != results[0].content
     assert len(calls) == 2
+
+
+def test_cache_eviction_preserves_active_response(tmp_path, monkeypatch):
+    monkeypatch.setattr(media_render, "_CACHE_LIMIT", 48)
+    monkeypatch.setattr(media_render, "_CACHE_PRUNE_INTERVAL", 0)
+
+    def render_marker(file, output, item, size):
+        output.write_bytes(file.read())
+
+    monkeypatch.setattr(media_render, "_photo", render_marker)
+    first = tmp_path / "first.jpg"
+    second = tmp_path / "second.jpg"
+    first.write_bytes(b"A" * 32)
+    second.write_bytes(b"B" * 32)
+    state = tmp_path / "state"
+
+    with first.open("rb") as a, second.open("rb") as b:
+        with media_render.render_cached(state, a, {"kind": "photo", "name": first.name}, "thumb") as active:
+            with media_render.render_cached(state, b, {"kind": "photo", "name": second.name}, "thumb") as new:
+                assert [path.read_bytes() for path in state.rglob("*.jpg")] == [b"B" * 32]
+                assert active.read() == b"A" * 32
+                assert new.read() == b"B" * 32
 
 
 def test_heic_thumbnail(app, tmp_path):

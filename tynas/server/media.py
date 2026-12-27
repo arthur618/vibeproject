@@ -140,7 +140,7 @@ def _serve(request: Request, file: BinaryIO, name: str, mime: str, attachment: b
         headers["Content-Disposition"] = _content_disposition(name, attachment)
         start, end = 0, size - 1
         status = 200
-        range_header = request.headers.get("range")
+        range_header = request.headers.get("range") if request.method == "GET" else None
         if_range = request.headers.get("if-range")
         if range_header and (if_range is None or if_range in (etag, modified)):
             try:
@@ -205,8 +205,7 @@ def _derived(request: Request, id: str, variant: str) -> Response:
         }[variant]
         if kind not in allowed:
             raise HTTPException(415, "此文件类型不支持所请求的预览")
-        path = render_cached(library.state, source, item, variant)
+        cached = render_cached(library.state, source, item, variant)
 
-    name = Path(item["name"]).stem + path.suffix
-    mime = "video/mp4" if variant == "compatible" else "image/jpeg"
-    return _serve(request, path.open("rb"), name, mime)
+    suffix, mime = (".mp4", "video/mp4") if variant == "compatible" else (".jpg", "image/jpeg")
+    return _serve(request, cached, Path(item["name"]).stem + suffix, mime)
