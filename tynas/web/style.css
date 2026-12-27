@@ -73,7 +73,7 @@ main{margin-left:var(--side);padding:0 var(--pad) 40px;max-width:2200px}
 .search{display:flex;align-items:center;gap:9px;width:clamp(210px,23vw,345px);border:1px solid transparent;padding:0 12px 0 14px;height:39px;border-radius:11px;background:#f4f6f9;color:#8b96aa}
 .search input{width:100%;outline:none;color:var(--ink)}
 .search:focus-within{border-color:#80aef9;background:#fff;box-shadow:0 0 0 3px #2d75ef15}
-kbd{font:13px/19px inherit;display:block;min-width:19px;text-align:center;border-radius:5px;border:1px solid #dce1e9;color:#8792a3}
+kbd{font:13px/19px system-ui;display:block;min-width:19px;text-align:center;border-radius:5px;border:1px solid #dce1e9;color:#8792a3}
 #queue{position:relative}
 #queue.pending:after{content:"";width:7px;height:7px;border-radius:50%;background:var(--blue);position:absolute;top:3px;right:3px;border:2px solid white}
 #upload{min-width:94px}
@@ -265,4 +265,8 @@ body:has(dialog[open]){overflow:hidden}
   #tools .controls>.ib{width:30px}
   .tile .ib:before{content:"";position:absolute;inset:-5px}
   #selection{gap:5px;padding:7px 10px}
+}
+@media(hover:none) and (min-width:901px){
+  .tile .tile-actions{opacity:1}
+  .tile .tile-actions [data-do=heart]{display:none}
 }

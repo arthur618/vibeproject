@@ -19,7 +19,7 @@ const run = fn => Promise.resolve().then(fn).catch(err => {
 const transfers = createTransfers({
   onChange() {
     clearTimeout(refreshTimer)
-    refreshTimer = setTimeout(() => refresh(),300)
+    refreshTimer = setTimeout(refreshWhenIdle,300)
   },
   onProgress(count) {
     progress = count
@@ -56,6 +56,9 @@ function signout() {
 }
 
 window.addEventListener('signedout',signout)
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/sw.js').catch(()=>{/* Browsing still works if disabled. */})
+}
 $('#signin').onsubmit=async event=>{
   event.preventDefault()
   const submit = $('#signin .primary')
@@ -90,6 +93,7 @@ function navigate() {
   clearTimeout(queryTimer)
   search.placeholder = state.view==='albums'?'搜索相册':state.view==='media'?'搜索照片和视频':'搜索'+labels[state.view][0]
   $('#bar').classList.remove('searching')
+  $('#mobile-search').innerHTML=icon('search',19)
   $('#mainnav').innerHTML=navigation(['media','video','favorite','files','trash'],state.view)
   $('#bottom').innerHTML=navigation(['media','video','albums','favorite','files'],state.view)
   const title = state.view==='album' ? last(state.folder) : labels[state.view][0]
@@ -152,9 +156,22 @@ new IntersectionObserver(([entry])=>{
   if(entry.isIntersecting) run(more)
 },{rootMargin:'300px'}).observe($('#more'))
 
+// A long index pass or a concurrent upload should never clear the user's
+// selection, move them to the first page, or replace content under a dialog.
+function refreshWhenIdle() {
+  if(!signedIn) return
+  clearTimeout(recheck)
+  if (document.hidden || busy || window.scrollY>350 || $('#content.selecting') || $('dialog[open]')) {
+    recheck=setTimeout(refreshWhenIdle,1000)
+    return
+  }
+  refresh()
+}
+
 async function refresh(reset=false) {
   if(!signedIn) return
   clearTimeout(recheck)
+  clearTimeout(refreshTimer)
   toggleSelection(false)
   const id=++generation
   controller?.abort()
@@ -186,7 +203,7 @@ async function refresh(reset=false) {
     showFeature()
     draw()
     if(!firstPageOnly && items.length<pageTotal) window.scrollTo(0,0)
-    if(s.scanning) recheck=setTimeout(()=>refresh(),2500)
+    if(s.scanning) recheck=setTimeout(refreshWhenIdle,5000)
   } catch(e) {
     if(id!==generation || e.status===401) return
     stats=null
@@ -210,7 +227,7 @@ search.oninput=()=>{
 }
 search.onkeydown=e=>{
   if(e.key==='Enter') {clearTimeout(queryTimer);setQuery();search.blur()}
-  if(e.key==='Escape') {search.value='';setQuery();$('#bar').classList.remove('searching')}
+  if(e.key==='Escape') {search.value='';setQuery();$('#bar').classList.remove('searching');$('#mobile-search').innerHTML=icon('search',19)}
 }
 $('#tools').onchange=e=>{state.sort=e.target.value;refresh(true)}
 document.addEventListener('keydown',e=>{
@@ -220,6 +237,7 @@ document.addEventListener('keydown',e=>{
 })
 function doSearch() {
   $('#bar').classList.add('searching')
+  $('#mobile-search').innerHTML=icon('x',20)
   search.focus()
 }
 function update(updated) {
@@ -300,7 +318,7 @@ function options(item) {
     ${action('rename','pencil','重命名',18,true)}
     ${action('delete','trash-2','移至回收站',18,true,'red')}`,null,null,false,item)
 }
-modal.addEventListener('click',e=>{if(e.target===modal) modal.close()})
+modal.addEventListener('click',e=>{if(e.target===modal && !modal.oncancel) modal.close()})
 
 async function perform(command,item) {
   switch(command) {
@@ -314,6 +332,7 @@ async function perform(command,item) {
     case 'search':
       if(!$('#bar').classList.contains('searching')) return doSearch()
       $('#bar').classList.remove('searching')
+      $('#mobile-search').innerHTML=icon('search',19)
       search.value='';return setQuery()
     case 'clear': search.value='';return setQuery()
     case 'queue': return transfers.open(destination())

@@ -94,6 +94,13 @@ def check(browser, base, password, volume, temp):
     q('[data-do="logout"]').click()
     expect(q("#login")).to_be_visible()
     assert page.request.get(base + "/api/stats").status == 401
+    page.evaluate("navigator.serviceWorker.ready.then(() => true)")
+    cached = page.evaluate("caches.open('tynas-offline-v1').then(c=>c.keys()).then(rs=>rs.map(r=>new URL(r.url).pathname))")
+    assert sorted(cached) == ["/logo.svg", "/offline.html"]
+    page.context.set_offline(True)
+    page.reload()
+    expect(q("h2")).to_have_text("暂时无法连接家庭存储")
+    page.context.set_offline(False)
     page.close()
     for width in (320, 390, 820):
         page = browser.new_page(viewport={"width": width, "height": 820}, is_mobile=True, has_touch=True)

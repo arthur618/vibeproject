@@ -57,7 +57,7 @@ class Gate:
                 if request.headers.get("x-tynas") != "1" or request.headers.get("sec-fetch-site") == "cross-site":
                     return await reject(403, "请求来源无效")
                 length = request.headers.get("content-length", "")
-                if not length and request.method == "DELETE":
+                if not length and (request.method == "DELETE" or path.endswith(("/logout", "/scan", "/restore", "/finish"))):
                     length = "0"
                 if not length.isdecimal() or len(length) > 10:
                     return await reject(411, "请提供内容长度")
