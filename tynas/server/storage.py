@@ -1,6 +1,7 @@
 """Local SSD index and volume-backed library operations for one NAS process."""
 
 import errno
+import hashlib
 import logging
 import os
 import sqlite3
@@ -554,12 +555,13 @@ class Library:
 
     @staticmethod
     @contextmanager
-    def _partial(root, row):
+    def _partial(root, row, *, reading=False):
         with directory(root, STAGING) as fd:
             regular_file(fd, row["id"], int(row["inode"]))
-            raw = os.open(row["id"], os.O_WRONLY | os.O_APPEND | os.O_NOFOLLOW | os.O_NONBLOCK,
+            flags = os.O_RDONLY if reading else os.O_WRONLY | os.O_APPEND
+            raw = os.open(row["id"], flags | os.O_NOFOLLOW | os.O_NONBLOCK,
                           dir_fd=fd)
-            with os.fdopen(raw, "ab") as file:
+            with os.fdopen(raw, "rb" if reading else "ab") as file:
                 info = os.fstat(raw)
                 if (str(info.st_ino) != row["inode"] or info.st_nlink != 1
                         or info.st_dev != os.fstat(root).st_dev or not stat.S_ISREG(info.st_mode)):
@@ -594,6 +596,33 @@ class Library:
                 db.execute("INSERT INTO uploads VALUES (?,?,?,?,?,?,?,NULL)",
                            (upload_id, data.key, data.folder, data.name, data.size, data.modified, inode))
             return {"id": upload_id, "offset": 0}
+
+    def resume_digests(self, upload_id, start, end):
+        """Read at most 64 MiB in 4 MiB blocks without taking the writer lock."""
+        if end <= start or end - start > 64 * 1024 * 1024:
+            raise HTTPException(400, "校验区间无效")
+
+        def digests(file):
+            hashes = []
+            file.seek(start)
+            while file.tell() < end:
+                count = min(4 * 1024 * 1024, end - file.tell())
+                part = file.read(count)
+                if len(part) != count:
+                    raise HTTPException(409, "上传进度已变化")
+                hashes.append(hashlib.sha256(part).hexdigest())
+            return hashes
+
+        with self._volume() as root, self._db() as db:
+            row = self._upload(db, upload_id)
+            if row["completed_mtime"] is None:
+                with self._partial(root, row, reading=True) as (file, _):
+                    return digests(file)
+            item = self._completed(db, root, row)
+            if not item:
+                raise HTTPException(409, "原文件已变化")
+            with self._open(root, item) as file:
+                return digests(file)
 
     def append(self, upload_id, offset, chunk):
         with self._write() as (db, root):
@@ -723,6 +752,12 @@ def restore(request: Request, id: str):
 @router.post("/uploads")
 def begin(request: Request, data: UploadRequest):
     return request.app.state.library.begin_upload(data)
+
+
+@router.get("/uploads/{id}/digests")
+def digests(request: Request, id: str, start: int = Query(ge=0, le=2**63-1),
+            end: int = Query(gt=0, le=2**63-1)):
+    return request.app.state.library.resume_digests(id, start, end)
 
 
 @router.put("/uploads/{id}")

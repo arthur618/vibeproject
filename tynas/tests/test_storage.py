@@ -1,6 +1,7 @@
 """Exercise the real SQLite index, POSIX moves and disk-backed upload protocol."""
 
 import os
+import hashlib
 from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import patch
 
@@ -142,8 +143,12 @@ def test_upload_resume_after_restart_and_lost_completion(client):
     lib.scan()
     assert len(listing(client, view="files")) == 1
     assert client.post("/api/uploads", json=UPLOAD).json() == {**task, "offset": 3}
+    assert client.get(url + "/digests?start=0&end=3").json() == [hashlib.sha256(b"abc").hexdigest()]
+    assert client.get(url + "/digests?start=0&end=4").status_code == 409
+    assert client.get(url + "/digests?start=0&end=67108865").status_code == 400
     assert client.put(url + "?offset=3", content=b"def", headers=BINARY).json() == {"offset": 6}
     result = client.post(url + "/finish").json()
+    assert client.get(url + "/digests?start=0&end=6").json() == [hashlib.sha256(b"abcdef").hexdigest()]
     assert result["name"] == "report (1).bin" and result["modified"] == 1700000000
     assert (lib.root / "report.bin").read_bytes() == b"original"
     assert client.post("/api/uploads", json=UPLOAD).json() == {**task, "offset": 6}

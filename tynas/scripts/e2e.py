@@ -51,6 +51,17 @@ def check(browser, base, password, volume, temp):
     q('[data-queue="close"]').click()
     expect(q(".line")).to_have_count(1)
     assert (volume / "收件箱" / file.name).read_bytes() == contents
+    # Re-select after reload. The server must verify the previously uploaded
+    # bytes before accepting a completed receipt without sending chunks.
+    page.reload()
+    with page.expect_response(lambda r: "/digests?" in r.url) as verified:
+        with page.expect_file_chooser() as chooser:
+            q("#upload").click()
+        chooser.value.set_files(str(file))
+    assert verified.value.status == 200
+    expect(q(".tn-summary strong")).to_have_text("已上传 1 个文件", timeout=20000)
+    q('[data-queue="close"]').click()
+    expect(q(".line")).to_have_count(1)
     q('[data-do="options"]').click()
     q('[data-do="rename"]').click()
     q("#modal input").fill("素材.bin")

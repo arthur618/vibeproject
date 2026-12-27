@@ -20,6 +20,26 @@ async function resumeKey(file, folder) {
   }).join('-')
 }
 
+// A sample only locates a candidate. Compare every already-stored block
+// before joining a new File handle to an interrupted or completed transfer.
+async function verifyPrefix(file, session, signal, progress) {
+  if (!crypto.subtle) throw Object.assign(new Error('请使用 HTTPS 核验续传文件'), {status:400})
+  for (let start=0; start<session.offset; start+=16*CHUNK) {
+    const end=Math.min(start+16*CHUNK,session.offset)
+    const path='/api/uploads/'+encodeURIComponent(session.id)+'/digests?start='+start+'&end='+end
+    const hashes=await api(path,{signal})
+    for(let pos=start;pos<end;pos+=CHUNK){
+      if(signal.aborted) throw new DOMException('已暂停','AbortError')
+      const part=await file.slice(pos,Math.min(end,pos+CHUNK)).arrayBuffer()
+      const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',part))
+      const hex=Array.from(digest,n=>n.toString(16).padStart(2,'0')).join('')
+      if(hashes[(pos-start)/CHUNK]!==hex) return hex
+      progress(pos+part.byteLength)
+    }
+  }
+  return null
+}
+
 // XHR exposes upload progress within a chunk. The offset returned by the
 // server is authoritative. After a dropped connection, negotiate it again.
 function putChunk(id, start, blob, signal, progress) {
@@ -151,7 +171,7 @@ export function createTransfers({onChange, onProgress}) {
   function drawRow(job) {
     const {state, row, status, controls, meter, size, sent} = job
     const percent = Math.min(99, Math.floor(100 * sent / (size || 1)))
-    const labels = {waiting:'等待中', sending:percent + '%', paused:'已暂停', done:'已上传',
+    const labels = {verifying:'核验原文件 '+percent+'%', waiting:'等待中', sending:percent + '%', paused:'已暂停', done:'已上传',
       saving:'正在保存', error:job.error, retrying:'上传中断，即将重试'}
     const location = job.folder === currentFolder ? '' : ' · /' + job.folder
     status.textContent = labels[state] + ' · ' + bytes(size) + location
@@ -211,7 +231,22 @@ export function createTransfers({onChange, onProgress}) {
     // Re-selecting a pending file should never create two writers to the
     // same upload. A fresh File handle can also recover a read error.
     const previous = byKey.get(job.key)
-    if (previous && previous !== job) {
+    if (previous && previous !== job && previous.state!=='done') {
+      // Two selections with matching metadata and samples can still differ.
+      // Keep both originals when that happens, even in a single batch.
+      const existing=previous.file
+      for (let pos=0; pos<file.size; pos+=CHUNK) {
+        if (signal.aborted) return
+        const [a,b]=await Promise.all([file,existing].map(f=>f.slice(pos,pos+CHUNK).arrayBuffer()))
+        const left=new Uint8Array(a), right=new Uint8Array(b)
+        for(let i=0;i<left.length;i++) {
+          if(left[i]!==right[i]) {
+            job.key+='-'+(pos+i)+'-'+left[i]
+            return transfer(job,signal)
+          }
+        }
+      }
+      if(signal.aborted)return
       if (['error','paused'].includes(previous.state)) {
         previous.file = file
         previous.attempt = 0
@@ -223,11 +258,21 @@ export function createTransfers({onChange, onProgress}) {
     }
     byKey.set(job.key, job)
     const body = {folder, name:file.name, size:file.size, modified:Math.floor(file.lastModified / 1000), key:job.key}
-    const session = await api('/api/uploads', {method:'POST', body, signal})
-    if (signal.aborted) return
+    let session
+    for(let attempt=0;attempt<4;attempt++){
+      session = await api('/api/uploads', {method:'POST', body, signal})
+      if (signal.aborted) return
+      if (!Number.isSafeInteger(session.offset) || session.offset < 0 || session.offset > file.size) throw new Error('服务器返回的进度无效')
+      if (!session.offset || (job.id===session.id && job.confirmed===session.offset && job.handle===file)) break
+      const mismatch=await verifyPrefix(file,session,signal,n=>update(job,'verifying',n))
+      if(signal.aborted) return
+      if (!mismatch) break
+      if (attempt===3) throw Object.assign(new Error('文件内容不同，请更名后重试'), {status:400})
+      body.key=job.key+'-'+mismatch
+    }
     job.id = session.id
-    let offset = session.offset
-    if (!Number.isSafeInteger(offset) || offset < 0 || offset > file.size) throw new Error('服务器返回的进度无效')
+    job.handle = file
+    let offset = job.confirmed = session.offset
     update(job, 'sending', offset)
     while (offset < file.size) {
       const part = file.slice(offset, offset + CHUNK)
@@ -235,13 +280,13 @@ export function createTransfers({onChange, onProgress}) {
       if (signal.aborted) return
       if (next !== offset + part.size) throw new Error('未确认上传进度')
       job.attempt = 0
-      offset = next
+      offset = job.confirmed = next
       update(job, 'sending', offset)
     }
     update(job, 'saving')
     const item = await api('/api/uploads/' + encodeURIComponent(job.id) + '/finish', {method:'POST', signal})
     if (signal.aborted) return
-    job.file = null
+    job.handle = job.file = null
     const title = job.row.querySelector('b')
     title.textContent = item.name
     title.title = '/' + item.path
@@ -306,7 +351,7 @@ export function createTransfers({onChange, onProgress}) {
         remove(job)
         if (job.id) api('/api/uploads/' + encodeURIComponent(job.id), {method:'DELETE'}).catch(() => {})
       } else if (command === 'clear' && job.state === 'done') remove(job)
-      else if ((command === 'pause' || command === 'stop') && ['waiting','sending','retrying'].includes(job.state)) {
+      else if ((command === 'pause' || command === 'stop') && ['waiting','sending','verifying','retrying'].includes(job.state)) {
         clearTimeout(job.timer)
         job.controller?.abort()
         update(job, 'paused')
