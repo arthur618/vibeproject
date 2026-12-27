@@ -1,4 +1,8 @@
 const paths={
+pause:'M7 5h3v14H7zM14 5h3v14h-3z',repeat:'M4 5v6h6M4 11a8 8 0 1 1 2 7',
+sound:'M3 9h4l5-5v16l-5-5H3zM16 9q3 3 0 6M19 6q6 6 0 12',
+muted:'M3 9h4l5-5v16l-5-5H3zM16 9l6 6m0-6-6 6',
+expand:'M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6',
 search:'M20 20l-5-5 M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0',
 sun:'M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5M16.5 12a4.5 4.5 0 1 1-9 0 4.5 4.5 0 1 1 9 0',
 moon:'M20 15A9 9 0 0 1 9 3a9 9 0 1 0 11 12',
@@ -68,7 +72,7 @@ function home(){
  <p>从波与振动出发，推导量子力学的基本规律。<br>模拟双缝干涉、量子隧穿与自旋测量，读懂前沿实验。</p>
  <div class="actions"><a class="primary" href="#lesson/${Math.max(next,0)}">${next<0?'重新学习':db.last==null?'开始学习':'继续学习'}${I('arrow',19)}</a><a class="secondary" href="#labs">${I('lab',20)}交互实验</a></div>
  <div class="fig"><a href="#labs/12" title="角向波函数示意，点的密度不代表测量概率">原子轨道</a><span id="fig"></span><button aria-label="上一张" onclick="figure=(figure+2)%3;draw()">${I('go',16)}</button><button aria-label="下一张" onclick="figure=(figure+1)%3;draw()">${I('go',16)}</button></div>
- </div></section><section class="wrap path"><div class="heading"><h2>课程大纲</h2><span>5 个阶段 <em>·</em> ${all.length} 节课程</span>${progress()}</div><div id="course"></div><div class="quicklinks"><a class="ref guideLink" href="#guide">${I("clock")} 3 小时导学路线 ${I("arrow")}</a><a class="ref" href="#formulas">${I("book")} 公式手册</a></div></section>`
+ </div></section><section class="wrap path"><div class="heading"><h2>课程大纲</h2><span>5 个阶段 <em>·</em> ${all.length} 节课程</span><a href="#films" class="films-entry">${I('play',16)}动画目录</a>${progress()}</div><div id="course"></div><div class="quicklinks"><a class="ref guideLink" href="#guide">${I("clock")} 3 小时导学路线 ${I("arrow")}</a><a class="ref" href="#formulas">${I("book")} 公式手册</a></div></section>`
  curriculum();draw()
 }
 function heading(t,sub){return `<h2>${t}</h2><p class="sub">${sub}</p>`}
@@ -105,13 +109,14 @@ function formulas(g){
 function lesson(i){
  let l=all[i];db.last=i;persistProgress();stage=groups.findIndex(g=>g.includes(l))
  main.innerHTML=`<div class="wrap reader"><div class="crumb"><a href="#path">${I('left')} ${names[stage]}</a> / 第 ${pad(i+1)} 课<button onclick="marks[${i}]=!marks[${i}];this.innerHTML=bookmark(${i});persistProgress()">${bookmark(i)}</button></div>
- <div class="readGrid"><article>${heading(esc(l.title),esc(l.desc))}${formula(i)}${l.sections.map((s,j)=>`<section id="s${j}"><h3>${esc(s.title)}</h3><p>${esc(s.body)}</p>${s.code?code(s):''}</section>`).join('')}
+ <div class="readGrid"><article>${heading(esc(l.title),esc(l.desc))}${Motion.card(i)}${formula(i)}${l.sections.map((s,j)=>`<section id="s${j}"><h3>${esc(s.title)}</h3><p>${esc(s.body)}</p>${s.code?code(s):''}</section>`).join('')}
  <div class="actions support"><a class="ref" href="${labLink(i)}">${I("lab")} 交互实验</a><a class="ref" href="${caseLink(i)}">${I("book")} 相关案例</a></div><section id="exercise"><h3>动手练习</h3><p>${esc(l.exercise)}</p><details><summary>查看提示</summary><p>${esc(l.hint)}</p></details><details><summary>参考解答</summary><p>${esc(l.solution)}</p></details></section>
  <section id="quiz"><h3>课后自测</h3><p>${esc(l.quiz.q)}</p><div id="choices"></div></section>
  <a download class="ref" href="stage-${stage+1}.ipynb">${I("download",16)}下载本阶段 Jupyter 练习册</a><section id="note"><h3>学习笔记</h3><textarea placeholder="记录你的推导和疑问，自动保存在本机…" oninput="notes[${i}]=this.value;persistProgress()">${esc(notes[i]||'')}</textarea></section>
  <h3>延伸阅读</h3>${l.refs.map(r=>`<a class="ref" target="_blank" rel="noopener" href="${esc(r.url)}">${esc(r.name)} ${I('link')}</a>`).join('')}
  <div class="actions bottom"><button class="secondary" id="finish"></button><a class="primary" href="${i+1<all.length?'#lesson/'+(i+1):'#project'}">${i+1<all.length?'下一课':'案例工坊'} ${I('arrow')}</a></div></article>
- <div class="toc"><b>本课目录 · ${l.minutes} 分钟</b>${[...l.sections.map((s,j)=>['s'+j,s.title]),['exercise','动手练习'],['quiz','课后自测'],['note','学习笔记']].map(([id,t])=>`<button onclick="document.getElementById('${id}').scrollIntoView()">${esc(t)}</button>`).join('')}<a href="${labLink(i)}">${I('lab')} 进入交互实验</a><a href="${caseLink(i)}">${I('book')} 相关案例</a><a download href="stage-${stage+1}.ipynb">${I("download",16)}下载本阶段练习册</a></div></div></div>`
+ <div class="toc"><b>本课目录 · ${l.minutes} 分钟</b>${[['movie','章节动画'],...l.sections.map((s,j)=>['s'+j,s.title]),['exercise','动手练习'],['quiz','课后自测'],['note','学习笔记']].map(([id,t])=>`<button onclick="document.getElementById('${id}').scrollIntoView()">${esc(t)}</button>`).join('')}<a href="${labLink(i)}">${I('lab')} 进入交互实验</a><a href="${caseLink(i)}">${I('book')} 相关案例</a><a download href="stage-${stage+1}.ipynb">${I("download",16)}下载本阶段练习册</a></div></div></div>`
+ Motion.mount(i)
  function finish(){$('#finish').innerHTML=I('check')+(done[i]?'已完成 · 撤销':'标记完成')}
  $('#finish').onclick=()=>{done[i]=!done[i];persistProgress();finish()};finish();quiz(i)
 }
@@ -185,11 +190,13 @@ dialog.onclick=e=>{if(e.target.closest('a')||e.target===dialog)dialog.close()}
 $('#search').onclick=search
 document.onkeydown=e=>{if(e.key==='/'&&!dialog.open&&!e.target.matches('textarea,input')){e.preventDefault();search()}}
 function route(){
+ Motion.cleanup()
  let [key,id]=location.hash.slice(1).split('/')
  $('nav').classList.remove('open')
  $('nav').innerHTML=Object.keys(nav).map(n=>`<a href="#${n}" class="${(nav[key]?key:'home')===n?'here':''}">${nav[n]}</a>`).join('')
  document.title=(key==='lesson'&&all[+id]?all[+id].title:nav[key]||'从大学物理到量子世界')+' · Quantum Lab'
- if(key==='lesson'&&all[+id])lesson(+id)
+ if(key==='films')Motion.gallery(+id||0)
+ else if(key==='lesson'&&all[+id])lesson(+id)
  else if(key==='mine')mine()
  else if(key==='papers')papers()
  else if(key==='labs')labs(+id||0)
