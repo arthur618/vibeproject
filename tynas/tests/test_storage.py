@@ -59,6 +59,8 @@ def test_scan_albums_search_and_incremental_probe(client):
     assert [x["name"] for x in listing(client, view="files", q="O_%.txt")] == ["hello_%.TXT"]
     albums = client.get("/api/albums", params={"limit": 1}).json()
     assert albums["total"] == 2
+    match = client.get("/api/albums", params={"q": "旅行/DAY"}).json()
+    assert match["total"] == 1 and match["items"][0]["path"] == "旅行/day1"
     album = albums["items"][0]
     assert album["path"] == "旅行/day1" and album["count"] == 3
     assert album["cover"]["name"] == "dusk.JPG" and album["cover"]["width"] == 13
@@ -148,6 +150,9 @@ def test_upload_resume_after_restart_and_lost_completion(client):
     assert client.post(url + "/finish").json() == result
     assert client.delete(url).is_success
     assert (lib.root / result["path"]).read_bytes() == b"abcdef"
+    (lib.root / result["path"]).unlink()
+    retry = client.post("/api/uploads", json=UPLOAD).json()
+    assert retry["offset"] == 0 and retry["id"] != task["id"]
 
 
 def test_upload_concurrent_chunk_and_cancel(client):
@@ -186,3 +191,36 @@ def test_no_symlinks_or_escape(client, tmp_path):
     lib.scan()
     assert listing(client, view="files") == []
     assert list(outside.iterdir()) == [outside / "doc"]
+
+
+def test_late_collision_does_not_overwrite(client):
+    lib = client.app.state.library
+    upload = client.post("/api/uploads", json={**UPLOAD, "size": 0}).json()
+    original_move = storage.move
+
+    def finder_race(source, src, target, dst):
+        if dst == UPLOAD["name"]:
+            (lib.root / dst).write_bytes(b"arrived during commit")
+        original_move(source, src, target, dst)
+
+    with patch.object(storage, "move", side_effect=finder_race):
+        result = client.post("/api/uploads/" + upload["id"] + "/finish").json()
+    assert result["name"] == "report (1).bin" and result["size"] == 0
+    assert (lib.root / UPLOAD["name"]).read_bytes() == b"arrived during commit"
+
+
+def test_move_during_scan_does_not_resurrect_item(client):
+    lib = client.app.state.library
+    Image.new("RGB", (7, 5)).save(lib.root / "photo.jpg")
+
+    def during_probe(path, kind, *, file):
+        item = listing(client)[0]
+        assert client.delete("/api/items/" + item["id"]).is_success
+        return {"width": 7, "height": 5}
+
+    with patch.object(storage.media, "probe", side_effect=during_probe) as probe:
+        lib.scan()
+        probe.assert_called_once()
+    assert not listing(client)
+    deleted = listing(client, view="trash")[0]
+    assert deleted["width"] == 7

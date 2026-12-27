@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#ffffff">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="TyNAS">
+  <title>TyNAS · 家庭存储</title>
+  <link rel="icon" href="/logo.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/icon-192.png">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/overlays.css">
+  <script type="module" src="/main.js"></script>
+</head>
+<body>
+  <noscript>请开启 JavaScript 以使用 TyNAS。</noscript>
+  <section id="login" hidden>
+    <form id="signin">
+      <img src="/logo.svg" width="60" height="60" alt="">
+      <h1>TyNAS</h1>
+      <p>登录家庭资料库</p>
+      <input hidden name="username" autocomplete="username" value="家庭">
+      <div class="secret"><input type="password" aria-label="家庭密码" placeholder="输入家庭密码" name="password" autocomplete="current-password" maxlength="256" required><button type="button" data-do="reveal" class="ib" title="显示密码"></button></div>
+      <button class="primary" type="submit">登录</button>
+      <small role="alert"></small>
+    </form>
+  </section>
+  <div id="workspace" hidden>
+    <aside>
+      <a class="brand" href="#media"><img src="/logo.svg" alt="" width="35" height="35">TyNAS</a>
+      <nav id="mainnav" aria-label="资料库"></nav>
+      <section id="album-side">
+        <header><a href="#albums">我的相册</a><button class="ib" data-do="newAlbum" title="新建相册"></button></header>
+        <div id="shortcuts"></div>
+      </section>
+      <div id="device"></div>
+    </aside>
+    <main>
+      <header id="bar">
+        <div class="heading"><h1></h1><span id="total"></span></div>
+        <button class="ib" id="mobile-search" data-do="search" title="搜索"></button>
+        <label class="search"><span></span><input type="search" aria-label="搜索" placeholder="搜索照片和视频" maxlength="255" autocomplete="off"><kbd>/</kbd></label>
+        <button id="queue" class="ib" data-do="queue" title="传输列表"></button>
+        <button class="primary" data-do="pick" id="upload"></button>
+        <button class="ib" data-do="settings" id="mobile-settings" title="设备与设置"></button>
+      </header>
+      <section id="feature" hidden aria-label="精选回忆"></section>
+      <section id="tools"></section>
+      <section id="content" aria-label="资料列表"></section>
+      <div id="more"></div>
+    </main>
+    <nav id="bottom" aria-label="手机导航"></nav>
+    <div id="dropzone" hidden>松开以上传文件</div>
+  </div>
+  <dialog id="modal"></dialog>
+  <div id="toast" role="status" hidden></div>
+</body>
+</html>

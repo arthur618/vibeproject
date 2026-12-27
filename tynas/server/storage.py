@@ -278,7 +278,7 @@ class Library:
                 else:
                     self.request_scan()
             cursor = ""
-            while not self._stop.is_set():
+            while not self._stop.is_set() and not self._requested.is_set():
                 rows = db.execute("""SELECT * FROM items WHERE probed=0 AND trash IS NULL
                                      AND id>? ORDER BY id LIMIT 32""", (cursor,)).fetchall()
                 if not rows:
@@ -291,7 +291,7 @@ class Library:
         # observed and commit once per batch, never once per scanned photo.
         updates = []
         for row in rows:
-            if self._stop.is_set():
+            if self._stop.is_set() or (self._requested.is_set() and self._worker is threading.current_thread()):
                 break
             try:
                 with _storage_errors():
@@ -350,14 +350,20 @@ class Library:
                               [*values, limit, offset])
             return {"items": [_item(row) for row in rows], "total": total}
 
-    def albums(self, offset, limit):
+    def albums(self, offset, limit, q=""):
         where = "trash IS NULL AND kind IN ('photo','video') AND parent<>''"
+        source = f"items INDEXED BY albums WHERE {where}"
+        values = []
+        if q:
+            source += " AND instr(casefold(parent),?)>0"
+            values.append(q.casefold())
         with self._db() as db:
+            db.create_function("casefold", 1, str.casefold, deterministic=True)
             db.execute("BEGIN")
-            total = db.execute(f"SELECT count(DISTINCT parent) FROM items INDEXED BY albums WHERE {where}").fetchone()[0]
-            groups = db.execute(f"""SELECT parent,count(*),max(taken) FROM items INDEXED BY albums WHERE {where}
+            total = db.execute(f"SELECT count(DISTINCT parent) FROM {source}", values).fetchone()[0]
+            groups = db.execute(f"""SELECT parent,count(*),max(taken) FROM {source}
                                    GROUP BY parent ORDER BY max(taken) DESC,parent LIMIT ? OFFSET ?""",
-                                (limit, offset))
+                                [*values, limit, offset])
             result = []
             for path, count, taken in groups:
                 # The album index orders 'photo' before 'video' within each folder.
@@ -428,11 +434,16 @@ class Library:
             folder_source = action != "upload" and row["kind"] == "folder"
             expected_type = stat.S_ISDIR if folder_source else stat.S_ISREG
             if (not expected_type(info.st_mode) or info.st_dev != os.fstat(root).st_dev
-                    or str(info.st_ino) != row["inode"]):
+                    or str(info.st_ino) != row["inode"]
+                    or (not folder_source and info.st_size != row["size"])
+                    or (not folder_source and action != "upload" and info.st_mtime_ns != row["mtime"])):
                 raise HTTPException(409, "项目已变更，请重新扫描")
             for count in range(10000):
                 if count:
-                    name = validate_name(f"{stem} ({count}){ext}")
+                    suffix = f" ({count}){ext}"
+                    room = 255 - len(suffix.encode())
+                    short = stem.encode()[:max(0, room)].decode(errors="ignore")
+                    name = validate_name(short + suffix)
                     dst = os.path.join(folder, name)
                 try:
                     os.stat(name, dir_fd=target, follow_symlinks=False)
@@ -512,11 +523,18 @@ class Library:
             raise HTTPException(404, "找不到上传任务")
         return row
 
-    @staticmethod
-    def _completed(db, row):
-        return db.execute("""SELECT * FROM items WHERE id=? AND trash IS NULL
+    def _completed(self, db, root, row):
+        item = db.execute("""SELECT * FROM items WHERE id=? AND trash IS NULL
                              AND inode=? AND size=? AND mtime=?""",
                           (row["id"], row["inode"], row["size"], row["completed_mtime"])).fetchone()
+        if item:
+            # A Finder edit or removal may not yet be reflected in the index.
+            # Never acknowledge a full upload based only on a stale receipt.
+            try:
+                self._open(root, item).close()
+            except (FileNotFoundError, HTTPException):
+                return None
+        return item
 
     @staticmethod
     @contextmanager
@@ -541,11 +559,17 @@ class Library:
                 if any(existing[k] != getattr(data, k) for k in ("folder", "name", "size", "modified")):
                     raise HTTPException(409, "续传信息与原任务不符")
                 if existing["completed_mtime"] is None:
-                    with self._partial(root, existing) as (_, offset):
-                        return {"id": existing["id"], "offset": offset}
-                if self._completed(db, existing):
+                    try:
+                        with self._partial(root, existing) as (_, offset):
+                            return {"id": existing["id"], "offset": offset}
+                    except FileNotFoundError:
+                        pass
+                elif self._completed(db, root, existing):
                     return {"id": existing["id"], "offset": data.size}
                 db.execute("DELETE FROM uploads WHERE id=?", (existing["id"],))
+            space = os.fstatvfs(root)
+            if data.size > space.f_bavail * space.f_frsize:
+                raise HTTPException(507, "磁盘空间不足")
             upload_id = uuid.uuid4().hex
             with directory(root, STAGING, create=True) as fd:
                 raw = os.open(upload_id, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600, dir_fd=fd)
@@ -574,7 +598,7 @@ class Library:
         with self._write() as (db, root):
             row = self._upload(db, upload_id)
             if row["completed_mtime"] is not None:
-                completed = self._completed(db, row)
+                completed = self._completed(db, root, row)
                 if completed:
                     return _item(completed)
                 raise HTTPException(409, "已上传文件发生变化")
@@ -596,9 +620,12 @@ class Library:
         with self._write() as (db, root):
             row = self._upload(db, upload_id)
             if row["completed_mtime"] is None:
-                with directory(root, STAGING) as fd:
-                    regular_file(fd, row["id"], int(row["inode"]))
-                    os.unlink(row["id"], dir_fd=fd)
+                try:
+                    with directory(root, STAGING) as fd:
+                        regular_file(fd, row["id"], int(row["inode"]))
+                        os.unlink(row["id"], dir_fd=fd)
+                except FileNotFoundError:
+                    pass
                 db.execute("DELETE FROM uploads WHERE id=?", (upload_id,))
             return {"ok": True}
 
@@ -635,8 +662,8 @@ def items(request: Request,
 
 @router.get("/albums")
 def albums(request: Request, offset: int = Query(0, ge=0, le=2**63 - 1),
-           limit: int = Query(80, ge=1, le=500)):
-    return request.app.state.library.albums(offset, limit)
+           limit: int = Query(80, ge=1, le=500), q: str = Query("", max_length=255)):
+    return request.app.state.library.albums(offset, limit, q)
 
 
 @router.get("/stats")

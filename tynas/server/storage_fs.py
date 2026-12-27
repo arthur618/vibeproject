@@ -37,6 +37,8 @@ def directory(root: int, path: str, *, create=False):
     try:
         device = os.fstat(root).st_dev
         for part in path.split("/") if path else ():
+            if part in ("", ".", ".."):
+                raise HTTPException(400, "无效的目录路径")
             if create:
                 try:
                     os.mkdir(part, 0o700, dir_fd=fd)
