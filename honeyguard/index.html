@@ -8,10 +8,14 @@
     />
     <meta name="theme-color" content="#0e3326" />
     <title>蜂巢保卫战 · Honeyguard</title>
-    <meta name="description" content="在三片奇幻森林里布置防御塔，抵挡巨菇王的侵袭，守住蜜蜂的家园。" />
-    <link rel="icon" href="assets/bee.webp" />
+    <meta
+      name="description"
+      content="在十三片奇幻领地里布置防御塔，抵挡巨菇王和赤焰龙的侵袭，守住蜜蜂的家园。"
+    />
+    <link rel="icon" href="assets/actors/bee.webp" />
     <link rel="preload" href="assets/meadow.webp" as="image" />
     <link rel="stylesheet" href="game.css" />
+    <link rel="stylesheet" href="expedition.css" />
   </head>
   <body>
     <main id="game" aria-label="蜂巢保卫战">
@@ -23,16 +27,17 @@
         <div id="notice" role="status" hidden></div>
       </div>
       <header>
+        <button id="hero" aria-label="蜂巢守卫"></button>
         <button id="resources" class="wood" title="查看本波敌人" aria-label="查看波次情报">
           <span><img src="assets/heart.webp" alt="生命" /><b id="life">20</b></span>
           <span><img src="assets/coin.webp" alt="金币" /><b id="gold">220</b></span>
           <span><img src="assets/flag.webp" alt="" /><small>波次</small><b id="wave">1/8</b></span>
         </button>
         <button id="stage" class="wood" title="选择关卡"><span></span><i></i></button>
-        <button id="boss" class="wood" hidden aria-label="巨菇王生命，点击查看怪物图鉴">
-          <img src="assets/king.webp" alt="" />
+        <button id="boss" class="wood" hidden aria-label="首领生命，点击查看怪物图鉴">
+          <img src="assets/actors/king.webp" alt="" />
           <div>
-            巨菇王 <span></span>
+            <strong>巨菇王</strong> <span></span>
             <div class="health"><i></i></div>
           </div>
         </button>

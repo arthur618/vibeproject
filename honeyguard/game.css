@@ -85,7 +85,7 @@ button:active {
   height: 100dvh;
   max-height: 1200rem;
   isolation: isolate;
-  overflow: hidden;
+  overflow: clip;
   box-shadow: 0 0 50px #08150ac2;
 }
 #field {
@@ -708,26 +708,6 @@ p {
 .result .stars img:nth-child(2) {
   translate: 0 -12rem;
 }
-#modal .level {
-  position: relative;
-  width: 370rem;
-  padding: 10rem 10rem 18rem;
-  display: grid;
-  gap: 14rem;
-  background: #381b0f;
-  border-radius: 28rem;
-  border: 4rem solid #9b5721;
-}
-#modal .level.current {
-  border-color: #ffe273;
-}
-.level > img {
-  width: 100%;
-  border-radius: 16rem;
-}
-#modal .level b {
-  font-size: 28rem;
-}
 #mobileInfo {
   display: none;
 }
@@ -1096,21 +1076,6 @@ p {
     width: 178rem;
     height: 178rem;
   }
-  #modal .level {
-    font-size: 60rem;
-    width: 100%;
-    padding: 24rem;
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    align-items: center;
-    border-width: 10rem;
-  }
-  #modal .level b {
-    font-size: 63rem;
-  }
-  #modal .level > img {
-    grid-row: span 2;
-  }
   .stars img {
     width: 112rem;
   }
@@ -1159,12 +1124,6 @@ p {
   }
   #modal {
     font-size: 47rem;
-  }
-  #modal .level {
-    width: 84%;
-  }
-  #modal .level b {
-    font-size: 50rem;
   }
 }
 @media (max-aspect-ratio: 1/1) {
@@ -1228,9 +1187,6 @@ p {
   border-color: #ffdb58;
   background: #994819;
 }
-#modal .level small {
-  font-size: 0.75em;
-}
 #modal .bonuses {
   font-size: 0.86em;
   color: #ffdd70;
@@ -1255,9 +1211,6 @@ p {
   }
   .blessings small {
     font-size: 55rem;
-  }
-  #modal .level small {
-    grid-column: 2;
   }
 }
 #boss {

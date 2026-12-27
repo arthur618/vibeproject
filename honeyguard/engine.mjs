@@ -1,3 +1,6 @@
+import { campaigns, codes } from './campaign.mjs'
+export { mission } from './campaign.mjs'
+
 // All distances use map coordinates. The UI advances this model in fixed steps.
 export const TOWERS = {
   arrow: {
@@ -41,7 +44,11 @@ export const ENEMIES = {
   snail:  { name: '铁甲蜗牛', desc: '甲壳抵挡 60% 的弩箭和炮弹伤害', hp: 194, speed: 74, reward: 14, leak: 2 },
   slime:  { name: '青团怪', desc: '倒下后分裂成两只小青团', hp: 126, speed: 94, reward: 6, leak: 2 },
   mage:   { name: '森灵巫师', desc: '定期治疗附近的其他敌人', hp: 156, speed: 99, reward: 15, leak: 2 },
-  king:   { name: '巨菇王', desc: '首领，能抵抗减速和冰冻', hp: 1630, speed: 65, reward: 75, leak: 10 }
+  beetle: { name: '盾甲虫', desc: '四层护盾能抵挡弩箭、炮弹和冰弹，闪电与法术可穿盾', hp: 136, speed: 89, reward: 14, leak: 2 },
+  fox:    { name: '影忍狐', desc: '每三秒向前冲刺，减速或冰冻可阻止冲刺', hp: 105, speed: 121, reward: 11, leak: 1 },
+  moth:   { name: '荧光蛾', desc: '附近同伴提速 25%，冰冻可打断加速', hp: 92, speed: 112, reward: 12, leak: 1 },
+  king:   { name: '巨菇王', desc: '首领，能抵抗减速和冰冻', hp: 1630, speed: 65, reward: 75, leak: 10, boss: true },
+  dragon: { name: '赤焰龙', desc: '首领，每五秒喷火，附近的塔攻速降低 35%', hp: 1580, speed: 68, reward: 85, leak: 12, boss: true }
 }
 
 export const SPELLS = {
@@ -62,48 +69,6 @@ export function refund(tower) {
   return Math.floor(levels.slice(0, tower.level).reduce((total, s) => total + s.cost, 0) * .75)
 }
 
-// Each space separates groups with a short pause. Fast bats overtake the front
-// line, and shamans catch up with the armoured units that precede them.
-const codes = { r: 'shroom', b: 'bat', n: 'snail', s: 'slime', m: 'mage', k: 'king' }
-const campaigns = [
-  [
-    'rrrr rrrrr',
-    'rrrrbb rrrbb bbb',
-    'srrsrr bbb srrsr',
-    'nnrrr bbbr nnrrrbb',
-    'srrsrrs bbbbbb nnrrbb',
-    'rrnmr ssrssm bbbbb nnm',
-    'nnnmrr sssmbbb nnnmbbbb',
-    'rrrrmbb rnnkrrm ssrrbbbb'
-  ],
-  [
-    'rrrbb rrrbbb',
-    'srrsr bbb rrsrrbb',
-    'nnrrr rrrrbb nnrrr',
-    'ssssr bbbb sssrrbbb',
-    'nnmrr rrmbbbb nnmrbb',
-    'rrsrnms bbbbb nnnrrmss',
-    'rrsnrrm nbrbrbs ssssmbbb',
-    'nnmnnm rrssbbb nnmrrsbbb',
-    'sssnmm bbbbbbb nnmrrssnbbb',
-    'rrssmrr nnknrmrr rssmnbbbbb'
-  ],
-  [
-    'srrbb rsrrbb',
-    'nrrrbbb nrsrrbb',
-    'rrmrr bbbb nrsmrrb',
-    'ssrrmss bbbbbb ssrrmss',
-    'nnrrmbbb nnnmrr rrsmbbbb',
-    'ssssmm rrnnrbb ssrrmssbbb',
-    'rrrnrnmbb bbbbbbb nnmrrsbbb',
-    'nnnmmnn sssmrrr rrrrmbbbbb',
-    'ssmssmss nnnmnbbb rrsrsmbbbbb',
-    'nnnmnrrm ssrssmbbb nnnmmrbbbb',
-    'sssmnrrmbbb rnnnmrrss rrmmssbbbbbb',
-    'nnrrsmbbb rrknnmssrm nnsmmrrbbbbbb'
-  ]
-]
-
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y)
 const alive = enemy => enemy.hp > 0
 const tick = (time, dt) => time - dt < 1e-9 ? 0 : time - dt
@@ -112,23 +77,66 @@ const decode = line => [...line.replaceAll(' ', '')].map(id => codes[id])
 // Remix the last four waves without changing the campaign definitions.
 // Keep each wave bounded, even for exceptionally long runs.
 function endlessWave(stage, round) {
-  const pool = campaigns[stage].slice(-4).map(line => line.replace('k', '').split(' '))
+  const pool = campaigns[stage].slice(-4).map(line => line.replace(/[kd]/g, '').split(' '))
   const groups = []
   const count = round < 5 ? 3 : round < 10 ? 4 : 5
   for (let i = 0; i < count; i++) {
     const row = pool[(round + i) % pool.length]
     groups.push(row[(round + i) % row.length])
   }
-  if (round % 3 === 0) groups[1] = 'k' + groups[1]
+  if (round % 3 === 0) {
+    const boss = stage >= 26 && round % 6 === 0 ? 'd' : 'k'
+    groups[1] = boss + groups[1]
+  }
   return groups.join(' ')
+}
+
+// Long bends let the same tower cover several stretches of road. Match the
+// pace and reinforcement strength to the terrain before scaling each battle.
+const pace = [
+  // Speed, initial HP, extra HP per wave (multipliers of the species base).
+  [1.06, 1.25, .45], // Sakura
+  [1.04, 1.20, .40], // Coast
+  [1.11, 1.26, .49], // Snow
+  [1.05, 1.21, .47], // Bamboo
+  [1.26, 1.34, .64], // Sky
+  [1.26, 1.32, .60], // Desert
+  [1.10, 1.26, .54], // Coral
+  [1.05, 1.22, .44], // Candy
+  [1.05, 1.24, .52], // Gears
+  [1.12, 1.28, .54]  // Volcano
+]
+
+function chapterRules(stage) {
+  if (stage < 3) return {
+    gold: [300, 325, 350][stage],
+    speed: 1 + .035 * stage,
+    interval: .9 - stage * .045
+  }
+  const chapter = Math.floor((stage - 3) / 5)
+  const level = (stage - 3) % 5
+  const [speed, baseHp, growth] = pace[chapter]
+  return {
+    gold: 330 + 10 * chapter + 5 * level,
+    speed: speed + .006 * level,
+    interval: .89 - .008 * chapter,
+    baseHp: baseHp + .018 * level,
+    growth: growth + .012 * level
+  }
 }
 
 // Moon has less usable road than the valley. Ease into its early waves, then
 // ramp up once the player can afford frost and a source of armour bypass.
-function healthScale(stage, wave, type) {
+function healthScale(stage, wave, type, rules) {
   const last = campaigns[stage].length
   const extra = wave - last
-  if (extra > 0) return healthScale(stage, last, type) + .52 * extra + .055 * extra * extra
+  if (extra > 0) return healthScale(stage, last, type, rules) + .52 * extra + .055 * extra * extra
+  if (stage >= 3) {
+    const scale = rules.baseHp + rules.growth * (wave - 1)
+    if (!ENEMIES[type].boss) return scale
+    const twins = campaigns[stage][wave - 1].match(/[kd]/g)?.length === 2
+    return scale * (wave < last ? .65 : twins ? .64 : .85)
+  }
   if (type === 'king') return [3, 4.8, 5.5][stage]
   if (stage === 0) return 1 + (wave - 1) * .4
   if (stage === 1) return 1.3 + (wave - 1) * .48
@@ -139,10 +147,11 @@ export class Game {
   constructor(map, stage = 0, emit = () => {}) {
     this.map = map
     this.stage = stage
+    this._rules = chapterRules(stage)
     this.emit = emit
     this.state = 'ready'
     this.lives = 20
-    this.gold = [300, 325, 350][stage]
+    this.gold = this._rules.gold
     this.kills = 0
     this.wave = 0
     this.spawned = 0
@@ -183,7 +192,7 @@ export class Game {
     if (!this._active() || !Number.isInteger(index) || this.towers[index] !== null ||
         !Object.hasOwn(TOWERS, type) || this.gold < TOWERS[type].cost) return false
     const [x, y] = this.map.slots[index]
-    const tower = { x, y, index, type, level: 1, priority: 'first', shots: 0, delay: 0 }
+    const tower = { x, y, index, type, level: 1, priority: 'first', shots: 0, delay: 0, scorch: 0 }
     this.towers[index] = tower
     this.gold -= TOWERS[type].cost
     this.emit({ kind: 'build', index, tower, x, y })
@@ -238,7 +247,7 @@ export class Game {
     this.spawned = 0
     this._delays = []
     let pause = 0
-    const interval = Math.max(.49, .9 - this.wave * .04 - this.stage * .045)
+    const interval = Math.max(.49, this._rules.interval - this.wave * .04)
     const line = this.endless ? this._nextLine : campaigns[this.stage][this.wave - 1]
     for (const code of line) {
       if (code === ' ') pause = 1.18
@@ -264,11 +273,13 @@ export class Game {
 
   _spawn(type, distance = 0, mini = false) {
     const base = ENEMIES[type]
-    const factor = healthScale(this.stage, this.wave, type)
+    const factor = healthScale(this.stage, this.wave, type, this._rules)
     const maxHp = Math.round(base.hp * factor * (mini ? .32 : 1))
     const enemy = {
       id: this._nextId++, type, mini, distance, ...this.point(distance), maxHp, hp: maxHp,
-      speed: base.speed * (mini ? 1.53 : 1) * (1 + .035 * this.stage),
+      speed: base.speed * (mini ? 1.53 : 1) * this._rules.speed,
+      boss: !!base.boss, shield: type === 'beetle' ? 4 : 0, boost: 0,
+      skillDelay: type === 'fox' ? 3 : type === 'dragon' ? 5 : 0,
       reward: mini ? 3 : base.reward, leak: mini ? 1 : base.leak,
       freeze: 0, slow: 0, burn: 0, slowRate: 0, burnDelay: 0, healDelay: 2, incoming: 0
     }
@@ -278,6 +289,11 @@ export class Game {
 
   _damage(enemy, amount, type) {
     if (!alive(enemy)) return
+    if (enemy.shield && ['arrow', 'cannon', 'frost'].includes(type)) {
+      enemy.shield--
+      this.emit({ kind: 'block', enemy, x: enemy.x, y: enemy.y })
+      return
+    }
     if (enemy.type === 'snail' && (type === 'arrow' || type === 'cannon')) amount *= .4
     const damage = Math.round(amount * (enemy.freeze > 0 ? 1.5 : 1))
     enemy.hp = Math.max(0, enemy.hp - damage)
@@ -301,7 +317,7 @@ export class Game {
     this.emit({ kind: 'spell', type, x, y, radius })
     for (const enemy of this._within({ x, y }, radius)) {
       this._damage(enemy, damage, type)
-      if (type === 'ice') enemy.freeze = enemy.type === 'king' ? 1.5 : 3
+      if (type === 'ice') enemy.freeze = enemy.boss ? 1.5 : 3
     }
     this.enemies = this.enemies.filter(alive)
     this._checkClear()
@@ -311,6 +327,34 @@ export class Game {
   // Snapshot the victim list: newly split slimes don't inherit the killing hit.
   _within(center, radius) {
     return this.enemies.filter(e => alive(e) && dist(center, e) <= radius)
+  }
+
+  _skill(enemy, dt) {
+    enemy.skillDelay = tick(enemy.skillDelay, dt)
+    if (enemy.skillDelay > 0) return
+    const { x, y } = enemy
+    if (enemy.type === 'fox') {
+      enemy.skillDelay = 3
+      if (enemy.slow > 0) return
+      enemy.distance = Math.min(this.length, enemy.distance + 95)
+      const end = this.point(enemy.distance)
+      this.emit({ kind: 'dash', enemy, x, y, tx: end.x, ty: end.y })
+    } else if (enemy.type === 'moth') {
+      enemy.skillDelay = .5
+      for (const ally of this._within(enemy, 150)) {
+        if (ally !== enemy) ally.boost = .5
+      }
+    } else if (enemy.type === 'dragon') {
+      enemy.skillDelay = 5
+      const radius = 230
+      const targets = []
+      for (const tower of this.towers) {
+        if (!tower || dist(tower, enemy) > radius) continue
+        tower.scorch = 2.5
+        targets.push({ x: tower.x, y: tower.y, index: tower.index })
+      }
+      this.emit({ kind: 'flame', enemy, x, y, radius, targets })
+    }
   }
 
   _move(enemy, dt) {
@@ -324,7 +368,8 @@ export class Game {
       enemy.burn = tick(enemy.burn, dt)
     }
     if (enemy.freeze <= 0) {
-      const speed = enemy.speed * (enemy.slow > 0 ? 1 - enemy.slowRate : 1)
+      if (enemy.type === 'fox' || enemy.type === 'moth' || enemy.type === 'dragon') this._skill(enemy, dt)
+      const speed = enemy.speed * (enemy.slow > 0 ? 1 - enemy.slowRate : 1) * (enemy.boost > 0 ? 1.25 : 1)
       enemy.distance += speed * dt
       Object.assign(enemy, this.point(enemy.distance))
       if (enemy.distance >= this.length) {
@@ -341,6 +386,7 @@ export class Game {
     }
     enemy.freeze = tick(enemy.freeze, dt)
     enemy.slow = tick(enemy.slow, dt)
+    enemy.boost = tick(enemy.boost, dt)
   }
 
   _heal(mage, dt) {
@@ -386,7 +432,8 @@ export class Game {
   }
 
   _attack(tower, dt) {
-    tower.delay = tick(tower.delay, dt * this.haste)
+    tower.delay = tick(tower.delay, dt * this.haste * (tower.scorch > 0 ? .65 : 1))
+    tower.scorch = tick(tower.scorch, dt)
     if (tower.delay > 0) return
     const s = stats(tower)
     const target = this._select(tower, s.range)
@@ -403,7 +450,7 @@ export class Game {
       victims.forEach((e, i) => this._damage(e, s.damage * (power && i === 0 ? 2 : 1), type))
     } else {
       const damage = s.damage * (power && type === 'arrow' ? 2 : 1)
-      const reserved = target.type === 'snail' && type !== 'frost' ? Math.round(.4 * damage) : damage
+      const reserved = target.shield ? 0 : target.type === 'snail' && type !== 'frost' ? Math.round(.4 * damage) : damage
       target.incoming += reserved
       this._flights.push({ type, target, s, time: duration, damage, reserved, power })
     }
@@ -415,10 +462,11 @@ export class Game {
     target.incoming -= reserved
     this.emit({ kind: 'impact', type, x, y, radius, power })
     for (const e of radius ? this._within(target, radius) : [target]) {
+      const blocked = e.shield > 0
       this._damage(e, damage, type)
       if (!alive(e)) continue
       if (type === 'frost') {
-        const resist = e.type === 'king' ? .5 : 1
+        const resist = e.boss ? .5 : 1
         const rate = s.slow * resist
         if (e.slow === 0 || rate >= e.slowRate) {
           e.slow = 1.6
@@ -426,7 +474,7 @@ export class Game {
         }
         if (power) e.freeze = Math.max(e.freeze, .85 * resist)
       }
-      if (type === 'cannon' && power) {
+      if (type === 'cannon' && power && !blocked) {
         if (e.burn <= 0) e.burnDelay = .5
         e.burn = 2.01
       }
@@ -436,7 +484,7 @@ export class Game {
   _checkClear() {
     if (this.enemies.length || this.spawned < this.waves[this.wave - 1].length) return
     this._flights = []
-    for (const tower of this.towers) if (tower) tower.delay = 0
+    for (const tower of this.towers) if (tower) tower.delay = tower.scorch = 0
     const reward = 45 + this.wave * 5
     this.gold += reward
     if (this.endless) this._queueEndlessWave()

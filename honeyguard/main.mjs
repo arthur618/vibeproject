@@ -1,10 +1,23 @@
-import { Game, TOWERS, SPELLS, ENEMIES, stats, upgradeCost, refund, PRIORITIES } from './engine.mjs'
+import {
+  Game,
+  mission,
+  TOWERS,
+  SPELLS,
+  ENEMIES,
+  stats,
+  upgradeCost,
+  refund,
+  PRIORITIES,
+} from './engine.mjs'
 import { MAPS } from './maps.mjs'
 import { Painter } from './paint.mjs'
+import { atlas } from './atlas.mjs'
+import { HEROES, heroDialog, changeHero, bestiary } from './roster.mjs'
 import { audio } from './audio.mjs'
 
 const $ = (id) => document.getElementById(id)
-const img = (file, cls = '') => '<img class="' + cls + '" alt="" src="assets/' + file + '.webp">'
+const asset = (id) => (id === 'bee' || id in ENEMIES || id in HEROES ? 'actors/' : '') + id
+const img = (file, cls = '') => '<img class="' + cls + '" alt="" src="assets/' + asset(file) + '.webp">'
 const cost = (value) => '<span class="cost">' + img('coin') + value + '</span>'
 const btn = (label, act, cls = '') =>
   '<button class="btn ' + cls + '" data-act="' + act + '">' + label + '</button>'
@@ -18,10 +31,20 @@ const field = $('field'),
   shade = $('shade'),
   modal = $('modal')
 const ui = { slot: null, over: null, tower: null, spell: null, preview: null, point: null, hint: false }
-const profile = { stars: [0, 0, 0], records: [0, 0, 0], effects: true, music: false }
+const profile = { stars: [], records: [], effects: true, music: false, hero: 'ranger', stage: 0 }
 try {
   Object.assign(profile, JSON.parse(localStorage.getItem('honeyguard:1')))
 } catch {}
+// Expand existing three-level saves without clearing stars or endless scores.
+for (const key of ['stars', 'records'])
+  profile[key] = MAPS.map((_, i) => Math.max(0, Number(profile[key]?.[i]) || 0))
+if (!Object.hasOwn(HEROES, profile.hero)) profile.hero = 'ranger'
+if (!Number.isInteger(profile.stage) || !MAPS[profile.stage]) profile.stage = 0
+const address = new URL(location.href)
+const requestedLevel = Number(address.searchParams.get('level'))
+if (Number.isInteger(requestedLevel) && MAPS[requestedLevel - 1]) profile.stage = requestedLevel - 1
+let chapter = 0,
+  inspecting = profile.hero
 function save() {
   try {
     localStorage.setItem('honeyguard:1', JSON.stringify(profile))
@@ -40,7 +63,7 @@ let game,
 const active = () => game.state === 'playing'
 const ready = () => game.state === 'ready'
 const waveIndex = () => (ready() ? game.wave : game.wave - 1)
-const starsWon = () => (game.lives === 20 ? 3 : game.lives > 10 ? 2 : 1)
+const starsWon = () => (game.lives >= 20 ? 3 : game.lives > 10 ? 2 : 1)
 const portrait = matchMedia('(max-aspect-ratio: 1/1)')
 function resize() {
   const width = portrait.matches
@@ -60,10 +83,28 @@ function notice(message, time = 1950) {
   noticeTimer = setTimeout(() => ($('notice').hidden = true), time)
 }
 function hasBoss() {
-  return game.waves[waveIndex()].includes('king')
+  return game.waves[waveIndex()].find((t) => ENEMIES[t].boss)
+}
+function showHero() {
+  $('hero').innerHTML = img(game.hero) + '<span>' + HEROES[game.hero].name + '</span>'
+  $('hero').title = '蜂巢守卫 · ' + HEROES[game.hero].perk
 }
 function reset(stage) {
   game = new Game(MAPS[stage], stage)
+  profile.stage = stage
+  if (address.searchParams.has('level')) {
+    address.searchParams.set('level', String(stage + 1))
+    history.replaceState(null, '', address)
+  }
+  chapter = game.map.chapter
+  changeHero(game, profile.hero)
+  showHero()
+  save()
+  field.classList.toggle('mirrored', !!game.map.mirror)
+  field.classList.toggle(
+    'low-road',
+    game.map.path.some(([, y]) => y >= 700),
+  )
   if (stage === 0) game.build(2, 'arrow')
   view = new Painter(game)
   game.emit = onEvent
@@ -71,7 +112,9 @@ function reset(stage) {
   lastDisplay = ''
   showHint = stage === 0 && !profile.stars[0]
   $('notice').hidden = true
-  $('stage').querySelector('span').textContent = '第 ' + (stage + 1) + ' 关 · ' + game.map.name
+  $('stage').querySelector('span').textContent =
+    stage + 1 + '/' + MAPS.length + ' · ' + mission(stage).title
+  $('stage').title = '选择关卡 · ' + game.map.name
   document.body.style.setProperty('--back', 'url(' + game.map.image + ')')
   $('spots').innerHTML = game.map.slots
     .map(
@@ -88,6 +131,7 @@ function reset(stage) {
   closeDialog()
   deselect()
   sync()
+  if (stage >= 3) notice(mission(stage).desc, 3050)
 }
 function onEvent(e) {
   view.event(e)
@@ -136,13 +180,21 @@ function onEvent(e) {
   }
 }
 function sync() {
-  const boss = game.enemies.find((e) => e.type === 'king')
+  const leaders = game.enemies.filter((e) => ENEMIES[e.type].boss)
+  const boss = leaders[0]
   const banner = $('boss')
   if ($('stage').hidden !== !!boss) {
     banner.hidden = !boss
     $('stage').hidden = !!boss
   }
   if (boss) {
+    if (banner.dataset.actor !== boss.type || banner.dataset.count !== String(leaders.length)) {
+      banner.dataset.count = String(leaders.length)
+      banner.dataset.actor = boss.type
+      banner.querySelector('img').src = 'assets/' + asset(boss.type) + '.webp'
+      banner.querySelector('strong').textContent =
+        ENEMIES[boss.type].name + (leaders.length > 1 ? ' +1' : '')
+    }
     const fraction = boss.hp / boss.maxHp
     const percent = Math.ceil(fraction * 100) + '%'
     if (banner.querySelector('span').textContent !== percent) {
@@ -162,6 +214,7 @@ function sync() {
   if (key !== lastDisplay) {
     lastDisplay = key
     $('life').textContent = game.lives
+    $('life').classList.toggle('shielded', game.lives > 20)
     $('gold').textContent = game.gold
     $('resources').classList.toggle('compact', game.gold >= 1000 || waveIndex() >= 9)
     $('speed').textContent = speed + '×'
@@ -180,7 +233,7 @@ function sync() {
       const remaining = group.length - game.spawned + game.enemies.length
       $('progress').innerHTML =
         '<span>' +
-        img(group.includes('king') ? 'king' : group[0]) +
+        img(hasBoss() || group[0]) +
         '剩余 ' +
         remaining +
         ' 只</span><meter max="' +
@@ -460,6 +513,12 @@ document.addEventListener('pointerout', (e) => {
     $('hoverTip').hidden = true
   }
 })
+function bossWarning() {
+  const bosses = game.waves[waveIndex()].filter((id) => ENEMIES[id].boss)
+  if (!bosses.length) return ' · 敌人来袭！'
+  if (bosses.length > 1) return ' · 双首领来袭！'
+  return ' · ' + ENEMIES[bosses[0]].name + '来袭！'
+}
 function launch() {
   if (!ready()) return
   if (!game.towers.some(Boolean) && game.gold >= TOWERS.arrow.cost)
@@ -467,7 +526,7 @@ function launch() {
   showHint = false
   deselect()
   game.start()
-  notice('第 ' + game.wave + ' 波' + (hasBoss() ? ' · 巨菇王来袭！' : ' · 敌人来袭！'), 1300)
+  notice('第 ' + game.wave + ' 波' + bossWarning(), 1300)
   sync()
 }
 $('launch').onclick = launch
@@ -476,8 +535,15 @@ $('speed').onclick = () => {
   sync()
 }
 $('pause').onclick = () => openDialog('pause')
-$('boss').onclick = () => openDialog('monsters')
-$('stage').onclick = () => openDialog('stages')
+$('boss').onclick = () => openDialog('read-' + $('boss').dataset.actor)
+$('stage').onclick = () => {
+  chapter = game.map.chapter
+  openDialog('stages')
+}
+$('hero').onclick = () => {
+  inspecting = game.hero
+  openDialog('heroes')
+}
 $('audio').onclick = () => openDialog('sound')
 $('guide').onclick = () => openDialog('guide')
 $('progress').onclick = $('resources').onclick = () => openDialog('wave')
@@ -503,7 +569,7 @@ function guideContent(tab) {
     '</div><div class="entries">'
   if (tab === 'guide')
     body +=
-      '<div class="instructions">① 点击树桩的 ＋ 建塔，或从下方选塔再点树桩。弯道内侧能照看两段路。<br>② 点击已建的塔可升级、换目标或卖出。击败敌人和守住每波都能获得金币。<br>③ 选中技能再点击战场施放。先冰冻再放火雨，伤害增加 50%。<br>④ 守完全部波次即可通关。剩余 11～19 点生命得两星，满血得三星。</div>'
+      '<div class="instructions">① 点击树桩的 ＋ 建塔，或从下方选塔再点树桩。弯道内侧能照看两段路。<br>② 点击已建的塔可升级、换目标或卖出。击败敌人和守住每波都能获得金币。<br>③ 选中技能再点击战场施放。先冰冻再放火雨，伤害增加 50%。<br>④ 首波前点头像选守卫。守完全部波次即可通关，剩余 11～19 点生命得两星，20 点及以上得三星。</div>'
   for (const [id, s] of Object.entries(items)) {
     const info =
       tab === 'monsters'
@@ -511,8 +577,9 @@ function guideContent(tab) {
         : tab === 'towers'
           ? s.cost + ' 金币'
           : '冷却 ' + s.cooldown + ' 秒'
+    const isEnemy = tab === 'monsters'
     body +=
-      '<div class="entry">' +
+      (isEnemy ? '<button class="entry" data-act="read-' + id + '">' : '<div class="entry">') +
       img(id) +
       '<div><b>' +
       s.name +
@@ -521,12 +588,13 @@ function guideContent(tab) {
       '<br>' +
       s.desc +
       (s.ultimate ? '<br>满级 · ' + s.ultimate : '') +
-      '</div></div>'
+      (isEnemy ? '</div></button>' : '</div></div>')
   }
   return body + '</div>'
 }
 function openDialog(id) {
   previousDialog = dialog
+  modal.dataset.page = id
   dialog = id
   $('hoverTip').hidden = true
   $('notice').hidden = true
@@ -541,11 +609,15 @@ function openDialog(id) {
   const action = (s, a) => '<button data-act="' + a + '" class="action">' + s + '</button>'
   const cleared = game.state === 'won'
   let body = ''
-  if (id === 'blessing') {
+  if (id.startsWith('read-')) {
+    body = bestiary(id.slice(5), ENEMIES)
+  } else if (id === 'heroes') {
+    body = heroDialog(game.hero, inspecting, game.wave > 0)
+  } else if (id === 'blessing') {
     const choices = [
       ['gear', '精密齿轮', '所有塔攻速 +8%'],
       ['honey', '魔力花蜜', '技能恢复速度 +20%'],
-      game.lives === 20
+      game.lives >= 20
         ? ['coin', '丰收金币', '立刻获得 100 金币']
         : ['heart', '蜂蜜软糖', '恢复 4 点生命，获得 35 金币'],
     ]
@@ -571,16 +643,18 @@ function openDialog(id) {
       '</div>'
   } else if (id === 'pause') {
     body =
-      img('bee', 'mascot') +
+      img(game.hero, 'mascot') +
       title('游戏暂停') +
       '<p>' +
-      game.map.name +
+      mission(game.stage).title +
       '　·　第 ' +
       (waveIndex() + 1) +
       ' 波　·　击败 ' +
       game.kills +
       ' 只</p>' +
-      '<p class="bonuses">攻速 +' +
+      '<p class="bonuses">' +
+      HEROES[game.hero].name +
+      ' · 攻速 +' +
       Math.round((game.haste - 1) * 100) +
       '%　·　技能恢复 +' +
       Math.round((game.recharge - 1) * 100) +
@@ -588,32 +662,12 @@ function openDialog(id) {
       row(btn('重开本关', 'retry') + btn('选择关卡', 'stages') + btn('声音设置', 'sound')) +
       action('继续游戏', 'resume')
   } else if (id === 'stages') {
-    body =
-      title('选择关卡') +
-      '<div class="row levels">' +
-      MAPS.map(
-        (m, i) =>
-          '<button class="level ' +
-          (i === game.stage ? 'current' : '') +
-          '" data-act="level' +
-          i +
-          '"><img alt="" src="' +
-          m.image +
-          '"><b>第 ' +
-          (i + 1) +
-          ' 关 · ' +
-          m.name +
-          '</b>' +
-          stars(profile.stars[i]) +
-          (profile.records[i] ? '<small>无尽纪录 · ' + profile.records[i] + ' 波</small>' : '') +
-          '</button>',
-      ).join('') +
-      '</div>'
+    body = atlas(chapter, profile, game.stage)
   } else if (id === 'retry' || id.startsWith('level')) {
     body =
-      title(id === 'retry' ? '重新开始本关？' : '前往' + MAPS[+id.at(-1)].name + '？') +
+      title(id === 'retry' ? '重新开始本关？' : '前往' + mission(Number(id.slice(5))).title + '？') +
       '<p>本局的布阵与战斗进度会重置</p>' +
-      row(btn('取消', 'back') + btn('确认', 'go' + (id === 'retry' ? game.stage : id.at(-1)), 'green'))
+      row(btn('取消', 'back') + btn('确认', 'go' + (id === 'retry' ? game.stage : id.slice(5)), 'green'))
   } else if (id === 'sound') {
     body =
       title('声音设置') +
@@ -629,11 +683,11 @@ function openDialog(id) {
       row(btn('怪物图鉴', 'monsters') + btn('返回战场', 'resume', 'green'))
   } else if (id === 'result') {
     body =
-      img(cleared ? 'honey' : 'king', 'mascot') +
+      img(cleared ? game.hero : hasBoss() || 'king', 'mascot') +
       title(cleared ? '蜂巢守住了！' : game.endless ? '无尽挑战结束' : '蜂巢失守') +
       (cleared ? '<div class="result">' + stars(starsWon()) + '</div>' : '') +
       '<p>' +
-      game.map.name +
+      mission(game.stage).title +
       ' · 第 ' +
       game.wave +
       ' 波 · 击败 ' +
@@ -664,6 +718,7 @@ function openDialog(id) {
 function back() {
   if (dialog === 'result' || dialog === 'blessing') return
   if (game.state === 'won' || game.state === 'lost') return openDialog('result')
+  if (dialog.startsWith('read-')) return openDialog('monsters')
   if (dialog === 'sound' && previousDialog === 'pause') return openDialog('pause')
   if (dialog.startsWith('level')) return openDialog('stages')
   if (dialog === 'retry') return openDialog('pause')
@@ -672,11 +727,33 @@ function back() {
 modal.onclick = (e) => {
   const a = e.target.closest('button')?.dataset.act
   if (!a) return
+  if (a.startsWith('chapter')) {
+    chapter = Number(a.slice(7))
+    return openDialog('stages')
+  }
+  if (a.startsWith('inspect-')) {
+    inspecting = a.slice(8)
+    return openDialog('heroes')
+  }
+  if (a === 'recruit') {
+    if (!changeHero(game, inspecting)) {
+      modal.querySelector('.bio p').textContent =
+        '栗炮的 45 枚金币已用于布阵。请先卖塔收回金币，或重开本关再换人。'
+      return
+    }
+    profile.hero = game.hero
+    save()
+    showHero()
+    closeDialog()
+    sync()
+    notice(HEROES[game.hero].name + '出战 · ' + HEROES[game.hero].perk)
+    return
+  }
   if (a === 'back') return back()
   if (a === 'endless' && game.continueEndless()) {
     closeDialog()
     sync()
-    notice('无尽挑战 · 每 3 波出现巨菇王', 2600)
+    notice('无尽挑战 · 每 3 波出现首领', 2600)
     return
   }
   if (dialog === 'blessing' && a.startsWith('gift')) {
@@ -703,7 +780,7 @@ modal.onclick = (e) => {
     previousDialog = prev
     return
   }
-  if (a.startsWith('go')) return reset(+a.at(-1))
+  if (a.startsWith('go')) return reset(Number(a.slice(2)))
   if (a.startsWith('level')) {
     if (a === 'level' + game.stage && (ready() || active())) return closeDialog()
     const fresh =
@@ -711,8 +788,9 @@ modal.onclick = (e) => {
       game.towers.every((t, i) =>
         game.stage === 0 && i === 2 ? t?.type === 'arrow' && t.level === 1 : !t,
       )
-    if (fresh || (!ready() && !active())) return reset(+a.at(-1))
+    if (fresh || (!ready() && !active())) return reset(Number(a.slice(5)))
   }
+  if (a === 'stages') chapter = game.map.chapter
   openDialog(a)
 }
 shade.onclick = (e) => {
@@ -730,6 +808,10 @@ document.addEventListener('keydown', (e) => {
   if (e.altKey || e.metaKey || e.ctrlKey || e.repeat) return
   audio.activate()
   if (e.code === 'Space') e.preventDefault()
+  if (dialog.startsWith('read-') && ['ArrowLeft', 'ArrowRight'].includes(e.key)) {
+    modal.querySelectorAll('.bestiary .btn')[e.key === 'ArrowLeft' ? 0 : 2].click()
+    return
+  }
   if (dialog) {
     if (e.key === 'Escape' || e.code === 'Space') back()
     return
@@ -765,5 +847,5 @@ function frame(now) {
   }
   requestAnimationFrame(frame)
 }
-reset(0)
+reset(profile.stage)
 requestAnimationFrame(frame)

@@ -1,0 +1,499 @@
+/* Reversing a flank must leave the UI and the characters facing normally. */
+#field.mirrored {
+  background: none;
+}
+#field.mirrored:before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--back) center/100% 100% no-repeat;
+  transform: scaleX(-1);
+}
+#life.shielded {
+  color: #81f6ff;
+}
+#hero {
+  position: absolute;
+  left: 361rem;
+  bottom: max(49rem, env(safe-area-inset-bottom));
+  width: 110rem;
+  height: 110rem;
+  background: radial-gradient(#976539, #351406);
+  border: 6rem solid #ffcf43;
+  box-shadow:
+    0 0 0 4rem #321402,
+    inset 0 0 0 3rem #aa590e;
+  border-radius: 50%;
+  filter: var(--shadow);
+}
+#hero img {
+  position: absolute;
+  width: 135%;
+  height: 135%;
+  bottom: 1%;
+  max-width: none;
+  filter: drop-shadow(0 3rem 1rem #361400);
+}
+#hero span {
+  position: absolute;
+  bottom: -24rem;
+  background: linear-gradient(#ab581c, #6c310e);
+  border: 3rem solid #ffbb3d;
+  padding: 2rem 16rem 4rem;
+  white-space: nowrap;
+  border-radius: 16rem;
+  box-shadow: 0 0 0 3rem #321402;
+}
+#modal[data-page='stages'] {
+  padding: 30rem 40rem 40rem;
+}
+.atlas {
+  width: 1310rem;
+  display: grid;
+  grid-template-columns: 484rem 1fr;
+  gap: 17rem 26rem;
+  line-height: 1.2;
+}
+.journey {
+  grid-column: 1/-1;
+  display: flex;
+  align-items: center;
+  gap: 36rem;
+  padding-inline: 5rem 46rem;
+}
+.journey b {
+  color: var(--gold);
+  font-size: 40rem;
+  margin-right: auto;
+}
+.journey span {
+  display: flex;
+  align-items: center;
+  gap: 10rem;
+  font-size: 25rem;
+}
+.journey img {
+  width: 36rem;
+}
+.regions {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  grid-template-rows: repeat(6, 1fr);
+  gap: 10rem;
+}
+.region,
+.mission,
+.panorama,
+.party button {
+  border-radius: 18rem;
+  border: 3rem solid #b67230;
+  box-shadow: 0 3rem #341300;
+  overflow: hidden;
+}
+.region {
+  flex-direction: column;
+  gap: 4rem;
+  background:
+    linear-gradient(90deg, #121607b8, #120c04a6),
+    var(--art) center/cover;
+  font-size: 27rem;
+}
+.region.selected {
+  border-color: #fff075;
+  background:
+    linear-gradient(90deg, #35210e83, #39210d66),
+    var(--art) center/cover;
+  box-shadow:
+    0 0 10rem #ffe65588,
+    inset 0 0 0 2rem #fea526;
+  color: #fffaba;
+}
+.region small {
+  font-size: 19rem;
+  color: #ffe997;
+}
+.region.return {
+  background: linear-gradient(#844521, #542409);
+}
+.missions {
+  display: grid;
+  grid-template-rows: 1fr;
+  gap: 9rem;
+  height: 530rem;
+  min-width: 0;
+}
+.panorama {
+  background:
+    linear-gradient(90deg, #142711c4, transparent 76%),
+    var(--art) center 43% / cover;
+  display: flex;
+  align-items: center;
+  padding-left: 32rem;
+  font-size: 38rem;
+}
+.mission {
+  justify-content: flex-start;
+  background: linear-gradient(110deg, #53220f, #3b190d);
+  padding: 7rem 15rem;
+  gap: 17rem;
+  text-align: left;
+  min-height: 78rem;
+}
+.mission.here {
+  border-color: var(--gold);
+  background: linear-gradient(110deg, #52670a, #373d0b);
+}
+.mission b {
+  min-width: 52rem;
+  height: 52rem;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: url(assets/round.webp) center/contain no-repeat;
+  font-size: 24rem;
+}
+.mission strong {
+  font-size: 26rem;
+  letter-spacing: 1rem;
+  color: #ffdf93;
+}
+.mission em {
+  font-size: 19rem;
+  font-style: normal;
+  margin-left: 22rem;
+  color: #ffbd74;
+}
+.mission small {
+  display: block;
+  margin-top: 5rem;
+  font-size: 19rem;
+  font-weight: 600;
+}
+.mission .stars {
+  margin-left: auto;
+  gap: 2rem;
+}
+.mission .stars img {
+  width: 34rem;
+}
+.roster {
+  width: 1100rem;
+  display: grid;
+  grid-template-columns: 46% 1fr;
+  gap: 25rem;
+  align-items: center;
+}
+.portrait {
+  height: 472rem;
+  display: grid;
+  place-items: center;
+  position: relative;
+}
+.portrait:before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse, var(--tint) 20%, transparent 70%);
+  opacity: 0.84;
+}
+.portrait img {
+  width: 100%;
+  height: 462rem;
+  position: relative;
+  filter: drop-shadow(0 11rem 7rem #3317008c);
+}
+.bio {
+  text-align: left;
+  min-height: 472rem;
+}
+.party {
+  display: flex;
+  gap: 16rem;
+  margin-bottom: 25rem;
+}
+.party button {
+  position: relative;
+  width: 109rem;
+  height: 109rem;
+  background: #351808;
+  padding: 6rem;
+}
+.party img {
+  max-width: 100%;
+  max-height: 100%;
+}
+.party i {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  background: green;
+  border-radius: 50%;
+  padding: 0 5rem;
+  font-style: normal;
+}
+.party .viewing {
+  border-color: #fff488;
+  box-shadow: 0 0 14rem #ffd12f80;
+}
+#modal .bio h2 {
+  margin: 16rem 0;
+}
+.bio h2 small {
+  font-size: 0.66em;
+  color: #ffeec1;
+}
+.bio strong {
+  color: #c6fa7c;
+  font-size: 27rem;
+}
+.bio p {
+  font-size: 23rem;
+  margin-top: 13rem;
+}
+.bio .locked {
+  color: var(--gold);
+}
+#modal[data-page='monsters'] .entries {
+  overflow: auto;
+  max-height: min(50dvh, 530rem);
+  width: 1160rem;
+  scrollbar-color: #efb34f #481f0a;
+}
+#modal[data-page='monsters'] .entry img {
+  width: 120rem;
+  height: 120rem;
+}
+#modal .preview {
+  flex-wrap: wrap;
+  max-width: 1160rem;
+}
+@media (max-aspect-ratio: 1/1) {
+  #hero {
+    translate: -50%;
+  }
+  header #hero {
+    display: flex;
+    left: 149rem;
+    bottom: 44rem;
+    width: 170rem;
+    height: 170rem;
+    border-width: 9rem;
+  }
+  #hero span {
+    font-size: 40rem;
+    bottom: -34rem;
+    padding-inline: 26rem;
+  }
+  #resources {
+    left: 58%;
+  }
+  #modal[data-page='stages'] {
+    padding: 72rem 42rem 48rem;
+  }
+  .atlas {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 32rem;
+  }
+  .journey {
+    gap: 32rem;
+    padding: 0 76rem 0 18rem;
+  }
+  .journey b {
+    font-size: 79rem;
+  }
+  .journey span {
+    font-size: 48rem;
+  }
+  .journey img {
+    width: 65rem;
+  }
+  .regions {
+    grid-template-columns: repeat(3, 1fr);
+    grid-template-rows: repeat(4, 1fr);
+    gap: 17rem;
+  }
+  .region {
+    font-size: 59rem;
+    height: min(7dvh, 200rem);
+    border-radius: 38rem;
+    border-width: 7rem;
+    gap: 10rem;
+  }
+  .region small {
+    font-size: 39rem;
+  }
+  .missions {
+    height: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 22rem;
+  }
+  .panorama {
+    height: min(9dvh, 306rem);
+    font-size: 79rem;
+    border-radius: 38rem;
+  }
+  .mission {
+    border-width: 6rem;
+    border-radius: 38rem;
+    padding: 26rem 28rem;
+    min-height: 184rem;
+    gap: 30rem;
+  }
+  .mission b {
+    height: 114rem;
+    min-width: 114rem;
+    font-size: 54rem;
+  }
+  .mission strong {
+    font-size: 60rem;
+  }
+  .mission small {
+    font-size: 45rem;
+  }
+  .mission em {
+    font-size: 43rem;
+  }
+  .mission .stars img {
+    width: 63rem;
+  }
+  .roster {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 16rem;
+  }
+  .portrait {
+    height: min(32dvh, 950rem);
+  }
+  .portrait img {
+    height: 100%;
+    max-height: min(32dvh, 950rem);
+  }
+  .party {
+    justify-content: space-evenly;
+    gap: 16rem;
+    margin-bottom: 45rem;
+  }
+  .party button {
+    width: 270rem;
+    height: 270rem;
+    border-width: 10rem;
+    border-radius: 55rem;
+  }
+  .bio {
+    text-align: center;
+  }
+  .bio strong,
+  .bio p {
+    font-size: 58rem;
+  }
+  #modal[data-page='monsters'] .entries {
+    width: 100%;
+    max-height: 56dvh;
+  }
+  #modal[data-page='monsters'] .entry img {
+    width: 223rem;
+    height: 223rem;
+  }
+  #modal .preview {
+    max-width: 100%;
+  }
+}
+@media (max-aspect-ratio: 1/1) and (min-aspect-ratio: 17/25) {
+  .panorama {
+    display: none;
+  }
+  .region {
+    height: 130rem;
+    font-size: 51rem;
+  }
+  .mission {
+    min-height: 142rem;
+    padding: 14rem 25rem;
+  }
+  .mission small {
+    font-size: 36rem;
+  }
+  .mission strong {
+    font-size: 48rem;
+  }
+  .journey b {
+    font-size: 66rem;
+  }
+  .missions {
+    gap: 14rem;
+  }
+  .portrait,
+  .portrait img {
+    height: 450rem;
+  }
+  .party button {
+    height: 210rem;
+    width: 210rem;
+  }
+}
+#modal .bestiary .bio {
+  min-height: 0;
+}
+.bestiary small {
+  color: #ffbf69;
+}
+#modal .bestiary .strategy {
+  padding: 15rem 23rem;
+  border-radius: 16rem;
+  background: #381a0a91;
+  color: #ffe298;
+}
+#modal .bestiary .row {
+  justify-content: start;
+}
+#modal[data-page='monsters'] .entry {
+  justify-content: flex-start;
+  text-align: left;
+}
+#modal[data-page='monsters'] .entry:hover {
+  transform: none;
+  border-color: #ffe391;
+}
+#modal[data-page='monsters'] .entry:after {
+  content: '›';
+  margin-left: auto;
+  color: #ffcb73;
+  font-size: 1.6em;
+}
+@media (max-aspect-ratio: 1/1) {
+  #modal .bestiary .row {
+    justify-content: center;
+  }
+  #modal .bestiary .strategy {
+    padding: 42rem;
+    border-radius: 44rem;
+  }
+}
+/* Give the lowest bends breathing space above the controls on wide displays. */
+@media (aspect-ratio > 1/1) {
+  #field.low-road {
+    --gap: max(0rem, calc(260rem - 26dvh));
+    bottom: var(--gap);
+  }
+  #field.low-road:after {
+    content: '';
+    position: absolute;
+    pointer-events: none;
+    inset: 100% 0 auto;
+    height: var(--gap);
+    background: var(--back) center bottom/100% calc(min(100dvh, 1200rem) - var(--gap)) no-repeat;
+    transform: scaleY(-1);
+    filter: brightness(0.72) blur(4rem);
+  }
+  #field.low-road.mirrored:after {
+    transform: scale(-1);
+  }
+}
+#modal .preview {
+  max-height: 49dvh;
+  overflow: auto;
+}

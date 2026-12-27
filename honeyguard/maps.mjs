@@ -15,4 +15,28 @@ const meadow = {
     [926,260],[950,462],[1189,494],[1462,615]
   ]
 };
-export const MAPS = [meadow, autumn, moon];
+import { EAST } from './east.mjs'
+import { WEST } from './west.mjs'
+const lands = [...EAST, ...WEST]
+export const CHAPTERS = [
+  { name:'初始林地', first:0, count:3, image:meadow.image },
+  ...lands.map(({name,image},i)=>({name,image,first:3+i*5,count:5})),
+]
+
+// Remap the artwork, path, sockets and mascot together for flanking attacks.
+// The second to fifth battles each close off different construction sites.
+function battlefield(land,chapter,round) {
+  const mirror = round === 1 || round === 3
+  const point = ([x,y])=>[mirror ? 1672-x : x, y]
+  const locked = [[], [1,6], [3,8], [0,4], [2]][round]
+  return {
+    ...land, chapter, mirror,
+    slots: land.slots.filter((_,i)=>!locked.includes(i)).map(point),
+    path: land.path.map(point),
+    bee: point(land.bee),
+  }
+}
+export const MAPS = [
+  ...[meadow,autumn,moon].map(map=>({...map,chapter:0})),
+  ...lands.flatMap((land,i)=>Array.from({length:5},(_,round)=>battlefield(land,i+1,round)))
+]

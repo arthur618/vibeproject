@@ -3,11 +3,41 @@ import { stats, SPELLS } from './engine.mjs'
 const canvas = document.querySelector('#world')
 const c = canvas.getContext('2d')
 const sprites = {}
-for (const id of 'pad arrow spark cannon frost star coin shroom bat slime snail mage king bee heart'.split(
-  ' ',
-)) {
+// The map fills different screen proportions. Keep the painted characters
+// proportionate and anchored to their feet while their paths follow the map.
+let aspect = 1
+new ResizeObserver(([entry]) => {
+  const { width, height } = entry.contentRect
+  if (height) aspect = Math.min(1.5, Math.max(0.65, (width * 941) / (height * 1672)))
+}).observe(canvas)
+const actorScale = () => 1 / Math.sqrt(aspect)
+
+const widths = {
+  shroom: 80,
+  bat: 98,
+  snail: 90,
+  slime: 78,
+  mage: 88,
+  king: 150,
+  fox: 99,
+  beetle: 90,
+  moth: 103,
+  dragon: 169,
+}
+for (const id of [
+  'pad',
+  'arrow',
+  'spark',
+  'cannon',
+  'frost',
+  'star',
+  'coin',
+  'heart',
+  'bee',
+  ...Object.keys(widths),
+]) {
   const im = (sprites[id] = new Image())
-  im.src = 'assets/' + id + '.webp'
+  im.src = 'assets/' + (id === 'bee' || id in widths ? 'actors/' : '') + id + '.webp'
 }
 const TAU = Math.PI * 2
 const palette = {
@@ -18,7 +48,7 @@ const palette = {
   fire: '#ff7027',
   ice: '#65eaff',
 }
-const widths = { shroom: 72, bat: 90, snail: 88, slime: 80, mage: 82, king: 147 }
+
 const random = Math.random
 const ambient = Array.from({ length: 54 }, () => [random() * 1672, random() * 941, random() * TAU])
 const lowMotion = matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -31,7 +61,8 @@ const circle = (x, y, r, color) => {
 function sprite(id, x, y, w, anchor = 0.5, angle = 0, flip = false) {
   const im = sprites[id]
   if (!im.naturalWidth) return
-  const h = (w * im.naturalHeight) / im.naturalWidth
+  if (id in widths || id === 'bee') w *= actorScale()
+  const h = ((w * im.naturalHeight) / im.naturalWidth) * (id === 'pad' ? Math.sqrt(aspect) : aspect)
   c.save()
   c.translate(x, y)
   c.rotate(angle)
@@ -150,6 +181,16 @@ export class Painter {
   event(e) {
     const { x, y, type, tower, kind, enemy } = e
     switch (kind) {
+      case 'flame':
+        this.add(e, 0.65)
+        this.burst(x, y - 60, '#ff8727', 30, 190)
+        break
+      case 'dash':
+        this.add(e, 0.32)
+        break
+      case 'block':
+        this.burst(x, y - 36, '#80e4ff', 6, 62)
+        break
       case 'build':
       case 'upgrade':
         this.motion.set(tower, { built: this.time })
@@ -196,7 +237,7 @@ export class Painter {
       motion = this.motion.get(t) || {}
     const recoil = Math.max(0, 1 - (this.time - (motion.fired ?? -1)) / 0.16)
     const raised = Math.max(0, 1 - (this.time - (motion.built ?? -1)) / 0.24)
-    const w = 116 + level * 9
+    const w = (116 + level * 9) * Math.min(1.05, actorScale())
     shadow(x, y + 12, w)
     if (level === 3) {
       flare(x, y - 50, 111, palette[type] + 'cc')
@@ -214,16 +255,38 @@ export class Painter {
       0,
       motion.flip && (type === 'arrow' || type === 'cannon'),
     )
+    if (t.scorch > 0) {
+      flare(x, y - 52, w * 0.78, '#ff4218ce')
+      for (let i = 0; i < 6; i++) {
+        const rise = (this.time * 2 + i * 0.41) % 1
+        spark(x + Math.cos(i * 12.9) * 41, y - rise * 110, 11 * (1 - rise), '#ffba39')
+      }
+      text('减速', x, y - 132, 23, '#ffaa56')
+    }
     for (let i = 0; i < level; i++) sprite('star', x + (i - (level - 1) / 2) * 25, y + 20, 31)
   }
   drawEnemy(e, waiting = false) {
     const { x, y, type, mini, freeze, slow, burn } = e
     const w = widths[type] * (mini ? 0.62 : 1)
     const cycle = freeze ? 0 : Math.sin(this.time * (type === 'bat' ? 13 : 10) + e.id)
-    const lift = type === 'bat' ? 25 : 0
+    const lift = type === 'bat' || type === 'moth' ? 25 : type === 'dragon' ? 10 : 0
     shadow(x, y, w * 0.92)
     const hit = Math.max(0, 1 - (this.time - (this.motion.get(e)?.hit ?? -1)) / 0.12)
     const base = y - lift + 4 - Math.abs(cycle) * 7 - hit * 10
+    if (type === 'moth' && !freeze && !waiting) {
+      flare(x, y, 150, '#66fff080')
+      for (let i = 0; i < 5; i++) {
+        const a = this.time * 2 + (i * TAU) / 5
+        spark(x + 120 * Math.cos(a), y + 120 * Math.sin(a), 7, '#defffa')
+      }
+    }
+    if (e.boost) ellipse(x, y, w * 0.62, w * 0.23, '#19ffdbc4')
+    if (e.shield) {
+      circle(x, base - w * 0.47, w * 0.59, '#45b8ff40')
+      c.strokeStyle = '#acf8ff'
+      c.lineWidth = 3
+      c.stroke()
+    }
     if (burn) flare(x, y - 23, w, '#ff6a0af0')
     if (slow) ellipse(x, y, w * 0.57, w * 0.19, '#67edffb0')
     sprite(type, x, base, w, 1, cycle * (lowMotion ? 0 : 0.062), this.game.point(e.distance + 10).x < x)
@@ -238,7 +301,18 @@ export class Painter {
     if (waiting) return
     const width = w * (type === 'king' ? 1.13 : 0.75),
       left = x - width / 2
-    const barY = y - w * (type === 'mage' ? 1.16 : type === 'bat' ? 0.7 : 0.95) - lift - 16
+    const im = sprites[type]
+    const barY =
+      y -
+      w * actorScale() * aspect * (im.naturalWidth ? im.naturalHeight / im.naturalWidth : 1) -
+      lift -
+      18
+    for (let i = 0; i < e.shield; i++) {
+      c.fillStyle = '#24325a'
+      c.fillRect(left + (i * width) / 4, barY - 13, width / 4, 9)
+      c.fillStyle = '#86f6ff'
+      c.fillRect(left + (i * width) / 4 + 1, barY - 12, width / 4 - 2, 6)
+    }
     c.fillStyle = '#371c0d'
     c.beginPath()
     c.roundRect(left - 3, barY - 3, width + 6, 13, 5)
@@ -252,7 +326,33 @@ export class Painter {
     const col = palette[type]
     c.save()
     c.globalAlpha = Math.min(1, (1 - t) * 2.8)
-    if (kind === 'particle') {
+    if (kind === 'dash') {
+      for (let i = -1; i <= 1; i++) {
+        const yy = i * 12 - 36
+        stroke(
+          [
+            [x + (e.tx - x) * t, y + yy + (e.ty - y) * t],
+            [e.tx, e.ty + yy],
+          ],
+          '#ffead1c0',
+          5,
+        )
+      }
+      c.globalAlpha = (1 - t) * 0.48
+      sprite('fox', x, y, 96, 1, 0, e.tx < x)
+    } else if (kind === 'flame') {
+      const radius = r * Math.sqrt(t)
+      circle(x, y, radius, '#ff46162b')
+      c.lineWidth = 8 * (1 - t)
+      c.strokeStyle = '#ff9938'
+      c.stroke()
+      for (const target of e.targets) {
+        const p = [x + (target.x - x) * Math.min(1, 3 * t), y - 72 + (target.y - y) * Math.min(1, 3 * t)]
+        stroke([[x, y - 72], p], '#ff39059f', 31)
+        stroke([[x, y - 72], p], '#ffdb50', 13)
+        flare(...p, 55, '#fff1bcfa')
+      }
+    } else if (kind === 'particle') {
       spark(x + e.dx * t, y + e.dy * t + 24 * t * t, e.size * (1 - t), e.color)
     } else if (kind === 'label') {
       if (e.icon) sprite(e.icon, x - 24, y - 70 * t, 28)
@@ -360,8 +460,30 @@ export class Painter {
           bx = x + 15 * Math.sin(t + a),
           by = y - 21 * Math.cos(t * 0.8 + a)
         c.globalAlpha = light * 0.83
-        flare(bx, by, 11, game.stage === 2 ? '#74f8ffb3' : '#fff952bf')
-        circle(bx, by, 2.8, '#ffffd7')
+        const chapter = game.map.chapter
+        if (chapter === 1 || chapter === 3 || chapter === 4) {
+          const fy = (y + (31 + a * 4) * t) % 941
+          if (chapter === 3) circle(bx, fy, 2 + a * 0.75, '#fff')
+          else {
+            c.save()
+            c.translate(bx, fy)
+            c.rotate(a + t)
+            ellipse(0, 0, 8, 3.5, chapter === 1 ? '#ffc1da' : '#b1ed52')
+            c.restore()
+          }
+        } else if (chapter === 7) {
+          circle(bx, 941 - ((y + t * 39) % 941), 4 + a, '#69e9ff33')
+          c.strokeStyle = '#ddfcff'
+          c.lineWidth = 1.5
+          c.stroke()
+        } else if (chapter === 10) {
+          const fy = 941 - ((y + t * (65 + a * 3)) % 941)
+          flare(bx, fy, 13, '#ff4e09ec')
+          circle(bx, fy, 3, '#ffb340')
+        } else {
+          flare(bx, by, 11, game.stage === 2 ? '#74f8ffb3' : '#fff952bf')
+          circle(bx, by, 2.8, '#ffffd7')
+        }
       }
       c.globalAlpha = 1
     }
@@ -423,11 +545,12 @@ export class Painter {
       else this.drawEnemy(unit)
     }
     if (!ui.hint || matchMedia('(max-aspect-ratio:1/1)').matches) {
-      const [x, y] = game.stage === 1 ? [1556, 485] : game.map.path.at(-1)
+      const [hx, hy] = game.stage === 1 ? [1556, 485] : game.map.path.at(-1)
+      const [x, y] = game.map.bee || [hx - 170, hy - 126]
       sprite(
         'bee',
-        x - 170 + Math.sin(t * 1.3) * 19,
-        y - 126 + Math.cos(t * 2.8) * 9,
+        x + Math.sin(t * 1.3) * 19,
+        y + Math.cos(t * 2.8) * 9,
         78,
         0.5,
         Math.sin(t * 2) * 0.12,

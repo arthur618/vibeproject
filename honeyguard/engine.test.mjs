@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Game, TOWERS, SPELLS, stats, upgradeCost, refund } from './engine.mjs'
+import { Game, TOWERS, SPELLS, ENEMIES, mission, stats, upgradeCost, refund } from './engine.mjs'
 import { MAPS } from './maps.mjs'
 
 function playWave(game, step = () => {}) {
@@ -134,7 +134,7 @@ function defend(g) {
   g.cast('fire', lead.x, lead.y)
 }
 
-for (const [stage, map] of MAPS.entries()) {
+for (const [stage, map] of MAPS.slice(0, 3).entries()) {
   test(map.name + ' supports a full-health campaign win and three endless waves without extra gold', () => {
     let cleared = 0
     let defeatedBoss = false
@@ -189,5 +189,140 @@ for (const [stage, map] of MAPS.entries()) {
     }
     assert.equal(game.state, 'ready')
     assert.equal(new Game(map, stage).waves.length, wave)
+  })
+}
+
+test('each mission has its own title, tactical preview, full roster and finale', () => {
+  assert.equal(MAPS.length, 53)
+  const titles = new Set()
+  const rosters = new Set()
+  for (const [stage, map] of MAPS.entries()) {
+    const { title, desc, waves } = mission(stage)
+    const game = new Game(map, stage)
+    assert.equal(title.length, 4)
+    assert.ok(desc)
+    assert.equal(game.waves.length, waves)
+    assert.ok(game.waves.every(wave => wave.length && wave.every(id => ENEMIES[id])))
+    assert.ok(game.waves.at(-1).some(id => ENEMIES[id].boss))
+    titles.add(title)
+    for (const wave of game.waves) {
+      const roster = wave.join()
+      assert.ok(!rosters.has(roster), title + ' reuses another wave')
+      rosters.add(roster)
+    }
+  }
+  assert.equal(titles.size, MAPS.length)
+  assert.equal(rosters.size, 493)
+})
+
+const road = { path: [[0, 0], [2000, 0]], slots: [[140, 90]] }
+
+function advance(game, frames) {
+  for (let i = 0; i < frames; i++) game.update(1 / 60)
+}
+
+test('beetles block four bolts, while lightning and spells bypass shields', () => {
+  const game = new Game(road, 8)
+  game.build(0, 'arrow')
+  game.start()
+  const first = game.enemies[0]
+  assert.equal(first.shield, 4)
+  advance(game, 104)
+  assert.equal(first.shield, 0)
+  assert.equal(first.hp, first.maxHp)
+  advance(game, 30)
+  assert.ok(first.hp < first.maxHp)
+
+  const magic = new Game(road, 8)
+  magic.build(0, 'spark')
+  magic.start()
+  const target = magic.enemies[0]
+  advance(magic, 2)
+  assert.ok(target.hp < target.maxHp)
+  assert.equal(target.shield, 4)
+  magic.cast('fire', target.x, target.y)
+  assert.equal(target.hp, 0)
+})
+
+test('a frost tower prevents the fox from dashing past the bend', () => {
+  const race = frost => {
+    const game = new Game(road, 22)
+    if (frost) game.build(0, 'frost')
+    game.start()
+    const fox = game.enemies[0]
+    assert.equal(fox.type, 'fox')
+    advance(game, 180)
+    return fox.distance - fox.speed * 3
+  }
+  assert.ok(Math.abs(race(false) - 95) < .001)
+  assert.ok(race(true) < 0)
+})
+
+test('freezing a moth stops it refreshing the speed buff', () => {
+  const game = new Game(road, 33)
+  game.start()
+  advance(game, 90)
+  const [leader, moth] = game.enemies
+  assert.equal(moth.type, 'moth')
+  assert.ok(leader.boost > 0)
+  game.cast('ice', moth.x, moth.y)
+  advance(game, 40)
+  assert.equal(leader.boost, 0)
+  assert.ok(moth.freeze > 0)
+})
+
+// Prefer inner bends. A more specialised build helps against concentrated
+// armour, early bosses or dense packs. Every route uses the same economy,
+// attacks and targeting as a player, with only the two normal haste rewards.
+function route(game) {
+  const points = []
+  for (let d = 0; d < game.length; d += 10) points.push(game.point(d))
+  const build = {
+    7: 'sfcaas', 11: 'asafca', 22: 'safcaf', 25: 'sfcaas', 30: 'sfcaas',
+    31: 'sfcaas', 36: 'sacfa', 37: 'sfcaas', 38: 'sacfa', 39: 'afsaca', 40: 'sfcaas', 42: 'sfcaas',
+    46: 'asafca', 47: 'fsacsa'
+  }[game.stage] || 'asfcaf'
+  const types = { a: 'arrow', s: 'spark', f: 'frost', c: 'cannon' }
+  return game.map.slots.map(([x, y], index) => ({
+    index, score: points.filter(p => (p.x - x) ** 2 + (p.y - y) ** 2 <= 260 ** 2).length
+  })).sort((a, b) => b.score - a.score).slice(0, build.length)
+    .map(({ index }, i) => ({ index, type: types[build[i]] }))
+}
+
+for (let stage = 3; stage < MAPS.length; stage++) {
+  test(mission(stage).title + ' can be cleared without a leak', () => {
+    let bossKills = 0
+    let scorched = 0
+    const game = new Game(MAPS[stage], stage, event => {
+      if (event.kind === 'death' && event.enemy.boss) bossKills++
+      if (event.kind === 'flame') {
+        for (const target of event.targets) {
+          assert.equal(game.towers[target.index].scorch, 2.5)
+          scorched++
+        }
+      }
+    })
+    const itinerary = route(game)
+    for (let i = 0; i < game.campaignLength; i++) {
+      if (i === 3 || i === 6) game.haste += .08
+      for (const { index, type } of itinerary) {
+        if (!game.towers[index] && !game.build(index, type)) break
+      }
+      if (itinerary.every(({ index }) => game.towers[index])) {
+        for (let pass = 0; pass < 2; pass++) {
+          for (const { index } of itinerary) game.upgrade(index)
+        }
+      }
+      playWave(game, defend)
+      assert.ok(game.gold >= 0)
+      assert.equal(game.lives, 20, 'wave ' + game.wave)
+      assert.ok(game.towers.every(tower => !tower || tower.scorch === 0))
+    }
+    assert.equal(game.state, 'won')
+    const roster = game.waves.flat()
+    assert.equal(bossKills, roster.filter(type => ENEMIES[type].boss).length)
+    if (roster.includes('dragon')) assert.ok(scorched > 0)
+    assert.ok(game.continueEndless())
+    assert.equal(game.waves.at(-1).some(id => ENEMIES[id].boss), false)
   })
 }
