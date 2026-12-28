@@ -12,7 +12,7 @@
 - **Odyssey · 星海漫游**：https://arthur618.github.io/vibeproject/odyssey/
 - **Starwood · 星岛奇旅**　https://arthur618.github.io/vibeproject/starwood/
 - **Honeyguard · 蜂巢保卫战**　https://arthur618.github.io/vibeproject/honeyguard/
-- **Munch! · 怪兽小餐厅**　https://arthur618.github.io/vibeproject/munch/
+- **Munch! · 森林餐厅大亨**　https://arthur618.github.io/vibeproject/munch/
 - **ChinaCiv · 山河志**　https://arthur618.github.io/vibeproject/chinaciv/
 - **Neural Lab · 从零构建大语言模型**　https://arthur618.github.io/vibeproject/studyllm/
 - **Quantum Lab · 从大学物理到量子世界**　https://arthur618.github.io/vibeproject/studyquant/
@@ -28,7 +28,7 @@
 | [`odyssey/`](./odyssey/) | **Odyssey · 星海漫游** | [在线运行](https://arthur618.github.io/vibeproject/odyssey/) | 飞入太阳和四颗巨行星，在 14 处地表低空穿行，采集 19 个天体共 88 个层位的样本并寻找 42 枚遗物 |
 | [`starwood/`](./starwood/) | **Starwood · 星岛奇旅** | [在线运行](https://arthur618.github.io/vibeproject/starwood/) | 为 8～9 岁孩子设计的横版跳跃与解谜游戏，含 6 个区域、30 关、90 颗星星、分步提示和自动存档 |
 | [`honeyguard/`](./honeyguard/) | **Honeyguard · 蜂巢保卫战** | [在线运行](https://arthur618.github.io/vibeproject/honeyguard/) | 53 关塔防，共 13 张地图、493 波进攻、4 位蜂巢守卫和 10 种敌人，含双首领战与无尽挑战 |
-| [`munch/`](./munch/) | **Munch! · 怪兽小餐厅** | [在线运行](https://arthur618.github.io/vibeproject/munch/) | 给 8～9 岁孩子的英语点餐游戏，含 30 个听读任务、6 次角色互换拼句、听音复习和魔法贴纸 |
+| [`munch/`](./munch/) | **Munch! · 森林餐厅大亨** | [在线运行](https://arthur618.github.io/vibeproject/munch/) | 餐厅经营与英语阅读，16 道菜、35 份订单、厨房升级和随机挑战，保留初级练习 |
 | [`chinaciv/`](./chinaciv/) | **ChinaCiv · 山河志** | [在线探索](https://arthur618.github.io/vibeproject/chinaciv/) | 六边形中国地图，含 344 份城市档案、46 个历史时点、跨朝对读和年度经济数据 |
 | [`studyllm/`](./studyllm/) | **Neural Lab · 从零构建大语言模型** | [在线学习](https://arthur618.github.io/vibeproject/studyllm/) · [动画目录](https://arthur618.github.io/vibeproject/studyllm/#films) | 40 部双语字幕动画、40 节中文课程、6 个交互实验、5 份 Jupyter 练习册与 PyTorch 小模型实战 |
 | [`studyquant/`](./studyquant/) | **Quantum Lab · 从大学物理到量子世界** | [在线学习](https://arthur618.github.io/vibeproject/studyquant/) · [动画目录](https://arthur618.github.io/vibeproject/studyquant/#films) | 40 部双语字幕动画、40 节量子物理课程、13 个交互实验、12 个案例、5 份 Jupyter 练习册与前沿论文精读 |
