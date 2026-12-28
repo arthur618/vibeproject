@@ -46,3 +46,13 @@ python3 -m http.server 8765
 ```
 
 然后在浏览器打开 `http://localhost:8765/`。
+
+## 开发协作与用量优化
+
+合集保持单仓库、独立子项目。开发前阅读 [AGENTS.md](AGENTS.md)，使用 [统一开发工具说明](scripts/DEVELOPMENT.md) 按项目查看文件、运行回归测试及查询数据。
+
+```sh
+python3 scripts/dev.py list
+python3 scripts/dev.py inspect honeyguard
+python3 scripts/dev.py test honeyguard --full
+```

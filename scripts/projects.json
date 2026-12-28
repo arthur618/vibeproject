@@ -1,0 +1,376 @@
+{
+  "tynas": {
+    "name": "家庭 NAS",
+    "entry": "README.md",
+    "model": "Sol Light",
+    "key_files": [
+      "server/app.py",
+      "web/main.js",
+      "docs/architecture.md",
+      "scripts/service.sh"
+    ],
+    "quick": [
+      "pytest"
+    ],
+    "full": [
+      "pytest",
+      "browser"
+    ],
+    "suites": {
+      "pytest": [
+        "python3",
+        "-m",
+        "pytest",
+        "-q"
+      ],
+      "browser": [
+        "python3",
+        "scripts/e2e.py"
+      ],
+      "benchmark": [
+        "python3",
+        "scripts/benchmark.py",
+        "--simulated-rows"
+      ]
+    },
+    "notes": "需按 README 安装依赖；真实 Mac/RAID 验收独立进行。"
+  },
+  "chinaciv": {
+    "name": "山河志",
+    "entry": "index.html",
+    "model": "Terra Light",
+    "key_files": [
+      "DATA_NOTES.md",
+      "HISTORY.md",
+      "scripts/query.py",
+      "tests/README.md"
+    ],
+    "quick": [
+      "audit",
+      "regression"
+    ],
+    "full": [
+      "audit",
+      "eras",
+      "browser"
+    ],
+    "suites": {
+      "audit": [
+        "python3",
+        "scripts/audit.py"
+      ],
+      "eras": [
+        "python3",
+        "scripts/build_eras.py",
+        "--check",
+        "data/eras.json"
+      ],
+      "regression": [
+        "python3",
+        "tests/regression.py"
+      ],
+      "browser": [
+        "python3",
+        "tests/regression.py",
+        "--browser"
+      ]
+    },
+    "notes": "browser 需 Playwright/Chromium；数据来源仍需按任务复核。"
+  },
+  "odyssey": {
+    "name": "星海漫游",
+    "entry": "index.html",
+    "model": "Terra Medium",
+    "key_files": [
+      "pilot-view.js",
+      "descent.js",
+      "strata.js",
+      "universe.js",
+      "SCIENCE.md"
+    ],
+    "quick": [
+      "view"
+    ],
+    "full": [
+      "view",
+      "venus",
+      "mars",
+      "surface",
+      "plumes",
+      "rings",
+      "diving",
+      "io",
+      "core",
+      "titania",
+      "titania-bridge",
+      "aurora",
+      "storms",
+      "pluto",
+      "light-flight",
+      "solar",
+      "titan"
+    ],
+    "suites": {
+      "view": [
+        "node",
+        "tests/view.mjs"
+      ],
+      "venus": [
+        "node",
+        "tests/venus.mjs"
+      ],
+      "mars": [
+        "node",
+        "tests/mars.mjs"
+      ],
+      "surface": [
+        "node",
+        "tests/surface.mjs"
+      ],
+      "plumes": [
+        "node",
+        "tests/plumes.mjs"
+      ],
+      "rings": [
+        "node",
+        "tests/rings.mjs"
+      ],
+      "diving": [
+        "node",
+        "tests/diving.mjs"
+      ],
+      "io": [
+        "node",
+        "tests/io.mjs"
+      ],
+      "core": [
+        "node",
+        "tests/core.mjs"
+      ],
+      "titania": [
+        "node",
+        "tests/titania.mjs"
+      ],
+      "titania-bridge": [
+        "node",
+        "tests/titania-bridge.mjs"
+      ],
+      "aurora": [
+        "node",
+        "tests/aurora.mjs"
+      ],
+      "storms": [
+        "node",
+        "tests/storms.mjs"
+      ],
+      "pluto": [
+        "node",
+        "tests/pluto.mjs"
+      ],
+      "light-flight": [
+        "node",
+        "tests/light-flight.mjs"
+      ],
+      "solar": [
+        "node",
+        "tests/solar.mjs"
+      ],
+      "titan": [
+        "node",
+        "tests/titan.mjs"
+      ],
+      "flight-browser": [
+        "node",
+        "tests/flight.cjs"
+      ],
+      "descent-browser": [
+        "node",
+        "tests/descent.cjs"
+      ]
+    },
+    "notes": "full 为已登记离线测试；浏览器测试先按 README 启动根目录静态服务，需 Playwright/Chromium。"
+  },
+  "honeyguard": {
+    "name": "蜂巢保卫战",
+    "entry": "index.html",
+    "model": "Terra Light",
+    "key_files": [
+      "engine.mjs",
+      "campaign.mjs",
+      "maps.mjs",
+      "paint.mjs",
+      "main.mjs"
+    ],
+    "quick": [
+      "engine"
+    ],
+    "full": [
+      "engine",
+      "expedition"
+    ],
+    "suites": {
+      "engine": [
+        "node",
+        "--test",
+        "engine.test.mjs"
+      ],
+      "expedition": [
+        "node",
+        "--test",
+        "expedition.test.mjs"
+      ]
+    },
+    "notes": "静态服务用于视觉与触控验收。"
+  },
+  "starwood": {
+    "name": "星岛奇旅",
+    "entry": "index.html",
+    "model": "Terra Medium",
+    "key_files": [
+      "levels.js",
+      "physics.js",
+      "paint.js",
+      "game.js",
+      "puzzles.js"
+    ],
+    "quick": [
+      "puzzles"
+    ],
+    "full": [
+      "puzzles",
+      "flight"
+    ],
+    "suites": {
+      "puzzles": [
+        "node",
+        "puzzles.js"
+      ],
+      "flight": [
+        "node",
+        "test-flight.cjs"
+      ]
+    },
+    "notes": "飞行模拟较长；实际儿童体验另行验证。"
+  },
+  "studyllm": {
+    "name": "Neural Lab",
+    "entry": "index.html",
+    "model": "Terra Light",
+    "key_files": [
+      "tiny.py",
+      "demo.js",
+      "weights.js"
+    ],
+    "quick": [
+      "tiny"
+    ],
+    "full": [
+      "tiny"
+    ],
+    "suites": {
+      "tiny": [
+        "python3",
+        "tiny.py",
+        "--check"
+      ]
+    },
+    "notes": "需 PyTorch；动画与网页另做浏览器验收。"
+  },
+  "studyquant": {
+    "name": "Quantum Lab",
+    "entry": "index.html",
+    "model": "Terra Light",
+    "key_files": [
+      "balmer.py",
+      "packet.py",
+      "packet.js"
+    ],
+    "quick": [
+      "balmer",
+      "packet"
+    ],
+    "full": [
+      "balmer",
+      "packet"
+    ],
+    "suites": {
+      "balmer": [
+        "python3",
+        "balmer.py"
+      ],
+      "packet": [
+        "python3",
+        "packet.py"
+      ]
+    },
+    "notes": "需 NumPy；物理结论及来源需独立核对。"
+  },
+  "arcade9": {
+    "name": "九宫奇趣屋",
+    "entry": "index.html",
+    "model": "Terra Light",
+    "key_files": [
+      "js/main.js",
+      "js/audio.js",
+      "js/storage.js",
+      "js/games"
+    ],
+    "quick": [],
+    "full": [],
+    "suites": {},
+    "notes": "未确认可重跑的自动测试入口；使用本地静态服务手动验收。"
+  },
+  "moyu": {
+    "name": "摸鱼游乐场",
+    "entry": "index.html",
+    "model": "Terra Light",
+    "key_files": [
+      "index.html"
+    ],
+    "quick": [],
+    "full": [],
+    "suites": {},
+    "notes": "单 HTML；按任务执行语法和小游戏逻辑/浏览器检查。"
+  },
+  "munch": {
+    "name": "森林餐厅大亨",
+    "entry": "index.html",
+    "model": "Terra Light",
+    "key_files": [
+      "index.html",
+      "classic.html",
+      "content.js",
+      "chef.js",
+      "kitchen.js",
+      "chef.css"
+    ],
+    "quick": [],
+    "full": [],
+    "suites": {},
+    "notes": "未确认可重跑的自动测试入口；检查经营和初级模式的独立存档。"
+  },
+  "papercraft": {
+    "name": "Papercraft",
+    "entry": "README.md",
+    "model": "Terra Medium",
+    "key_files": [
+      "skills/papercraft"
+    ],
+    "quick": [],
+    "full": [],
+    "suites": {},
+    "notes": "模板需视觉验证。"
+  },
+  "papertrails": {
+    "name": "无尽纸艺世界",
+    "entry": "index.html",
+    "model": "Terra Medium",
+    "key_files": [
+      "index.html"
+    ],
+    "quick": [],
+    "full": [],
+    "suites": {},
+    "notes": "Three.js 场景需视觉验证。"
+  }
+}
