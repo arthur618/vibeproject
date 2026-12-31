@@ -49,7 +49,7 @@ python3 -m http.server 8765
 
 ## 开发协作与用量优化
 
-合集保持单仓库、独立子项目。开发前阅读 [AGENTS.md](AGENTS.md)，使用 [统一开发工具说明](scripts/DEVELOPMENT.md) 按项目查看文件、运行回归测试及查询数据。
+全仓库默认采用 [Speed First 多 Agent 协作框架](AGENTS.md)。开发前先确认目标子项目及其协作规则，再按[统一开发工具说明](scripts/DEVELOPMENT.md) 查看文件、运行回归测试及查询数据。
 
 ```sh
 python3 scripts/dev.py list

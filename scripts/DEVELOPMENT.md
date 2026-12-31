@@ -17,7 +17,7 @@ python3 scripts/dev.py test honeyguard --full
 python3 scripts/dev.py test chinaciv --full --verbose
 ```
 
-`inspect` 返回入口、关键文件、推荐模型和少量源码路径；`assets` 仅查看本地文件元数据，不读取图像、音频或模型内容。输出有数量限制；忽略依赖、构建目录和符号链接。`changed` 读取 Git 的真实状态。测试命令完整保留退出码，默认展示摘要和失败日志尾部；`--verbose` 直接输出全部日志。未登记测试时明确返回非零状态，而不是报告成功。
+`inspect` 返回入口、关键文件、主 Agent 推荐模型和少量源码路径；`assets` 仅查看本地文件元数据，不读取图像、音频或模型内容。输出有数量限制；忽略依赖、构建目录和符号链接。`changed` 读取 Git 的真实状态。测试命令完整保留退出码，默认展示摘要和失败日志尾部；`--verbose` 直接输出全部日志。未登记测试时明确返回非零状态，而不是报告成功。
 
 `--full` 表示项目登记的扩展测试集合，不保证覆盖全部场景。Odyssey 的 full 是离线测试；浏览器测试、实际设备、第三方数据和视觉验收按项目说明补齐。可用 `--list` 查看测试套件。新增项目编辑 projects.json，由项目目录设定相对命令。无需依赖新的包管理器。
 
@@ -37,7 +37,7 @@ python3 chinaciv/scripts/query.py summary
 
 ## 模型与会话
 
-默认推荐：趣味游戏 Terra Light/Medium，NAS Sol Light，复杂设计 Sol Medium/High，确有困难时 Astra。模型配置仍由实际使用者在客户端选择，本工具不改变 Codex 的账户或模型设置。小任务优先单 Agent，独立任务使用独立会话；同一功能继续沿用已有上下文。必要交接记录已确认根因、文件位置、测试、待办。重要知识沉淀进 README/AGENTS.md，避免重复长日志。
+主 Agent 默认推荐 GPT-6.3 Astra High。`list` 和 `inspect` 展示项目索引中的主 Agent 模型建议，实际运行配置由客户端和运行时决定。Speed First 的并行协作与会话交接约定见[仓库 AGENTS.md](../AGENTS.md)。
 
 功能实现先按影响运行相关测试，正式发布或真实环境验收独立进行。TyNAS 的测试不使用家庭资料卷；墨阅仍遵循其独立仓库已有的 AGENTS.md 和 RELEASING.md。
 

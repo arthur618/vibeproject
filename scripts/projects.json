@@ -2,7 +2,7 @@
   "tynas": {
     "name": "家庭 NAS",
     "entry": "README.md",
-    "model": "Sol Light",
+    "model": "GPT-6.3 Astra High",
     "key_files": [
       "server/app.py",
       "web/main.js",
@@ -38,7 +38,7 @@
   "chinaciv": {
     "name": "山河志",
     "entry": "index.html",
-    "model": "Terra Light",
+    "model": "GPT-6.3 Astra High",
     "key_files": [
       "DATA_NOTES.md",
       "HISTORY.md",
@@ -80,7 +80,7 @@
   "odyssey": {
     "name": "星海漫游",
     "entry": "index.html",
-    "model": "Terra Medium",
+    "model": "GPT-6.3 Astra High",
     "key_files": [
       "pilot-view.js",
       "descent.js",
@@ -193,7 +193,7 @@
   "honeyguard": {
     "name": "蜂巢保卫战",
     "entry": "index.html",
-    "model": "Terra Light",
+    "model": "GPT-6.3 Astra High",
     "key_files": [
       "engine.mjs",
       "campaign.mjs",
@@ -225,7 +225,7 @@
   "starwood": {
     "name": "星岛奇旅",
     "entry": "index.html",
-    "model": "Terra Medium",
+    "model": "GPT-6.3 Astra High",
     "key_files": [
       "levels.js",
       "physics.js",
@@ -255,7 +255,7 @@
   "studyllm": {
     "name": "Neural Lab",
     "entry": "index.html",
-    "model": "Terra Light",
+    "model": "GPT-6.3 Astra High",
     "key_files": [
       "tiny.py",
       "demo.js",
@@ -279,7 +279,7 @@
   "studyquant": {
     "name": "Quantum Lab",
     "entry": "index.html",
-    "model": "Terra Light",
+    "model": "GPT-6.3 Astra High",
     "key_files": [
       "balmer.py",
       "packet.py",
@@ -308,7 +308,7 @@
   "arcade9": {
     "name": "九宫奇趣屋",
     "entry": "index.html",
-    "model": "Terra Light",
+    "model": "GPT-6.3 Astra High",
     "key_files": [
       "js/main.js",
       "js/audio.js",
@@ -323,7 +323,7 @@
   "moyu": {
     "name": "摸鱼游乐场",
     "entry": "index.html",
-    "model": "Terra Light",
+    "model": "GPT-6.3 Astra High",
     "key_files": [
       "index.html"
     ],
@@ -335,7 +335,7 @@
   "munch": {
     "name": "森林餐厅大亨",
     "entry": "index.html",
-    "model": "Terra Light",
+    "model": "GPT-6.3 Astra High",
     "key_files": [
       "index.html",
       "classic.html",
@@ -352,7 +352,7 @@
   "papercraft": {
     "name": "Papercraft",
     "entry": "README.md",
-    "model": "Terra Medium",
+    "model": "GPT-6.3 Astra High",
     "key_files": [
       "skills/papercraft"
     ],
@@ -364,7 +364,7 @@
   "papertrails": {
     "name": "无尽纸艺世界",
     "entry": "index.html",
-    "model": "Terra Medium",
+    "model": "GPT-6.3 Astra High",
     "key_files": [
       "index.html"
     ],
